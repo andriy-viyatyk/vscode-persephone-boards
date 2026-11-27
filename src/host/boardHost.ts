@@ -4,6 +4,7 @@ import type { BoardRegistry } from '../board/boardRegistry';
 import type { BoardPanelContext } from './boardLoader';
 import { BOARD_VIEW_TYPE, BoardPanel, showBoardNotFound } from './boardPanel';
 import type { BoardPanelHooks } from './boardPanelHooks';
+import type { LivePanelRegistry } from './livePanelRegistry';
 
 function readState(state: unknown): { boardKey?: string; boardId?: string } {
   if (!state || typeof state !== 'object') {
@@ -29,8 +30,9 @@ export class BoardHost implements vscode.Disposable {
     hooks?: BoardPanelHooks,
     /** Tests that run beside the live extension must not register a second serializer for the view type. */
     registerSerializer = true,
+    livePanels?: LivePanelRegistry,
   ) {
-    this.context = { extensionUri, hooks, log };
+    this.context = { extensionUri, hooks, livePanels, log };
     this.serializer = registerSerializer
       ? vscode.window.registerWebviewPanelSerializer(BOARD_VIEW_TYPE, {
           deserializeWebviewPanel: (panel, state) => this.restore(panel, state),
@@ -55,7 +57,8 @@ export class BoardHost implements vscode.Disposable {
       existing.reveal();
       return existing;
     }
-    const board = BoardPanel.create(entry, this.context);
+    // A user-initiated open of a board that is not open yet: ask again even after a session deny.
+    const board = BoardPanel.create(entry, this.context, undefined, 'ask-again');
     this.track(board);
     await board.reload();
     return board;

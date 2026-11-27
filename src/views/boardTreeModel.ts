@@ -28,6 +28,8 @@ export interface BoardTooltip {
   issues: string[];
   /** Masks for which this board is the default editor. */
   defaultFor?: string[];
+  /** Granted / requested / denied / restricted permission lines (plain words). */
+  permissions?: string[];
 }
 
 export interface BoardTreeGroup {
@@ -117,6 +119,7 @@ export function buildBoardItem(
   entry: BoardEntry,
   options: PathShorteningOptions = {},
   associations: EditorAssociations = {},
+  permissionLines: readonly string[] = [],
 ): BoardTreeItem {
   const folder = entry.folder.fsPath;
   const issues = entry.issues.map((issue) => (issue.field ? `${issue.field}: ${issue.message}` : issue.message));
@@ -152,7 +155,14 @@ export function buildBoardItem(
     state: 'ok',
     description: describeOk(entry, options),
     icon: entry.iconUri && isListableIcon(entry.iconUri) ? { kind: 'file', uri: entry.iconUri } : { kind: 'codicon', id: 'layout' },
-    tooltip: { name: entry.name, description, folder, issues, ...(defaultFor.length > 0 ? { defaultFor } : {}) },
+    tooltip: {
+      name: entry.name,
+      description,
+      folder,
+      issues,
+      ...(defaultFor.length > 0 ? { defaultFor } : {}),
+      ...(permissionLines.length > 0 ? { permissions: [...permissionLines] } : {}),
+    },
     contextValue: masks.length > 0 ? 'board.ok.editor' : 'board.ok',
   };
 }
@@ -162,10 +172,11 @@ export function buildBoardTree(
   entries: readonly BoardEntry[],
   options: PathShorteningOptions = {},
   associations: EditorAssociations = {},
+  describePermissions: (entry: BoardEntry) => readonly string[] = () => [],
 ): BoardTreeBranch[] {
   const branches: BoardTreeBranch[] = [];
   for (const source of GROUP_ORDER) {
-    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options, associations));
+    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options, associations, describePermissions(entry)));
     if (children.length > 0) {
       branches.push({
         group: {

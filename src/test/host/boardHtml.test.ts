@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { buildBoardCsp, buildBoardDocument, errorPage, injectHead } from '../../host/boardHtml';
+import { buildBoardCsp, buildBoardDocument, errorPage, injectHead, waitingPage } from '../../host/boardHtml';
 
 suite('boardHtml', () => {
   test('CSP has no wildcard, no unsafe-eval, no nonce, and uses the given source', () => {
@@ -45,5 +45,18 @@ suite('boardHtml', () => {
     assert.strictEqual(errorPage('T', 'M', []), plain);
     const page = errorPage('T', 'M', [{ label: 'Go <now>', href: 'command:x?%5B%22a%22%5D"' }]);
     assert.ok(page.includes('<a href="command:x?%5B%22a%22%5D&quot;">Go &lt;now&gt;</a>'));
+  });
+});
+
+suite('waitingPage', () => {
+  test('persists the restore state and has a strict CSP', () => {
+    const html = waitingPage({ boardKey: '/b/"x"</script>', boardId: 'a/b' }, 'abc123==');
+    assert.ok(html.includes(`script-src 'nonce-abc123=='`));
+    assert.ok(html.includes("default-src 'none'"));
+    assert.ok(!/connect-src|img-src|unsafe-eval/.test(html));
+    assert.strictEqual((html.match(/<script/g) ?? []).length, 1);
+    const call = /setState\((.*)\);<\/script>/.exec(html);
+    assert.ok(call);
+    assert.deepStrictEqual(JSON.parse(call[1]), { boardKey: '/b/"x"</script>', boardId: 'a/b' });
   });
 });

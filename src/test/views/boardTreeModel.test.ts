@@ -72,6 +72,15 @@ suite('boardTreeModel', () => {
     assert.strictEqual(invalid.contextValue, 'board.invalid');
   });
 
+  test('permission lines appear in the tooltip only when given', () => {
+    assert.strictEqual(buildBoardItem(entry('p', 'folders'), options).tooltip.permissions, undefined);
+    assert.strictEqual(buildBoardItem(entry('p', 'folders'), options, {}, []).tooltip.permissions, undefined);
+    const item = buildBoardItem(entry('p', 'folders'), options, {}, ['Granted: Read files']);
+    assert.deepStrictEqual(item.tooltip.permissions, ['Granted: Read files']);
+    const tree = buildBoardTree([entry('p', 'folders')], options, {}, () => ['Denied for this session']);
+    assert.deepStrictEqual(tree[0].children[0].tooltip.permissions, ['Denied for this session']);
+  });
+
   test('icons: svg and png are used, ico falls back to the codicon', () => {
     const svg = uri('/boards/x/icon.svg');
     assert.deepStrictEqual(buildBoardItem(entry('x', 'folders', { iconUri: svg }), options).icon, { kind: 'file', uri: svg });

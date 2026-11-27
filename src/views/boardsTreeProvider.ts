@@ -12,6 +12,12 @@ import {
   type PathShorteningOptions,
 } from './boardTreeModel';
 
+/** What the tree needs to show permissions: tooltip lines and a refresh trigger. */
+export interface PermissionInfo {
+  describe(entry: BoardEntry): readonly string[];
+  onDidChange: vscode.Event<unknown>;
+}
+
 /** The narrow registry surface the view needs. */
 export interface BoardListSource {
   list(): readonly BoardEntry[];
@@ -40,6 +46,9 @@ function toTooltip(tooltip: BoardTooltip): vscode.MarkdownString {
   if (tooltip.defaultFor && tooltip.defaultFor.length > 0) {
     markdown.appendMarkdown(`Default editor for: ${tooltip.defaultFor.map(escapeMarkdown).join(', ')}\n\n`);
   }
+  if (tooltip.permissions && tooltip.permissions.length > 0) {
+    markdown.appendMarkdown(`${tooltip.permissions.map((line) => escapeMarkdown(line)).join('  \n')}\n\n`);
+  }
   markdown.appendMarkdown(`${escapeMarkdown(tooltip.folder)}\n\n`);
   if (tooltip.issues.length > 0) {
     markdown.appendMarkdown(`${tooltip.issues.map((issue) => `- ${escapeMarkdown(issue)}`).join('\n')}\n`);
@@ -62,15 +71,17 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
     }),
     private readonly associations: () => EditorAssociations = () => ({}),
     onAssociationsChanged: vscode.Event<void> = () => ({ dispose: () => undefined }),
+    private readonly permissionInfo: PermissionInfo = { describe: () => [], onDidChange: () => ({ dispose: () => undefined }) },
   ) {
     this.subscription = vscode.Disposable.from(
       registry.onDidChange(() => this.emitter.fire()),
       onAssociationsChanged(() => this.emitter.fire()),
+      permissionInfo.onDidChange(() => this.emitter.fire()),
     );
   }
 
   getChildren(element?: BoardTreeNode): BoardTreeNode[] {
-    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.associations());
+    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.associations(), (entry) => this.permissionInfo.describe(entry));
     if (!element) {
       return branches.map((branch) => branch.group);
     }

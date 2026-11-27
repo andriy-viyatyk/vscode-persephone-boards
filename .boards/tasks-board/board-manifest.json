@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Tasks Board",
+  "description": "Grid of tasks and epics from the YAML frontmatter of doc/tasks and doc/epics. Editor for doc/active-work.md.",
+  "author": "Persephone Boards",
+  "version": "0.1.0",
+  "fileMasks": ["active-work.md"],
+  "folderMasks": ["doc"],
+  "editorPriority": 10,
+  "editorName": "Tasks board",
+  "permissions": { "fileSystem": "workspace" }
+}

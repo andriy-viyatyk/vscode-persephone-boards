@@ -125,6 +125,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
   default and saves.
 
 ### Phase 3 — Bridge and permissions
+**Done (first part):** [EPIC-003](epics/EPIC-003.md), completed 2026-11-27: fs, execute, permissions, trust, Tasks board. Still open in this phase: `WebviewView` hosting, board settings UI, `settings` and `network` features.
 - Grow the bridge API: file read/write within the granted scope, run scripts / shell commands
   (`execute`), settings; manifest permissions enforced in the host; trust prompt for boards not
   authored locally.

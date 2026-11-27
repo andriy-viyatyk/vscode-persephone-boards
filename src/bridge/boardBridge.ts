@@ -22,6 +22,13 @@ export interface BridgeWebview {
 export interface BridgeLog {
   info(message: string): void;
   warn(message: string): void;
+  /** Optional (the real output channel has it): command output of the `execute` feature goes here. */
+  debug?(message: string): void;
+}
+
+export interface BoardBridgeHooks {
+  /** Called synchronously when the page sends `hello` (a new page load in this panel). */
+  onPageStart?(): void;
 }
 
 export class BoardBridge implements vscode.Disposable {
@@ -35,6 +42,7 @@ export class BoardBridge implements vscode.Disposable {
     methods: readonly BridgeMethod[],
     private readonly services: BridgeServices,
     private readonly log: BridgeLog,
+    private readonly hooks: BoardBridgeHooks = {},
   ) {
     this.methods = new Map(methods.map((method) => [method.name, method]));
     this.subscription = webview.onDidReceiveMessage((message) => void this.handle(message));
@@ -66,14 +74,18 @@ export class BoardBridge implements vscode.Disposable {
   }
 
   private async dispatch(request: BridgeRequest): Promise<unknown> {
+    if (request.method === 'hello') {
+      this.hooks.onPageStart?.(); // before any await, so message order holds
+    }
     const method = this.methods.get(request.method);
     if (!method) {
       throw new BridgeFailure('unknown-method', `unknown method "${request.method}"`);
     }
-    if (method.permission && !this.entry.manifest?.manifest.permissions.flags[method.permission]) {
-      throw new BridgeFailure('permission-denied', `"${request.method}" needs the "${method.permission}" permission`);
+    const grant = this.services.permissions.effective(this.entry); // live: Reset or a deny applies at once
+    if (method.requires && !grant.allows(method.requires)) {
+      throw new BridgeFailure('permission-denied', `"${request.method}" ${grant.explainDenial(method.requires)}`);
     }
-    return method.handler({ entry: this.entry, params: request.params, services: this.services });
+    return method.handler({ entry: this.entry, params: request.params, services: this.services, grant });
   }
 
   private toBridgeError(request: BridgeRequest, error: unknown): BridgeError {

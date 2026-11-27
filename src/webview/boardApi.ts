@@ -3,13 +3,29 @@ import {
   BRIDGE_API_VERSION,
   DOCUMENT_CHANGE_EVENT,
   DOCUMENT_DIRTY_EVENT,
+  EXECUTE_EXIT_EVENT,
+  EXECUTE_OUTPUT_EVENT,
+  FS_CHANGE_EVENT,
   isBoardFeature,
   isThemeKind,
   type BoardApi,
   type BoardDocument,
   type BoardDocumentChange,
   type BoardDocumentInfo,
+  type BoardExecute,
+  type BoardExecuteInfo,
+  type BoardExecuteOptions,
+  type BoardExecuteResult,
+  type BoardExecuteRun,
   type BoardFeature,
+  type BoardFs,
+  type BoardFsChange,
+  type BoardFsChangeBatch,
+  type BoardFsEntry,
+  type BoardFsFindOptions,
+  type BoardFsOpenOptions,
+  type BoardFsInfo,
+  type BoardFsStat,
   type BoardState,
   type BoardTheme,
   type BootContext,
@@ -156,6 +172,214 @@ function createDocument(client: BridgeClient): BoardDocument {
   });
 }
 
+function parseChangeBatch(data: unknown): { watchId: string; batch: BoardFsChangeBatch } | undefined {
+  if (!data || typeof data !== 'object') {
+    return undefined;
+  }
+  const raw = data as Record<string, unknown>;
+  if (typeof raw.watchId !== 'string' || typeof raw.overflow !== 'boolean' || !Array.isArray(raw.changes)) {
+    return undefined;
+  }
+  const changes: BoardFsChange[] = [];
+  for (const item of raw.changes as unknown[]) {
+    const change = item as Partial<BoardFsChange> | null;
+    if (
+      !change ||
+      typeof change.path !== 'string' ||
+      (change.kind !== 'created' && change.kind !== 'changed' && change.kind !== 'deleted')
+    ) {
+      return undefined;
+    }
+    changes.push({ path: change.path, kind: change.kind });
+  }
+  return { watchId: raw.watchId, batch: { changes, overflow: raw.overflow } };
+}
+
+function createFs(client: BridgeClient): BoardFs {
+  const watchers = new Map<string, (batch: BoardFsChangeBatch) => void>();
+  let unsubscribeEvents: (() => void) | undefined;
+  const ensureEvents = (): void => {
+    unsubscribeEvents ??= client.onEvent(FS_CHANGE_EVENT, (data) => {
+      const parsed = parseChangeBatch(data);
+      const callback = parsed ? watchers.get(parsed.watchId) : undefined;
+      if (parsed && callback) {
+        callback(parsed.batch);
+      }
+    });
+  };
+  return Object.freeze({
+    async info(): Promise<BoardFsInfo> {
+      return (await client.request('fs.info', {})) as BoardFsInfo;
+    },
+    async stat(path: string): Promise<BoardFsStat | undefined> {
+      const result = (await client.request('fs.stat', { path })) as { found: boolean; stat?: BoardFsStat };
+      return result.found ? result.stat : undefined;
+    },
+    async readDirectory(path: string): Promise<BoardFsEntry[]> {
+      return ((await client.request('fs.readDirectory', { path })) as { entries: BoardFsEntry[] }).entries;
+    },
+    async findFiles(pattern: string, options?: BoardFsFindOptions): Promise<{ files: string[]; truncated: boolean }> {
+      return (await client.request('fs.findFiles', { pattern, ...options })) as { files: string[]; truncated: boolean };
+    },
+    async readText(path: string, options?: { maxBytes?: number }): Promise<string> {
+      return ((await client.request('fs.readText', { path, ...options })) as { text: string }).text;
+    },
+    async writeText(path: string, text: string, options?: { createParents?: boolean }): Promise<{ size: number }> {
+      return (await client.request('fs.writeText', { path, text, ...options })) as { size: number };
+    },
+    async openInEditor(path: string, options?: BoardFsOpenOptions): Promise<void> {
+      await client.request('fs.openInEditor', { path, ...options });
+    },
+    async watch(pattern: string, callback: (batch: BoardFsChangeBatch) => void, options?: { base?: string }): Promise<() => void> {
+      const { watchId } = (await client.request('fs.watch', { pattern, ...options })) as { watchId: string };
+      watchers.set(watchId, callback);
+      ensureEvents();
+      return () => {
+        if (watchers.delete(watchId)) {
+          client.request('fs.unwatch', { watchId }).then(undefined, () => undefined);
+        }
+      };
+    },
+  });
+}
+
+interface RunState {
+  onOutput: BoardExecuteOptions['onOutput'];
+  collect: boolean;
+  stdout: string;
+  stderr: string;
+  resolve(result: BoardExecuteResult): void;
+  reject(error: unknown): void;
+  cancelling: Promise<void> | undefined;
+}
+
+function parseExecuteResult(raw: unknown): BoardExecuteResult | undefined {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+  const value = raw as Record<string, unknown>;
+  if (
+    !(value.exitCode === null || typeof value.exitCode === 'number') ||
+    !(value.signal === null || typeof value.signal === 'string') ||
+    typeof value.timedOut !== 'boolean' ||
+    typeof value.cancelled !== 'boolean' ||
+    typeof value.stdoutTruncated !== 'boolean' ||
+    typeof value.stderrTruncated !== 'boolean' ||
+    typeof value.durationMs !== 'number'
+  ) {
+    return undefined;
+  }
+  return {
+    exitCode: value.exitCode,
+    signal: value.signal,
+    timedOut: value.timedOut,
+    cancelled: value.cancelled,
+    stdoutTruncated: value.stdoutTruncated,
+    stderrTruncated: value.stderrTruncated,
+    durationMs: value.durationMs,
+  };
+}
+
+function createExecute(client: BridgeClient): BoardExecute {
+  const runs = new Map<string, RunState>();
+  let nextRun = 1;
+  let unsubscribe: (() => void)[] | undefined;
+  // One demultiplexer per event name, registered on the first run.
+  const ensureEvents = (): void => {
+    unsubscribe ??= [
+      client.onEvent(EXECUTE_OUTPUT_EVENT, (data) => {
+        const raw = data as { id?: unknown; stream?: unknown; text?: unknown } | null | undefined;
+        if (!raw || typeof raw.id !== 'string' || (raw.stream !== 'stdout' && raw.stream !== 'stderr') || typeof raw.text !== 'string') {
+          return;
+        }
+        const state = runs.get(raw.id);
+        if (!state) {
+          return;
+        }
+        if (state.collect) {
+          state[raw.stream] += raw.text;
+        }
+        try {
+          state.onOutput?.({ stream: raw.stream, text: raw.text });
+        } catch {
+          // A throwing board callback must not stop the other runs' events.
+        }
+      }),
+      client.onEvent(EXECUTE_EXIT_EVENT, (data) => {
+        const raw = data as { id?: unknown; result?: unknown } | null | undefined;
+        if (!raw || typeof raw.id !== 'string') {
+          return;
+        }
+        const state = runs.get(raw.id);
+        const result = parseExecuteResult(raw.result);
+        if (!state || !result) {
+          return;
+        }
+        runs.delete(raw.id);
+        const final: BoardExecuteResult = state.collect ? { ...result, stdout: state.stdout, stderr: state.stderr } : result;
+        state.resolve(Object.freeze(final));
+      }),
+    ];
+  };
+
+  const start = (kind: 'program' | 'node', target: string, args: readonly string[] | undefined, options: BoardExecuteOptions = {}): BoardExecuteRun => {
+    ensureEvents();
+    const id = `r${nextRun++}`;
+    let resolve!: (result: BoardExecuteResult) => void;
+    let reject!: (error: unknown) => void;
+    const done = new Promise<BoardExecuteResult>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    done.catch(() => undefined); // a board that only listens to onOutput must not get an unhandled rejection
+    const state: RunState = { onOutput: options.onOutput, collect: options.collect === true, stdout: '', stderr: '', resolve, reject, cancelling: undefined };
+    runs.set(id, state);
+    const params: Record<string, unknown> = { id, kind };
+    params[kind === 'node' ? 'script' : 'command'] = target;
+    const optional: Record<string, unknown> = {
+      args,
+      shell: options.shell,
+      root: options.root,
+      cwd: options.cwd,
+      env: options.env,
+      input: options.input,
+      timeoutMs: options.timeoutMs,
+    };
+    for (const [name, value] of Object.entries(optional)) {
+      if (value !== undefined) {
+        params[name] = value;
+      }
+    }
+    client.request('execute.run', params).then(undefined, (error: unknown) => {
+      if (runs.delete(id)) {
+        reject(error);
+      }
+    });
+    return Object.freeze({
+      id,
+      done,
+      cancel(): Promise<void> {
+        if (!runs.has(id)) {
+          return Promise.resolve();
+        }
+        state.cancelling ??= client.request('execute.cancel', { id }).then(
+          () => undefined,
+          () => undefined,
+        );
+        return state.cancelling;
+      },
+    });
+  };
+
+  return Object.freeze({
+    async info(): Promise<BoardExecuteInfo> {
+      return (await client.request('execute.info', {})) as BoardExecuteInfo;
+    },
+    run: (command: string, args?: readonly string[], options?: BoardExecuteOptions) => start('program', command, args, options),
+    runNode: (script: string, args?: readonly string[], options?: BoardExecuteOptions) => start('node', script, args, options),
+  });
+}
+
 /** Members exist only for features in the boot list; `has()` mirrors that. */
 export function createBoardApi(options: { boot: BootContext; client: BridgeClient; theme: ThemeSource }): BoardApi {
   const features: readonly BoardFeature[] = Object.freeze([...options.boot.features]);
@@ -173,6 +397,12 @@ export function createBoardApi(options: { boot: BootContext; client: BridgeClien
   }
   if (features.includes('document')) {
     api.document = createDocument(options.client);
+  }
+  if (features.includes('fs')) {
+    api.fs = createFs(options.client);
+  }
+  if (features.includes('execute')) {
+    api.execute = createExecute(options.client);
   }
   return Object.freeze(api);
 }

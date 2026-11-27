@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>perm</title></head>
+<body>
+<script>
+(async () => {
+  const prior = (await boardApi.state.get("__has")) || [];
+  await boardApi.state.set("__has", [...prior, boardApi.has("execute")]);
+})();
+</script>
+</body></html>

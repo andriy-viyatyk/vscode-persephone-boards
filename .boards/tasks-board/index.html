@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasks Board</title>
+<style>
+  :root {
+    --chip-implementing: var(--vscode-charts-blue);
+    --chip-implemented: var(--vscode-charts-purple);
+    --chip-ready: var(--vscode-charts-yellow);
+    --chip-planned: var(--vscode-charts-orange);
+    --chip-done: var(--vscode-testing-iconPassed);
+    --chip-abandoned: var(--vscode-disabledForeground);
+    --chip-active: var(--vscode-charts-blue);
+    --chip-unknown: var(--vscode-errorForeground);
+  }
+  * { box-sizing: border-box; }
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); margin: 0; padding: 12px 16px; }
+  h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
+  button, input, select { font-family: inherit; font-size: inherit; }
+  button { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: 1px solid var(--vscode-button-border, transparent); padding: 3px 10px; cursor: pointer; border-radius: 2px; }
+  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  button.primary:hover { background: var(--vscode-button-hoverBackground); }
+  button[aria-pressed="true"], button[aria-selected="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  button.link { color: var(--vscode-textLink-foreground); background: none; border: none; padding: 0; text-decoration: underline; }
+  button.link:hover { color: var(--vscode-textLink-activeForeground); background: none; }
+  :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  input[type=search], select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 3px 6px; border-radius: 2px; }
+  select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border-color: var(--vscode-dropdown-border, var(--vscode-panel-border)); }
+  input[type=search] { min-width: 14em; flex: 1 1 14em; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .muted { color: var(--vscode-descriptionForeground); }
+  .error { color: var(--vscode-errorForeground); }
+  [hidden] { display: none !important; }
+
+  header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 10px; }
+  .group { display: inline-flex; gap: 0; }
+  .group button { border-radius: 0; }
+  .group button:first-child { border-radius: 2px 0 0 2px; }
+  .group button:last-child { border-radius: 0 2px 2px 0; }
+  .spacer { flex: 1 1 auto; }
+  #warnBtn { color: var(--vscode-editorWarning-foreground); }
+  .warn-badge { display: inline-block; min-width: 1.2em; text-align: center; font-weight: 700; color: var(--vscode-editorWarning-foreground); border: 1px solid var(--vscode-editorWarning-foreground); border-radius: 50%; line-height: 1.1; margin-right: 4px; cursor: help; }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  details.facet { position: relative; }
+  details.facet > summary { cursor: pointer; padding: 3px 8px; border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border)); background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border-radius: 2px; list-style: none; }
+  details.facet > summary::-webkit-details-marker { display: none; }
+  details.facet > summary::after { content: " \25BE"; }
+  .facet-list { position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 2px; min-width: 12em; max-height: 18em; overflow: auto; padding: 4px 0; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border)); box-shadow: 0 2px 6px var(--vscode-widget-shadow); }
+  .facet-list label { display: flex; align-items: center; gap: 6px; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+  .facet-list label:hover { background: var(--vscode-list-hoverBackground); }
+  .facet-list .none { padding: 2px 10px; }
+  .check { display: inline-flex; align-items: center; gap: 4px; }
+
+  .layout { container-type: inline-size; }
+  .layout-inner { display: block; }
+  @container (min-width: 1100px) {
+    .layout-inner { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+  }
+  .grid-wrap { overflow-x: auto; }
+  table.grid { width: 100%; border-collapse: collapse; }
+  table.grid th, table.grid td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
+  table.grid th { font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--vscode-editor-background); }
+  table.grid th button { background: none; color: inherit; border: none; padding: 0; font-weight: inherit; }
+  table.grid th button:hover { text-decoration: underline; background: none; }
+  table.grid tbody tr { cursor: default; }
+  table.grid tbody tr:hover { background: var(--vscode-list-hoverBackground); }
+  table.grid tbody tr[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+  table.grid tbody tr:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  tr.epic-row td { font-weight: 600; }
+  tr.child td.col-title { padding-left: 22px; }
+  td.col-id { white-space: nowrap; }
+  td.col-updated, td.col-priority, td.col-kind { white-space: nowrap; }
+  .marker { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 0.85em; border: 1px solid var(--vscode-descriptionForeground); color: var(--vscode-descriptionForeground); border-radius: 2px; }
+  .marker.due { color: var(--vscode-editorWarning-foreground); border-color: var(--vscode-editorWarning-foreground); }
+  .marker.blocked { color: var(--vscode-editorError-foreground); border-color: var(--vscode-editorError-foreground); }
+  .chip { display: inline-block; padding: 0 6px; border: 1px solid var(--chip, var(--vscode-descriptionForeground)); color: var(--chip, var(--vscode-foreground)); border-radius: 9px; white-space: nowrap; font-size: 0.92em; }
+  .st-implementing { --chip: var(--chip-implementing); }
+  .st-implemented { --chip: var(--chip-implemented); }
+  .st-ready { --chip: var(--chip-ready); }
+  .st-planned { --chip: var(--chip-planned); }
+  .st-done { --chip: var(--chip-done); }
+  .st-abandoned { --chip: var(--chip-abandoned); }
+  .st-active { --chip: var(--chip-active); }
+  .st-unknown { --chip: var(--chip-unknown); }
+  .bar { display: inline-block; vertical-align: middle; width: 5em; height: 0.6em; margin-right: 6px; border: 1px solid var(--vscode-progressBar-background); border-radius: 2px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--vscode-progressBar-background); }
+  .md strong { font-weight: 700; }
+  .md input[type=checkbox] { vertical-align: middle; margin: 0 2px 0 0; }
+  .md button.link, td.col-title button.link { font: inherit; }
+  table.grid td.col-id, table.grid td.col-status, table.grid td.col-epic, table.grid td.col-priority, table.grid td.col-deps, table.grid td.col-updated { white-space: nowrap; }
+  table.grid td.col-title { min-width: 14em; width: 100%; }
+  @container (max-width: 900px) {
+    table.grid .col-kind, table.grid .col-deps, table.grid .col-updated { display: none; }
+  }
+  .count { margin: 6px 0 0; }
+  .empty { padding: 14px 8px; }
+
+  aside.details { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--vscode-panel-border); background: var(--vscode-sideBar-background, var(--vscode-editor-background)); min-width: 0; }
+  @container (min-width: 1100px) { aside.details { margin-top: 0; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: auto; } }
+  aside.details h2 { font-size: 1.1em; margin: 0 0 6px; overflow-wrap: anywhere; }
+  .details-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  table.fields { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  table.fields th, table.fields td { text-align: left; padding: 2px 8px 2px 0; vertical-align: top; overflow-wrap: anywhere; }
+  table.fields th { color: var(--vscode-descriptionForeground); font-weight: 400; white-space: nowrap; }
+  .path { user-select: text; font-family: var(--vscode-editor-font-family); overflow-wrap: anywhere; }
+  .warnings { margin: 8px 0; padding-left: 1.2em; color: var(--vscode-editorWarning-foreground); }
+  .rel-list { margin: 4px 0 8px; padding-left: 1.2em; }
+  h3.sub { font-size: 1em; margin: 12px 0 4px; color: var(--vscode-descriptionForeground); font-weight: 600; }
+  .md { margin-top: 6px; border-top: 1px solid var(--vscode-panel-border); padding-top: 6px; }
+  .md h3, .md h4, .md h5, .md h6 { margin: 12px 0 4px; font-weight: 600; }
+  .md h3 { font-size: 1.15em; }
+  .md p { margin: 6px 0; overflow-wrap: anywhere; }
+  .md ul, .md ol { margin: 4px 0; padding-left: 1.4em; }
+  .md blockquote { margin: 6px 0; padding: 0 10px; border-left: 3px solid var(--vscode-textBlockQuote-border); background: var(--vscode-textBlockQuote-background); }
+  .md pre { margin: 6px 0; padding: 6px 8px; overflow-x: auto; background: var(--vscode-textCodeBlock-background); font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
+  .md code { font-family: var(--vscode-editor-font-family); background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 2px; }
+  .md pre code { padding: 0; background: none; }
+  #message { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-panel-border)); background: var(--vscode-inputValidation-warningBackground, transparent); }
+  #banner { margin-bottom: 8px; color: var(--vscode-editorWarning-foreground); }
+  .dash-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+  .dirty { color: var(--vscode-editorWarning-foreground); }
+  @media (max-width: 700px) {
+    body { padding: 8px; }
+    table.grid th, table.grid td { padding: 3px 5px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Tasks</h1>
+  <span id="summary" class="muted" role="status"></span>
+  <span id="scanned" class="muted"></span>
+  <span id="liveNote" class="muted" hidden>live updates unavailable</span>
+  <button type="button" id="warnBtn" hidden></button>
+  <span class="spacer"></span>
+  <div class="group" role="group" aria-label="Show">
+    <button type="button" id="scopeActive" aria-pressed="true">Active</button>
+    <button type="button" id="scopeAll" aria-pressed="false">All</button>
+  </div>
+  <button type="button" id="rescan" title="Read the task documents again">Rescan</button>
+  <div class="group" role="tablist" aria-label="View">
+    <button type="button" role="tab" id="tabGrid" aria-selected="true" aria-controls="gridView">Tasks</button>
+    <button type="button" role="tab" id="tabDash" aria-selected="false" aria-controls="dashView">Dashboard</button>
+  </div>
+</header>
+<main>
+  <div id="message" role="alert" hidden></div>
+  <div id="banner" role="status" hidden></div>
+
+  <section id="gridView" role="tabpanel" aria-labelledby="tabGrid">
+    <div class="toolbar">
+      <label class="sr-only" for="search">Search</label>
+      <input type="search" id="search" placeholder="Search id, title, epic, tag" autocomplete="off">
+      <label class="sr-only" for="kind">Kind</label>
+      <select id="kind">
+        <option value="all">All kinds</option>
+        <option value="task">Tasks</option>
+        <option value="epic">Epics</option>
+      </select>
+      <details class="facet" id="facetStatus"><summary>Status</summary><div class="facet-list" role="group" aria-label="Status filter"></div></details>
+      <details class="facet" id="facetEpic"><summary>Epic</summary><div class="facet-list" role="group" aria-label="Epic filter"></div></details>
+      <details class="facet" id="facetPriority"><summary>Priority</summary><div class="facet-list" role="group" aria-label="Priority filter"></div></details>
+      <label class="check"><input type="checkbox" id="group"> Group by epic</label>
+      <button type="button" id="clear" hidden>Clear filters</button>
+    </div>
+    <div class="layout">
+      <div class="layout-inner">
+        <div>
+          <div class="grid-wrap">
+            <table class="grid" id="grid">
+              <caption class="sr-only">Tasks and epics</caption>
+              <thead><tr id="headRow"></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <p class="count muted" id="count" role="status"></p>
+        </div>
+        <aside class="details" id="details" aria-label="Details" hidden></aside>
+      </div>
+    </div>
+  </section>
+
+  <section id="dashView" role="tabpanel" aria-labelledby="tabDash" hidden>
+    <div class="dash-bar">
+      <span class="muted" id="dashHint">Read-only view of the dashboard file. To edit it as text use "Reopen Editor With..." and pick "Text Editor".</span>
+      <span class="dirty" id="dashDirty" hidden>&bull; unsaved changes in the editor</span>
+    </div>
+    <div class="md" id="dashBody"></div>
+  </section>
+</main>
+<script src="tasks-model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

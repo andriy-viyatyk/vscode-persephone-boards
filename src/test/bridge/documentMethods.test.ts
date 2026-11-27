@@ -9,6 +9,7 @@ import { createDocumentMethods, type BoardDocumentPort } from '../../bridge/docu
 import { MAX_DOCUMENT_CHARS } from '../../bridge/documentText';
 import type { BridgeResponse } from '../../bridge/protocol';
 import { FakeMemento } from '../helpers/fakeMemento';
+import { createTestPermissions } from '../helpers/testPermissions';
 
 class FakeWebview implements BridgeWebview {
   readonly sent: BridgeResponse[] = [];
@@ -45,7 +46,11 @@ const request = (id: number, method: string, params?: unknown) => ({ channel: 'b
 
 suite('document methods', () => {
   const log = { info: () => undefined, warn: () => undefined };
-  const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'dark' };
+  const services: BridgeServices = {
+    state: new BoardStateStore(new FakeMemento()),
+    themeKind: () => 'dark',
+    permissions: createTestPermissions().service,
+  };
   const calls: string[] = [];
   let fail = false;
   const info = { fileName: 'a.txt', languageId: 'plaintext', isUntitled: false, isDirty: false, version: 1, eol: 'lf' as const };

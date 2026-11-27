@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>fs</title></head>
+<body>
+<script>
+(async () => {
+  const features = [...boardApi.features];
+  const hasFs = boardApi.has("fs");
+  const hasExecute = boardApi.has("execute");
+  let info = null;
+  let error = null;
+  if (hasFs) {
+    try { info = await boardApi.fs.info(); } catch (e) { error = e.code; }
+  } else {
+    try { await boardApi.state.set("__probe", 1); } catch (e) { error = e.code; }
+  }
+  await boardApi.state.set("__fsReport", { features, hasFs, hasExecute, member: typeof boardApi.fs, info, error });
+})();
+</script>
+</body></html>

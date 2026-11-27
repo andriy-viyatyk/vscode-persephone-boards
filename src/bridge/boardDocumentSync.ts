@@ -1,5 +1,7 @@
 // One panel's view of its text document: edits, save, and change/dirty events with echo suppression.
 import * as vscode from 'vscode';
+import type { FsRoot } from '../fs/boardPaths';
+import { documentBoardPath } from '../fs/workspacePath';
 import type { BoardDocumentPort } from './documentMethods';
 import { DocumentEchoTracker } from './documentEchoTracker';
 import { MAX_DOCUMENT_CHARS, minimalReplace, normalizeEol } from './documentText';
@@ -13,6 +15,8 @@ import {
 
 export interface BoardDocumentSyncOptions {
   debounceMs?: number;
+  /** Workspace folders for `info().path` (default: the open ones; a test seam). */
+  folders?: () => readonly Pick<FsRoot, 'name' | 'uri'>[];
   log?: { info(message: string): void; warn(message: string): void };
 }
 
@@ -21,6 +25,7 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly debounceMs: number;
   private readonly uri: string;
+  private readonly folders: () => readonly Pick<FsRoot, 'name' | 'uri'>[];
   private chain: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pendingReason: BoardDocumentChange['reason'] = 'edit';
@@ -33,6 +38,13 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
     options: BoardDocumentSyncOptions = {},
   ) {
     this.debounceMs = options.debounceMs ?? 50;
+    this.folders =
+      options.folders ??
+      (() =>
+        (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
+          name: folder.name,
+          uri: { scheme: folder.uri.scheme, authority: folder.uri.authority, path: folder.uri.path },
+        })));
     this.uri = document.uri.toString();
     this.lastDirty = document.isDirty;
     this.subscriptions.push(
@@ -130,7 +142,10 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
   private snapshotInfo(): BoardDocumentInfo {
     this.ensureOpen();
     const document = this.document;
-    return {
+    const path = document.isUntitled
+      ? undefined
+      : documentBoardPath({ scheme: document.uri.scheme, authority: document.uri.authority, path: document.uri.path }, this.folders());
+    const info: BoardDocumentInfo = {
       fileName: document.uri.path.split('/').pop() ?? '',
       languageId: document.languageId,
       isUntitled: document.isUntitled,
@@ -138,6 +153,10 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
       version: document.version,
       eol: document.eol === vscode.EndOfLine.CRLF ? 'crlf' : 'lf',
     };
+    if (path !== undefined) {
+      info.path = path;
+    }
+    return info;
   }
 
   private onChanged(event: vscode.TextDocumentChangeEvent): void {

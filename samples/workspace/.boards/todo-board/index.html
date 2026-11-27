@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <title>Todo Board</title>
 <style>
+  /* `hidden` must win over the display rules below (form { display: flex } would otherwise show a hidden form). */
+  [hidden] { display: none !important; }
   body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; max-width: 640px; }
   header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
   h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
@@ -45,6 +47,8 @@
 <script>
 (async () => {
   const $ = (id) => document.getElementById(id);
+  // Never let the form submit natively: that navigates the webview away and leaves a blank page.
+  $("add").addEventListener("submit", (event) => event.preventDefault());
   if (!boardApi.has("document")) {
     $("notEditor").hidden = false;
     return;

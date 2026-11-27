@@ -4,6 +4,12 @@ Completed epics with their task lists, newest first.
 
 ## 2026-11-27
 
+- **EPIC-003** — [Files, Execute and Permissions](EPIC-003.md)
+  - [x] US-012: [Permission grants and trust](../tasks/US-012-permission-grants/README.md) (trust prompt, Workspace Trust, host-side check)
+  - [x] US-013: [`fs` bridge feature](../tasks/US-013-fs-bridge/README.md)
+  - [x] US-014: [`execute` bridge feature](../tasks/US-014-execute-bridge/README.md)
+  - [x] US-015: [Tasks board](../tasks/US-015-tasks-board/README.md) (custom editor for `doc/active-work.md`)
+  - [x] US-016: [Dev-tool sample board and exit check](../tasks/US-016-dev-tool-sample/README.md)
 - **EPIC-002** — [Boards as File Editors](EPIC-002.md)
   - [x] US-008: [Board custom text editor](../tasks/US-008-board-editor/README.md)
   - [x] US-009: [`document` bridge feature (`boardApi.document`)](../tasks/US-009-document-bridge/README.md)

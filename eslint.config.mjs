@@ -34,6 +34,40 @@ export default defineConfig([
     },
   },
   {
+    // Plain CommonJS scripts the `execute` tests run as child processes.
+    files: ['test-fixtures/**/scripts/*.js', 'samples/**/scripts/*.js'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        require: 'readonly',
+        __dirname: 'readonly',
+        setTimeout: 'readonly',
+        setInterval: 'readonly',
+        clearInterval: 'readonly',
+      },
+    },
+  },
+  {
+    // Boards are plain browser scripts (no build step); `boardApi` is injected by the bridge bootstrap.
+    files: ['.boards/**/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        boardApi: 'readonly',
+        console: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        requestAnimationFrame: 'readonly',
+        module: 'writable',
+      },
+    },
+  },
+  {
     files: ['esbuild.js', '.vscode-test.mjs'],
     languageOptions: {
       globals: {

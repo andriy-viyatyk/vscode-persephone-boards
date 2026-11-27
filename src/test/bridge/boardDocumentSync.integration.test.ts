@@ -12,9 +12,14 @@ import { featuresForHost } from '../../bridge/bootContext';
 import type { BridgeServices } from '../../bridge/bridgeMethods';
 import { attachBoardBridge } from '../../host/boardBridgeAttach';
 import { FakeMemento } from '../helpers/fakeMemento';
+import { createTestPermissions } from '../helpers/testPermissions';
 
 const log = { info: () => undefined, warn: () => undefined };
-const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'dark' };
+const services: BridgeServices = {
+  state: new BoardStateStore(new FakeMemento()),
+  themeKind: () => 'dark',
+  permissions: createTestPermissions().service,
+};
 const DEBOUNCE = 10;
 
 const entry: BoardEntry = {
@@ -287,7 +292,7 @@ suite('BoardDocumentSync integration', () => {
     const editor = panelFor(document);
     const hello = await editor.ok('hello');
     assert.deepStrictEqual(hello.features, ['state', 'theme', 'document']);
-    assert.strictEqual(hello.version, '0.2.0');
+    assert.strictEqual(hello.version, '0.3.0');
     assert.deepStrictEqual(featuresForHost('editor'), hello.features);
     assert.deepStrictEqual(featuresForHost('tab'), ['state', 'theme']);
   });

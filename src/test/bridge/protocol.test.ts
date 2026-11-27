@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isEvent, isRequest, isResponse } from '../../bridge/protocol';
+import { BOARD_FEATURES, BRIDGE_API_VERSION, isBoardFeature, isEvent, isRequest, isResponse } from '../../bridge/protocol';
 
 const base = { channel: 'board', v: 1 };
 
@@ -16,6 +16,31 @@ suite('protocol', () => {
     assert.ok(!isRequest(null));
     assert.ok(!isRequest('board'));
     assert.ok(!isRequest(undefined));
+  });
+
+  test('version 0.3.0 registers the fs and execute features', () => {
+    assert.strictEqual(BRIDGE_API_VERSION, '0.3.0');
+    assert.ok(isBoardFeature('fs'));
+    assert.ok(isBoardFeature('execute'));
+    assert.deepStrictEqual([...BOARD_FEATURES], ['state', 'theme', 'document', 'fs', 'execute']);
+  });
+
+  test('the pure fs modules do not import vscode', () => {
+    const root = path.resolve(__dirname, '../../../src/fs');
+    const adapters = ['boardFs.ts', 'fsWatchRegistry.ts', 'workspaceRoots.ts'];
+    for (const name of fs.readdirSync(root)) {
+      const text = fs.readFileSync(path.join(root, name), 'utf8');
+      assert.strictEqual(/from 'vscode'/.test(text), adapters.includes(name), `fs/${name}`);
+    }
+    assert.ok(!/from 'vscode'/.test(fs.readFileSync(path.resolve(root, '../bridge/fsMethods.ts'), 'utf8')));
+  });
+
+  test('the execute modules do not import vscode', () => {
+    const root = path.resolve(__dirname, '../../../src/execute');
+    for (const name of fs.readdirSync(root)) {
+      assert.ok(!/from 'vscode'/.test(fs.readFileSync(path.join(root, name), 'utf8')), `execute/${name}`);
+    }
+    assert.ok(!/from 'vscode'/.test(fs.readFileSync(path.resolve(root, '../bridge/executeMethods.ts'), 'utf8')));
   });
 
   test('isResponse and isEvent', () => {

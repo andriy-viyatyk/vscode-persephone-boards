@@ -7,12 +7,16 @@ import { stop } from './stop.mjs';
 
 const usage = `Usage: node scripts/dev-instance/index.mjs <command> [options]
 
-  start [--workspace <dir>] [--no-extension] [--fresh] [--build] [--timeout <s>]
+  start [--workspace <dir>] [--no-extension] [--fresh] [--build] [--timeout <s>] [--restricted]
   stop
   restart [--hard] [--build]        reload window (default) or stop + start
   status
   screenshot [out.png] [--clip x,y,w,h]
   logs [--tail N] [--since <ISO|minutes>] [--all] [--console]
+
+  --restricted: Restricted Mode test window: trust enabled in the profile, no --disable-workspace-trust, and a fresh
+  copy of samples/workspace under <os temp>/pboards-untrusted/ (--workspace is ignored). A normal start restores
+  the default (trust off).
 
 Exit codes: 0 ok, 1 failure, 2 usage.`;
 

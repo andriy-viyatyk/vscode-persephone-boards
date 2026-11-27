@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dev Tool Board</title>
+<style>
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  h1 { font-weight: 600; margin: 0; }
+  .chip { padding: 1px 8px; border-radius: 10px; font-size: 0.85em; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+  .meta { color: var(--vscode-descriptionForeground); margin-bottom: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
+  button:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+  button.secondary:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  #output { box-sizing: border-box; height: 320px; overflow: auto; margin: 0; padding: 8px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); color: var(--vscode-foreground); background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-panel-border); white-space: pre-wrap; }
+  #output div.stderr { color: var(--vscode-errorForeground); }
+  #output div.note { color: var(--vscode-descriptionForeground); }
+  #result { margin-top: 8px; min-height: 1.4em; }
+  #result.bad { color: var(--vscode-errorForeground); }
+  #nofeature { border: 1px solid var(--vscode-panel-border); border-left: 3px solid var(--vscode-editorWarning-foreground); padding: 8px 16px; max-width: 640px; }
+  #nofeature h2 { margin: 4px 0 8px; font-size: 1.1em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>Dev Tool Board</h1><span class="chip" id="status">idle</span></header>
+<div class="meta" id="meta"></div>
+
+<div id="nofeature" hidden>
+  <h2>This board needs the execute permission</h2>
+  <p>It cannot run anything right now. Possible reasons:</p>
+  <ul>
+    <li>the permission was not granted yet;</li>
+    <li>you denied it (that lasts until the window is reloaded or the board is opened again);</li>
+    <li>the workspace is in Restricted Mode (trust the workspace to allow it).</li>
+  </ul>
+  <p>Open the board again from the Boards view to be asked again, or run
+  <strong>Persephone Boards: Reset Board Permissions...</strong> and open it afterwards.</p>
+</div>
+
+<main id="main">
+  <div class="toolbar">
+    <button id="runScript">Run script</button>
+    <button id="runFail" class="secondary">Run failing script</button>
+    <button id="runGit" class="secondary">Run git --version</button>
+    <button id="cancel" class="secondary" disabled>Cancel</button>
+    <button id="clear" class="secondary">Clear</button>
+  </div>
+  <div id="output" aria-live="polite"></div>
+  <div id="result"></div>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const MAX_LINES = 2000;
+  const runButtons = [$('runScript'), $('runFail'), $('runGit')];
+
+  if (!boardApi.has('execute')) {
+    $('nofeature').hidden = false;
+    $('main').querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    $('status').textContent = 'no permission';
+    return;
+  }
+
+  const execute = boardApi.execute;
+  const output = $('output');
+  let current;
+
+  execute.info().then((info) => {
+    $('meta').textContent = 'Platform: ' + info.platform + ' | shell: ' + info.shell;
+  }, () => {});
+
+  function setStatus(text) { $('status').textContent = text; }
+
+  function setRunning(running) {
+    runButtons.forEach((b) => { b.disabled = running; });
+    $('cancel').disabled = !running;
+  }
+
+  // Output is untrusted: always textContent, never innerHTML.
+  function addLine(text, cls) {
+    const nearBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 24;
+    const div = document.createElement('div');
+    if (cls) { div.className = cls; }
+    div.textContent = text;
+    output.appendChild(div);
+    while (output.childElementCount > MAX_LINES) { output.removeChild(output.firstChild); }
+    if (nearBottom) { output.scrollTop = output.scrollHeight; }
+  }
+
+  function onOutput(chunk) {
+    const cls = chunk.stream === 'stderr' ? 'stderr' : '';
+    chunk.text.replace(/\r?\n$/, '').split(/\r?\n/).forEach((line) => addLine(line, cls));
+  }
+
+  function showResult(r) {
+    // cancelled / timedOut first: a killed process reports exit code 1 on Windows.
+    let state;
+    let bad = false;
+    const parts = [];
+    if (r.cancelled) { state = 'cancelled'; parts.push('cancelled'); }
+    else if (r.timedOut) { state = 'timed out'; bad = true; parts.push('timed out'); }
+    else if (r.exitCode === 0) { state = 'finished'; parts.push('exit code 0'); }
+    else { state = 'failed'; bad = true; parts.push('exit code ' + r.exitCode); }
+    if (r.signal) { parts.push('signal ' + r.signal); }
+    parts.push((r.durationMs / 1000).toFixed(1) + ' s');
+    if (r.stdoutTruncated || r.stderrTruncated) { parts.push('output truncated'); }
+    setStatus(state);
+    $('result').textContent = parts.join(' | ');
+    $('result').className = bad ? 'bad' : '';
+  }
+
+  function showError(error) {
+    const code = error && error.code ? error.code : 'error';
+    addLine(code + ': ' + (error && error.message ? error.message : String(error)), 'stderr');
+  }
+
+  function start(label, begin) {
+    $('result').textContent = '';
+    $('result').className = '';
+    addLine('$ ' + label, 'note');
+    setRunning(true);
+    setStatus('running');
+    let handle;
+    try {
+      handle = begin();
+    } catch (error) {
+      showError(error);
+      setStatus('failed');
+      setRunning(false);
+      return;
+    }
+    current = handle;
+    handle.done.then(showResult, (error) => {
+      if (error && error.code === 'not-found' && label.startsWith('git')) {
+        addLine('git is not installed here', 'stderr');
+      } else {
+        showError(error);
+      }
+      setStatus('failed');
+    }).finally(() => {
+      if (current === handle) { current = undefined; }
+      setRunning(false);
+    });
+  }
+
+  $('runScript').addEventListener('click', () => start('ticker.js --lines 12 --delay 500', () =>
+    execute.runNode('scripts/ticker.js', ['--lines', '12', '--delay', '500'], { root: 'board', onOutput })));
+  $('runFail').addEventListener('click', () => start('ticker.js --lines 5 --delay 300 --fail', () =>
+    execute.runNode('scripts/ticker.js', ['--lines', '5', '--delay', '300', '--fail'], { root: 'board', onOutput })));
+  $('runGit').addEventListener('click', () => start('git --version', () =>
+    execute.run('git', ['--version'], { root: 'board', onOutput })));
+  $('cancel').addEventListener('click', () => {
+    if (current) { current.cancel().catch(showError); }
+  });
+  $('clear').addEventListener('click', () => {
+    output.textContent = '';
+    $('result').textContent = '';
+    if (!current) { setStatus('idle'); }
+  });
+})();
+</script>
+</body>
+</html>

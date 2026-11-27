@@ -5,7 +5,7 @@
 // Pure: no `vscode` import.
 import type { BoardIssue } from './boardEntry';
 import { normalizeContentMasks, normalizeFileMasks, normalizeFolderMasks } from './fileMask';
-import { normalizePermissions, type NormalizedBoardPermissions } from './boardPermissions';
+import { normalizePermissions, permissionIssues, type NormalizedBoardPermissions } from './boardPermissions';
 
 export const BOARD_MANIFEST_FILE = 'board-manifest.json';
 export const BOARD_MANIFEST_SCHEMA_VERSION = 1;
@@ -198,6 +198,9 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
 
   if (isObject && !manifest.permissions.declared) {
     warn('permissions', 'No permissions declared; the board gets none.');
+  }
+  for (const issue of permissionIssues(source.permissions)) {
+    warn(issue.field, issue.message);
   }
 
   return { manifest, issues, raw: source, wantsDefault: manifest.editorPriority > 0 };

@@ -77,3 +77,18 @@ export function errorPage(title: string, message: string, actions?: readonly Err
 <style>body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:16px 24px}h2{font-weight:600}p{color:var(--vscode-descriptionForeground)}a{color:var(--vscode-textLink-foreground)}</style>
 </head><body><h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p>${links}</body></html>`;
 }
+
+/**
+ * Shown while a tab panel waits for `beforeLoad` (the trust prompt). It persists the webview state a
+ * restore needs (`boardKey`, `boardId`): the board page normally does that, but it is not loaded yet.
+ * Strict CSP: no network, no styles beyond inline, and one script allowed by nonce only.
+ */
+export function waitingPage(state: { boardKey: string; boardId: string }, nonce: string): string {
+  const json = JSON.stringify(state).replace(/</g, '\u003c');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${escapeHtml(nonce)}'">
+<style>body{font-family:var(--vscode-font-family);color:var(--vscode-descriptionForeground);background:var(--vscode-editor-background);padding:16px 24px}</style>
+</head><body><p>Waiting for your answer to the permission prompt...</p>
+<script nonce="${escapeHtml(nonce)}">acquireVsCodeApi().setState(${json});</script></body></html>`;
+}

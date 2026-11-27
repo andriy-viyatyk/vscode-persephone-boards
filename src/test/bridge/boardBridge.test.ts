@@ -1,12 +1,12 @@
 import * as assert from 'assert';
 import type * as vscode from 'vscode';
 import type { BoardEntry } from '../../board/boardEntry';
-import { parseBoardManifest } from '../../board/boardManifest';
 import { BoardBridge, type BridgeWebview } from '../../bridge/boardBridge';
 import { BoardStateStore } from '../../bridge/boardStateStore';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../../bridge/bridgeMethods';
 import type { BridgeResponse } from '../../bridge/protocol';
 import { FakeMemento } from '../helpers/fakeMemento';
+import { createTestPermissions, makeBoardEntry, type TestPermissions } from '../helpers/testPermissions';
 
 class FakeWebview implements BridgeWebview {
   readonly sent: BridgeResponse[] = [];
@@ -34,19 +34,7 @@ class FakeWebview implements BridgeWebview {
   }
 }
 
-function makeEntry(id: string, permissions: unknown = {}): BoardEntry {
-  return {
-    key: `/boards/${id}`,
-    id,
-    folder: { fsPath: `/boards/${id}` } as vscode.Uri,
-    source: 'folders',
-    status: 'ok',
-    name: id,
-    manifest: parseBoardManifest({ schemaVersion: 1, name: id, permissions }),
-    issues: [],
-    hasEntryHtml: true,
-  };
-}
+const makeEntry = (id: string, permissions: unknown = {}): BoardEntry => makeBoardEntry(id, permissions);
 
 const request = (id: number, method: string, params?: unknown) => ({ channel: 'board', v: 1, id, method, params });
 
@@ -54,11 +42,13 @@ suite('BoardBridge dispatcher', () => {
   const warnings: string[] = [];
   const log = { info: () => undefined, warn: (message: string) => warnings.push(message) };
   let services: BridgeServices;
+  let perms: TestPermissions;
   let webview: FakeWebview;
 
   setup(() => {
     warnings.length = 0;
-    services = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'light' };
+    perms = createTestPermissions();
+    services = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'light', permissions: perms.service };
     webview = new FakeWebview();
   });
 
@@ -67,9 +57,9 @@ suite('BoardBridge dispatcher', () => {
 
   test('hello returns version, features and theme kind', async () => {
     bridge();
-    webview.receive(request(1, 'hello', { clientVersion: '0.2.0' }));
+    webview.receive(request(1, 'hello', { clientVersion: '0.3.0' }));
     await webview.settle();
-    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.2.0', features: ['state', 'theme'], themeKind: 'light' } }]);
+    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.3.0', features: ['state', 'theme'], themeKind: 'light' } }]);
   });
 
   test('exactly one response per request, state round trip', async () => {
@@ -106,24 +96,86 @@ suite('BoardBridge dispatcher', () => {
     assert.ok(webview.sent.every((r) => r.error && ['invalid-params', 'limit-exceeded'].includes(r.error.code)));
   });
 
-  test('permission-denied unless the manifest flag is truthy', async () => {
-    const guarded: BridgeMethod = { name: 'secret', permission: 'execute', handler: () => 'ok' };
-    bridge([guarded], makeEntry('denied', {}));
-    webview.receive(request(1, 'secret'));
+  suite('requires', () => {
+    const guarded: BridgeMethod = { name: 'secret', requires: 'execute', handler: ({ grant }) => `ok:${grant.state}` };
+
+    const callSecret = async (entry: BoardEntry): Promise<BridgeResponse> => {
+      const target = new FakeWebview();
+      const instance = new BoardBridge(target, entry, [guarded], services, log);
+      target.receive(request(1, 'secret'));
+      await target.settle();
+      instance.dispose();
+      return target.sent[0];
+    };
+
+    test('not requested: the manifest does not ask for it', async () => {
+      const response = await callSecret(makeEntry('plain', {}));
+      assert.strictEqual(response.error?.code, 'permission-denied');
+      assert.match(response.error?.message ?? '', /needs "execute", which the manifest does not request/);
+      const noManifest = await callSecret({ ...makeEntry('none'), manifest: undefined });
+      assert.strictEqual(noManifest.error?.code, 'permission-denied');
+      assert.match(noManifest.error?.message ?? '', /does not request/);
+    });
+
+    test('requested but not granted', async () => {
+      const response = await callSecret(makeEntry('asks', { execute: true }));
+      assert.strictEqual(response.error?.code, 'permission-denied');
+      assert.match(response.error?.message ?? '', /which was not granted/);
+    });
+
+    test('granted: the handler runs and receives the grant', async () => {
+      const entry = makeEntry('granted', { execute: true });
+      perms.answers.prompt = true;
+      await perms.service.ensure(entry, 'ask');
+      const response = await callSecret(entry);
+      assert.strictEqual(response.result, 'ok:granted');
+    });
+
+    test('denied for this session', async () => {
+      const entry = makeEntry('denied', { execute: true });
+      await perms.service.ensure(entry, 'ask');
+      const response = await callSecret(entry);
+      assert.match(response.error?.message ?? '', /denied for this session/);
+      assert.match(response.error?.message ?? '', /Reset Board Permissions/);
+    });
+
+    test('restricted: a workspace board in an untrusted workspace', async () => {
+      perms.trust.trusted = false;
+      const entry = makeBoardEntry('ws', { execute: true }, { source: 'workspace' });
+      perms.answers.prompt = true;
+      await perms.service.ensure(entry, 'ask');
+      assert.strictEqual(perms.prompts.length, 0);
+      const response = await callSecret(entry);
+      assert.match(response.error?.message ?? '', /Restricted Mode/);
+    });
+
+    test('revoked while open: the check is live between two calls', async () => {
+      const entry = makeEntry('live', { execute: true });
+      perms.answers.prompt = true;
+      await perms.service.ensure(entry, 'ask');
+      const target = new FakeWebview();
+      new BoardBridge(target, entry, [guarded], services, log);
+      target.receive(request(1, 'secret'));
+      await target.settle();
+      assert.strictEqual(target.sent[0].result, 'ok:granted');
+      await perms.service.reset(entry);
+      target.receive(request(2, 'secret'));
+      await target.settle();
+      assert.strictEqual(target.sent[1].error?.code, 'permission-denied');
+    });
+  });
+
+  test('hello reports the features callback result, evaluated per call', async () => {
+    let features: BridgeServices['features'] = () => ['state', 'theme'];
+    services = { ...services, features: () => features?.() ?? [] };
+    bridge();
+    webview.receive(request(1, 'hello'));
+    features = () => ['state', 'theme', 'document'];
+    webview.receive(request(2, 'hello'));
     await webview.settle();
-    assert.strictEqual(webview.sent[0].error?.code, 'permission-denied');
-
-    const granted = new FakeWebview();
-    new BoardBridge(granted, makeEntry('granted', { execute: true }), [guarded], services, log);
-    granted.receive(request(1, 'secret'));
-    await granted.settle();
-    assert.strictEqual(granted.sent[0].result, 'ok');
-
-    const noManifest = new FakeWebview();
-    new BoardBridge(noManifest, { ...makeEntry('none'), manifest: undefined }, [guarded], services, log);
-    noManifest.receive(request(1, 'secret'));
-    await noManifest.settle();
-    assert.strictEqual(noManifest.sent[0].error?.code, 'permission-denied');
+    const [first, second] = webview.sent.map((r) => (r.result as { features: string[] }).features);
+    assert.deepStrictEqual(first, ['state', 'theme']);
+    assert.deepStrictEqual(second, ['state', 'theme', 'document']);
   });
 
   test('thrown errors map to internal with a sanitised message', async () => {

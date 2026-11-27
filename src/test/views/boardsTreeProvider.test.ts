@@ -77,6 +77,32 @@ suite('BoardsTreeProvider', () => {
     assert.ok(bad.iconPath instanceof vscode.ThemeIcon && bad.iconPath.id === 'error');
   });
 
+  test('permission lines reach the tooltip and a permission change refreshes the tree', () => {
+    const changed = new vscode.EventEmitter<void>();
+    let lines: string[] = ['Granted: Run programs'];
+    const withPermissions = new BoardsTreeProvider(
+      registry,
+      () => ({ home: '/nowhere', workspaceRoots: [] }),
+      () => ({}),
+      undefined,
+      { describe: () => lines, onDidChange: changed.event },
+    );
+    let fired = 0;
+    withPermissions.onDidChangeTreeData(() => fired++);
+    const render = (): string => {
+      const first = withPermissions.getChildren(withPermissions.getChildren()[0])[0];
+      const tooltip = withPermissions.getTreeItem(first).tooltip;
+      return tooltip instanceof vscode.MarkdownString ? tooltip.value : '';
+    };
+    assert.ok(render().includes('Granted: Run programs'));
+    lines = [];
+    changed.fire();
+    assert.strictEqual(fired, 1);
+    assert.ok(!render().includes('Granted'));
+    withPermissions.dispose();
+    changed.dispose();
+  });
+
   test('registry onDidChange fires onDidChangeTreeData', () => {
     let fired = 0;
     const subscription = provider.onDidChangeTreeData(() => fired++);

@@ -93,6 +93,16 @@ suite('boardManifest', () => {
     assert.ok(parsed.issues.some((issue) => issue.field === 'permissions'));
   });
 
+  test('invalid fileSystem and write without scope warn', () => {
+    const unknown = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystem: 'everything' } });
+    assert.ok(unknown.issues.some((issue) => issue.field === 'permissions.fileSystem'));
+    assert.strictEqual(unknown.manifest.permissions.flags.fileSystem, false);
+    const write = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystemWrite: true } });
+    assert.ok(write.issues.some((issue) => issue.field === 'permissions.fileSystemWrite'));
+    const fine = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystem: 'workspace', fileSystemWrite: true } });
+    assert.strictEqual(fine.issues.length, 0);
+  });
+
   test('dashboard-mask-test: folder masks and empty strings', () => {
     const { manifest } = parseBoardManifest(loadFixture('dashboard-mask-test'));
     assert.deepStrictEqual(manifest.folderMasks, ['*/tasks']);

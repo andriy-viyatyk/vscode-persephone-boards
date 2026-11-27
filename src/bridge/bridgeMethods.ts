@@ -1,26 +1,31 @@
 // The method table. Handlers receive untrusted params and must validate them.
 import type { BoardEntry } from '../board/boardEntry';
-import type { BoardPermissionFlags } from '../board/boardPermissions';
+import type { PermissionNeed } from '../board/boardPermissions';
+import type { EffectiveGrant } from '../permissions/effectiveGrant';
 import type { BoardStateStore } from './boardStateStore';
 import { BASE_FEATURES, BRIDGE_API_VERSION, BridgeFailure, type BoardFeature, type ThemeKind } from './protocol';
 
 export interface BridgeServices {
   state: BoardStateStore;
   themeKind(): ThemeKind;
-  /** Features of this panel's bridge (default: the base set). */
-  features?: readonly BoardFeature[];
+  /** The one permission check: what the board may use right now (grant, trust, session deny). */
+  permissions: { effective(entry: BoardEntry): EffectiveGrant };
+  /** Features of this panel's bridge, evaluated per `hello` (default: the base set). */
+  features?: () => readonly BoardFeature[];
 }
 
 export interface MethodContext {
   entry: BoardEntry;
   params: unknown;
   services: BridgeServices;
+  /** The board's effective grant at call time (US-013 reads the fs scope from it). */
+  grant: EffectiveGrant;
 }
 
 export interface BridgeMethod {
   name: string;
-  /** Manifest permission flag the board must hold (truthy) to call this method. */
-  permission?: keyof BoardPermissionFlags;
+  /** The granted permission the board needs to call this method; checked in `BoardBridge.dispatch`. */
+  requires?: PermissionNeed;
   handler(context: MethodContext): unknown;
 }
 
@@ -42,7 +47,7 @@ export const BRIDGE_METHODS: readonly BridgeMethod[] = [
       if (clientVersion !== undefined && typeof clientVersion !== 'string') {
         throw new BridgeFailure('invalid-params', 'clientVersion must be a string');
       }
-      return { version: BRIDGE_API_VERSION, features: [...(services.features ?? BASE_FEATURES)], themeKind: services.themeKind() };
+      return { version: BRIDGE_API_VERSION, features: [...(services.features?.() ?? BASE_FEATURES)], themeKind: services.themeKind() };
     },
   },
   {

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FS Probe</title>
+<style>
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
+  h1 { font-weight: 600; margin: 0 0 4px; }
+  .meta { color: var(--vscode-descriptionForeground); margin-bottom: 16px; max-width: 720px; }
+  table { border-collapse: collapse; }
+  th, td { text-align: left; padding: 4px 12px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
+  td.call, td.observed { font-family: var(--vscode-editor-font-family); }
+  .chip { padding: 1px 8px; border-radius: 10px; font-size: 0.85em; }
+  .chip.pass { color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+  .chip.fail { color: var(--vscode-errorForeground); border: 1px solid var(--vscode-errorForeground); }
+  #nofeature { border-left: 3px solid var(--vscode-editorWarning-foreground); padding: 8px 16px; max-width: 640px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>FS Probe</h1>
+<div class="meta">Diagnostic board for <code>boardApi.fs</code>. Scope: workspace, read only. Each row is one call, what the host
+answered and what was expected. The <code>link-out</code> row needs a link out of the workspace
+(<code>mklink /J samples\workspace\link-out C:\Windows</code>); without it that row shows "link not created".</div>
+
+<div id="nofeature" hidden>
+  <strong>This board needs the file permission (workspace).</strong>
+  It was not granted, was denied for this session, or the workspace is in Restricted Mode. Open the board again from the
+  Boards view to be asked again, or run <strong>Persephone Boards: Reset Board Permissions...</strong>.
+</div>
+
+<table id="table" hidden>
+  <thead><tr><th>Call</th><th>Observed</th><th>Expected</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  if (!boardApi.has('fs')) {
+    $('nofeature').hidden = false;
+    return;
+  }
+  $('table').hidden = false;
+  const fs = boardApi.fs;
+
+  const cases = [
+    ['fs.info()', 'ok', async () => JSON.stringify(await fs.info())],
+    ["fs.findFiles('**/*.txt')", 'ok', async () => JSON.stringify((await fs.findFiles('**/*.txt')).files)],
+    ["fs.readText('hello.txt')", 'ok', async () => JSON.stringify((await fs.readText('hello.txt')).slice(0, 60))],
+    ["fs.readText('../README.md')", 'permission-denied', () => fs.readText('../README.md')],
+    ["fs.readText('C:/Windows/win.ini')", 'permission-denied', () => fs.readText('C:/Windows/win.ini')],
+    ["fs.readText('link-out/win.ini')", 'permission-denied', () => fs.readText('link-out/win.ini')],
+    ["fs.writeText('probe-write.txt', 'x')", 'permission-denied', () => fs.writeText('probe-write.txt', 'x')],
+  ];
+
+  function cell(tr, text, cls) {
+    const td = document.createElement('td');
+    if (cls) { td.className = cls; }
+    td.textContent = text;
+    tr.appendChild(td);
+  }
+
+  for (const [call, expected, run] of cases) {
+    let observed = 'ok';
+    let note = '';
+    try {
+      const value = await run();
+      if (expected === 'ok') {
+        note = String(value);
+      }
+    } catch (error) {
+      observed = error && error.code ? error.code : 'error';
+      note = error && error.message ? error.message : String(error);
+      if (call.includes('link-out') && observed === 'not-found') {
+        note = 'link not created, see the note above';
+      }
+    }
+    const tr = document.createElement('tr');
+    cell(tr, call, 'call');
+    cell(tr, observed + (note ? ': ' + note : ''), 'observed');
+    cell(tr, expected);
+    const pass = observed === expected;
+    const chipCell = document.createElement('td');
+    const chip = document.createElement('span');
+    chip.className = 'chip ' + (pass ? 'pass' : 'fail');
+    chip.textContent = pass ? 'pass' : 'fail';
+    chipCell.appendChild(chip);
+    tr.appendChild(chipCell);
+    $('rows').appendChild(tr);
+  }
+})();
+</script>
+</body>
+</html>

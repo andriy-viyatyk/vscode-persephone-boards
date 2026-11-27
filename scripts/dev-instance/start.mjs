@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -31,10 +32,24 @@ const seededSettings = {
   'chat.disableAIFeatures': true,
   // samples/workspace sits inside this repo; don't prompt to open the parent git repository.
   'git.openRepositoryInParentFolders': 'never',
+  // Modal dialogs (trust prompts) render in the workbench DOM, so CDP screenshots and clicks reach them.
+  'window.dialogStyle': 'custom',
 };
 
-/** Adds any missing seeded keys; keeps values already in the profile (it is ours, plain JSON). */
-function seedSettings() {
+/** Settings forced on every start (not just seeded): Restricted Mode needs trust on, a normal start needs it off. */
+export function forcedSettings(restricted) {
+  return restricted
+    ? { 'security.workspace.trust.enabled': true, 'security.workspace.trust.startupPrompt': 'never' }
+    : { 'security.workspace.trust.enabled': false };
+}
+
+/** Launch args that depend on the mode: Restricted Mode must not pass --disable-workspace-trust. */
+export function trustArgs(restricted) {
+  return restricted ? [] : ['--disable-workspace-trust'];
+}
+
+/** Adds any missing seeded keys, then applies the forced ones; keeps other values already in the profile. */
+function seedSettings(restricted) {
   const file = path.join(userDataDir, 'User', 'settings.json');
   let current = {};
   if (fs.existsSync(file)) {
@@ -44,8 +59,8 @@ function seedSettings() {
       return; // hand-edited with comments: leave it alone
     }
   }
-  const merged = { ...seededSettings, ...current };
-  if (Object.keys(merged).length === Object.keys(current).length) {
+  const merged = { ...seededSettings, ...current, ...forcedSettings(restricted) };
+  if (JSON.stringify(merged) === JSON.stringify(current)) {
     return;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -63,10 +78,29 @@ function resolveWorkspace(requested) {
   return fallbackWorkspace;
 }
 
+/**
+ * A fresh copy of the sample workspace at a never-seen path, so no earlier trust decision or trusted parent matches.
+ * It lives in the OS temp folder, not under this repo: trust is inherited from trusted parent folders, and the repo
+ * itself is usually trusted in the test profile.
+ */
+function createUntrustedWorkspace() {
+  const target = path.join(os.tmpdir(), 'pboards-untrusted', `ws-${Date.now()}`);
+  fs.mkdirSync(target, { recursive: true });
+  fs.cpSync(defaultWorkspace, target, {
+    recursive: true,
+    filter: (src) => !['link-out', 'probe-write.txt'].includes(path.basename(src)),
+  });
+  return target;
+}
+
 function printSummary(state, hostPid) {
   console.log(`running pid=${state.pid} extHostPid=${hostPid}`);
   console.log(`cdp=http://127.0.0.1:${state.cdpPort} inspect=${state.inspectPort}`);
-  console.log(`workspace=${state.workspace}`);
+  if (state.restricted) {
+    console.log(`restricted=true workspace=${state.workspace}`);
+  } else {
+    console.log(`workspace=${state.workspace}`);
+  }
   console.log(`userDataDir=${state.userDataDir}`);
   console.log(`logs=${path.join(state.userDataDir, 'logs')}`);
   console.log(`mcp: chrome-devtools --browserUrl http://127.0.0.1:${state.cdpPort}`);
@@ -107,8 +141,9 @@ export async function start(args) {
     fs.rmSync(extensionsDir, { recursive: true, force: true });
   }
   fs.mkdirSync(extensionsDir, { recursive: true });
-  seedSettings();
-  const workspace = resolveWorkspace(flags.workspace);
+  const restricted = flags.restricted === true;
+  seedSettings(restricted);
+  const workspace = restricted ? createUntrustedWorkspace() : resolveWorkspace(flags.workspace);
 
   const launchArgs = [
     `--user-data-dir=${userDataDir}`,
@@ -117,7 +152,7 @@ export async function start(args) {
     `--inspect-extensions=${inspectPort}`,
     '--skip-welcome',
     '--skip-release-notes',
-    '--disable-workspace-trust',
+    ...trustArgs(restricted),
     '--disable-telemetry',
     '--disable-updates',
     '--new-window',
@@ -136,6 +171,7 @@ export async function start(args) {
     inspectPort,
     userDataDir,
     workspace,
+    restricted,
     exePath,
   };
   fs.mkdirSync(instanceDir, { recursive: true });

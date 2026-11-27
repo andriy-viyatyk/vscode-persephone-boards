@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
+import type { LivePanelRegistry } from './livePanelRegistry';
 import { buildBoardDocument, errorPage, escapeHtml } from './boardHtml';
 import type { BoardHostContext, BoardPanelHooks } from './boardPanelHooks';
 
@@ -10,6 +11,8 @@ const decoder = new TextDecoder('utf-8');
 export interface BoardPanelContext {
   extensionUri: vscode.Uri;
   hooks?: BoardPanelHooks;
+  /** Live panels, so a permission change can reload the affected ones. */
+  livePanels?: LivePanelRegistry;
   log: { warn(message: string): void };
 }
 
@@ -35,6 +38,11 @@ export async function loadBoardHtml(
   context: BoardPanelContext,
   host: BoardHostContext,
 ): Promise<{ html: string; ok: boolean }> {
+  try {
+    await context.hooks?.beforeLoad?.(entry, host);
+  } catch (error) {
+    context.log.warn(`Permission check failed for ${entry.name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const indexUri = vscode.Uri.joinPath(entry.folder, 'index.html');
   let text: string;
   try {

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "Dev Tool Board",
+  "description": "Runs a bundled Node script and streams its output, with Cancel, exit code and duration.",
+  "author": "Persephone Boards",
+  "version": "0.1.0",
+  "permissions": { "execute": true }
+}
