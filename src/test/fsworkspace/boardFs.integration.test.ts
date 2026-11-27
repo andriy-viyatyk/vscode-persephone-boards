@@ -17,6 +17,7 @@ import { rootFromUri, type FsRootsProvider } from '../../fs/workspaceRoots';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { MutableGrant } from '../helpers/fakeGrant';
 import { makeLink } from '../helpers/links';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 const log = { info: () => undefined, warn: () => undefined };
 
@@ -129,7 +130,7 @@ suite('BoardFs integration (temp tree as the workspace)', function () {
   };
   const services = (): BridgeServices => ({
     state: new BoardStateStore(new FakeMemento()),
-    themeKind: () => 'dark',
+    settings: createFakeSettings(), themeKind: () => 'dark',
     permissions: grants.permissions,
   });
   const open = (host?: Parameters<typeof attachBoardBridge>[2], debounce?: number): FakePanel => {

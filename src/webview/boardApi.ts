@@ -6,6 +6,7 @@ import {
   EXECUTE_EXIT_EVENT,
   EXECUTE_OUTPUT_EVENT,
   FS_CHANGE_EVENT,
+  SETTINGS_CHANGE_EVENT,
   isBoardFeature,
   isThemeKind,
   type BoardApi,
@@ -26,13 +27,21 @@ import {
   type BoardFsOpenOptions,
   type BoardFsInfo,
   type BoardFsStat,
+  type BoardNetwork,
+  type BoardNetworkFetchInit,
+  type BoardNetworkFetchParams,
+  type BoardNetworkHostResponse,
+  type BoardNetworkInfo,
+  type BoardNetworkResponse,
+  type BoardSettings,
+  type BoardSettingValue,
   type BoardState,
   type BoardTheme,
   type BootContext,
   type JsonValue,
   type ThemeKind,
 } from '../bridge/protocol';
-import type { BridgeClient } from './bridgeClient';
+import { BoardBridgeError, type BridgeClient } from './bridgeClient';
 
 /** The one global name (a board's own top-level `const board` must not collide). */
 export const BOARD_API_GLOBAL = 'boardApi';
@@ -116,6 +125,51 @@ function createState(client: BridgeClient): BoardState {
     },
     async keys(): Promise<string[]> {
       return ((await client.request('state.keys', {})) as { keys: string[] }).keys;
+    },
+  });
+}
+
+function parseSettingsChanges(data: unknown): { id: string; value: BoardSettingValue }[] | undefined {
+  const changes = (data as { changes?: unknown } | null | undefined)?.changes;
+  if (!Array.isArray(changes)) {
+    return undefined;
+  }
+  const out: { id: string; value: BoardSettingValue }[] = [];
+  for (const item of changes as unknown[]) {
+    const change = item as { id?: unknown; value?: unknown } | null;
+    if (
+      !change ||
+      typeof change.id !== 'string' ||
+      !(typeof change.value === 'boolean' || typeof change.value === 'string' || (typeof change.value === 'number' && Number.isFinite(change.value)))
+    ) {
+      return undefined;
+    }
+    out.push({ id: change.id, value: change.value });
+  }
+  return out;
+}
+
+function createSettings(client: BridgeClient): BoardSettings {
+  return Object.freeze({
+    async getAll(): Promise<Record<string, BoardSettingValue>> {
+      return ((await client.request('settings.getAll', {})) as { values: Record<string, BoardSettingValue> }).values;
+    },
+    async get(id: string): Promise<BoardSettingValue> {
+      return ((await client.request('settings.get', { id })) as { value: BoardSettingValue }).value;
+    },
+    async set(id: string, value: BoardSettingValue): Promise<void> {
+      await client.request('settings.set', { id, value });
+    },
+    // The client subscription exists only while a callback is registered (client.onEvent returns its unsubscribe).
+    onChange(callback: (change: { id: string; value: BoardSettingValue }) => void): () => void {
+      return client.onEvent(SETTINGS_CHANGE_EVENT, (data) => {
+        for (const change of parseSettingsChanges(data) ?? []) {
+          callback(change);
+        }
+      });
+    },
+    async openPage(): Promise<void> {
+      await client.request('settings.openPage', {});
     },
   });
 }
@@ -380,6 +434,109 @@ function createExecute(client: BridgeClient): BoardExecute {
   });
 }
 
+const NETWORK_DEFAULT_TIMEOUT_MS = 30_000;
+/** The host's own timeout answers first (with a proper `io-error`); this is only the safety net. */
+const NETWORK_ANSWER_SLACK_MS = 5_000;
+
+function abortError(): Error {
+  const error = new Error('The operation was aborted');
+  error.name = 'AbortError';
+  return error;
+}
+
+function parseNetworkResponse(raw: unknown): BoardNetworkHostResponse {
+  const value = raw as Record<string, unknown> | null | undefined;
+  if (
+    !value ||
+    typeof value.status !== 'number' ||
+    typeof value.statusText !== 'string' ||
+    typeof value.url !== 'string' ||
+    typeof value.redirected !== 'boolean' ||
+    typeof value.body !== 'string' ||
+    !value.headers ||
+    typeof value.headers !== 'object'
+  ) {
+    throw new BoardBridgeError('internal', 'unexpected network.fetch answer');
+  }
+  return {
+    status: value.status,
+    statusText: value.statusText,
+    headers: value.headers as Record<string, string>,
+    url: value.url,
+    redirected: value.redirected,
+    body: value.body,
+  };
+}
+
+function createNetwork(client: BridgeClient): BoardNetwork {
+  let nextRequest = 1;
+  return Object.freeze({
+    async info(): Promise<BoardNetworkInfo> {
+      return (await client.request('network.info', {})) as BoardNetworkInfo;
+    },
+    fetch(url: string, init: BoardNetworkFetchInit = {}): Promise<BoardNetworkResponse> {
+      const { signal } = init;
+      if (signal?.aborted) {
+        return Promise.reject(abortError());
+      }
+      const id = `n${nextRequest++}`;
+      const headers: Record<string, string> = { ...init.headers };
+      let body: string | undefined;
+      if (typeof init.body === 'string') {
+        body = init.body;
+      } else if (init.body !== undefined) {
+        body = JSON.stringify(init.body);
+        if (!Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) {
+          headers['content-type'] = 'application/json';
+        }
+      }
+      const params: Record<string, unknown> = { id, url };
+      const optional: Record<string, unknown> = {
+        method: init.method,
+        headers: init.headers !== undefined || body !== undefined ? headers : undefined,
+        body,
+        timeoutMs: init.timeoutMs,
+        maxBytes: init.maxBytes,
+      };
+      for (const [name, value] of Object.entries(optional)) {
+        if (value !== undefined) {
+          params[name] = value;
+        }
+      }
+      const answerTimeout = (typeof init.timeoutMs === 'number' ? init.timeoutMs : NETWORK_DEFAULT_TIMEOUT_MS) + NETWORK_ANSWER_SLACK_MS;
+      return new Promise<BoardNetworkResponse>((resolve, reject) => {
+        const onAbort = (): void => {
+          client.request('network.cancel', { id }).then(undefined, () => undefined);
+          reject(abortError());
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+        client.request('network.fetch', params as unknown as BoardNetworkFetchParams, { timeoutMs: answerTimeout }).then(
+          (raw) => {
+            signal?.removeEventListener('abort', onAbort);
+            try {
+              const host = parseNetworkResponse(raw);
+              resolve(
+                Object.freeze({
+                  ...host,
+                  ok: host.status >= 200 && host.status <= 299,
+                  text: () => host.body,
+                  json: () => JSON.parse(host.body) as unknown,
+                }),
+              );
+            } catch (error) {
+              reject(error);
+            }
+          },
+          (error: unknown) => {
+            signal?.removeEventListener('abort', onAbort);
+            reject(error);
+          },
+        );
+      });
+    },
+  });
+}
+
 /** Members exist only for features in the boot list; `has()` mirrors that. */
 export function createBoardApi(options: { boot: BootContext; client: BridgeClient; theme: ThemeSource }): BoardApi {
   const features: readonly BoardFeature[] = Object.freeze([...options.boot.features]);
@@ -395,6 +552,9 @@ export function createBoardApi(options: { boot: BootContext; client: BridgeClien
   if (features.includes('state')) {
     api.state = createState(options.client);
   }
+  if (features.includes('settings')) {
+    api.settings = createSettings(options.client);
+  }
   if (features.includes('document')) {
     api.document = createDocument(options.client);
   }
@@ -403,6 +563,9 @@ export function createBoardApi(options: { boot: BootContext; client: BridgeClien
   }
   if (features.includes('execute')) {
     api.execute = createExecute(options.client);
+  }
+  if (features.includes('network')) {
+    api.network = createNetwork(options.client);
   }
   return Object.freeze(api);
 }

@@ -22,6 +22,7 @@
   "exclude": [
     "src/webview/bootstrap.ts",
     "src/webview/vscodeApi.ts",
-    "src/webview/themeWatcher.ts"
+    "src/webview/themeWatcher.ts",
+    "src/webview/settingsPage.ts"
   ]
 }

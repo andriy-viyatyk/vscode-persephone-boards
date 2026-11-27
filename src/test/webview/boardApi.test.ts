@@ -349,3 +349,145 @@ suite('webview bridge client and boardApi', () => {
     assert.strictEqual(themeKindFromClasses(''), undefined);
   });
 });
+
+suite('boardApi settings', () => {
+  const withSettings = { ...boot, features: ['state' as const, 'theme' as const, 'settings' as const] };
+
+  test('the member exists only with the feature', () => {
+    const { client } = makeClient();
+    assert.strictEqual(createBoardApi({ boot, client, theme: new FakeTheme() }).settings, undefined);
+    const api = createBoardApi({ boot: withSettings, client, theme: new FakeTheme() });
+    assert.ok(api.settings);
+    assert.strictEqual(api.has('settings'), true);
+  });
+
+  test('requests carry id and value', async () => {
+    const { client, posted } = makeClient();
+    const settings = createBoardApi({ boot: withSettings, client, theme: new FakeTheme() }).settings!;
+    const get = settings.get('a');
+    client.handleMessage({ channel: 'board', v: 1, id: 1, result: { value: 4 } });
+    assert.strictEqual(await get, 4);
+    const set = settings.set('a', 5);
+    client.handleMessage({ channel: 'board', v: 1, id: 2, result: {} });
+    await set;
+    assert.deepStrictEqual(posted.map((message) => [message.method, message.params]), [['settings.get', { id: 'a' }], ['settings.set', { id: 'a', value: 5 }]]);
+  });
+
+  test('onChange fires per id, unsubscribes, ignores malformed events and does not replay', () => {
+    const { client } = makeClient();
+    const settings = createBoardApi({ boot: withSettings, client, theme: new FakeTheme() }).settings!;
+    const seen: unknown[] = [];
+    const event = (data: unknown) => client.handleMessage({ channel: 'board', v: 1, event: 'settings.change', data });
+    event({ changes: [{ id: 'early', value: 1 }] });
+    const unsubscribe = settings.onChange((change) => seen.push(change));
+    assert.deepStrictEqual(seen, []);
+    event({ changes: [{ id: 'a', value: 1 }, { id: 'b', value: 'x' }] });
+    event({ changes: [{ id: 'a' }] });
+    event({ changes: 'nope' });
+    event({ changes: [{ id: 'a', value: 1 }, { id: 3, value: 1 }] });
+    event(undefined);
+    assert.deepStrictEqual(seen, [{ id: 'a', value: 1 }, { id: 'b', value: 'x' }]);
+    unsubscribe();
+    event({ changes: [{ id: 'c', value: true }] });
+    assert.strictEqual(seen.length, 2);
+  });
+
+  test('per-call request timeout overrides the client default; the default is unchanged', async () => {
+    const { client } = makeClient(10);
+    const slow = client.request('slow', {}, { timeoutMs: 300 });
+    const quick = client.request('quick');
+    await assert.rejects(quick, (e: unknown) => e instanceof BoardBridgeError && /did not answer/.test(e.message));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    client.handleMessage({ channel: 'board', v: 1, id: 1, result: 'late but fine' });
+    assert.strictEqual(await slow, 'late but fine');
+  });
+
+  test('network member exists only with the feature; frozen', () => {
+    const { client } = makeClient();
+    assert.strictEqual(createBoardApi({ boot, client, theme: new FakeTheme() }).network, undefined);
+    assert.ok(!createBoardApi({ boot, client, theme: new FakeTheme() }).has('network'));
+    const api = createBoardApi({ boot: { ...boot, features: ['state', 'theme', 'network'] }, client, theme: new FakeTheme() });
+    assert.ok(api.has('network') && Object.isFrozen(api.network));
+  });
+
+  const hostAnswer = { status: 201, statusText: 'Created', headers: { 'content-type': 'application/json' }, url: 'https://e.test/x', redirected: true, body: '{"a":1}' };
+
+  test('network.fetch sends the right wire params; ok, text() and json() on the answer; info()', async () => {
+    const { client, posted } = makeClient(1000);
+    const network = createBoardApi({ boot: { ...boot, features: ['network'] }, client, theme: new FakeTheme() }).network!;
+    const first = network.fetch('https://e.test/x');
+    assert.deepStrictEqual(posted[0].params, { id: 'n1', url: 'https://e.test/x' });
+    assert.strictEqual(posted[0].method, 'network.fetch');
+    client.handleMessage({ channel: 'board', v: 1, id: posted[0].id, result: hostAnswer });
+    const response = await first;
+    assert.strictEqual(response.ok, true);
+    assert.strictEqual(response.status, 201);
+    assert.strictEqual(response.redirected, true);
+    assert.strictEqual(response.text(), '{"a":1}');
+    assert.deepStrictEqual(response.json(), { a: 1 });
+    assert.ok(Object.isFrozen(response));
+    const second = network.fetch('https://e.test/y', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: 'raw', timeoutMs: 5000, maxBytes: 100 });
+    assert.deepStrictEqual(posted[1].params, {
+      id: 'n2',
+      url: 'https://e.test/y',
+      method: 'POST',
+      headers: { Authorization: 'Bearer t' },
+      body: 'raw',
+      timeoutMs: 5000,
+      maxBytes: 100,
+    });
+    client.handleMessage({ channel: 'board', v: 1, id: posted[1].id, result: { ...hostAnswer, status: 404, body: 'not json' } });
+    const notFound = await second;
+    assert.strictEqual(notFound.ok, false);
+    assert.throws(() => notFound.json(), SyntaxError);
+    const info = network.info();
+    client.handleMessage({ channel: 'board', v: 1, id: posted[2].id, result: { mode: 'internet' } });
+    assert.deepStrictEqual(await info, { mode: 'internet' });
+    assert.strictEqual(posted[2].method, 'network.info');
+  });
+
+  test('network.fetch: an object body becomes JSON with content-type unless one is set', async () => {
+    const { client, posted } = makeClient(1000);
+    const network = createBoardApi({ boot: { ...boot, features: ['network'] }, client, theme: new FakeTheme() }).network!;
+    void network.fetch('https://e.test/', { method: 'POST', body: { a: 1 } }).catch(() => undefined);
+    void network.fetch('https://e.test/', { method: 'POST', body: { a: 1 }, headers: { 'Content-Type': 'application/vnd.x+json' } }).catch(() => undefined);
+    assert.deepStrictEqual((posted[0].params as { headers: unknown; body: unknown }).headers, { 'content-type': 'application/json' });
+    assert.strictEqual((posted[0].params as { body: unknown }).body, '{"a":1}');
+    assert.deepStrictEqual((posted[1].params as { headers: unknown }).headers, { 'Content-Type': 'application/vnd.x+json' });
+  });
+
+  test('network.fetch: host errors reject with BoardBridgeError; a bad answer is internal', async () => {
+    const { client, posted } = makeClient(1000);
+    const network = createBoardApi({ boot: { ...boot, features: ['network'] }, client, theme: new FakeTheme() }).network!;
+    const denied = network.fetch('http://127.0.0.1/');
+    client.handleMessage({ channel: 'board', v: 1, id: posted[0].id, error: { code: 'permission-denied', message: 'nope' } });
+    await assert.rejects(denied, (e: unknown) => e instanceof BoardBridgeError && e.code === 'permission-denied');
+    const odd = network.fetch('https://e.test/');
+    client.handleMessage({ channel: 'board', v: 1, id: posted[1].id, result: { status: 'x' } });
+    await assert.rejects(odd, (e: unknown) => e instanceof BoardBridgeError && e.code === 'internal');
+  });
+
+  test('network.fetch: abort sends network.cancel and rejects AbortError; an already aborted signal sends nothing', async () => {
+    const { client, posted } = makeClient(1000);
+    const network = createBoardApi({ boot: { ...boot, features: ['network'] }, client, theme: new FakeTheme() }).network!;
+    const controller = new AbortController();
+    const pending = network.fetch('https://e.test/', { signal: controller.signal });
+    controller.abort();
+    await assert.rejects(pending, (e: unknown) => e instanceof Error && e.name === 'AbortError');
+    assert.deepStrictEqual(posted.map((m) => m.method), ['network.fetch', 'network.cancel']);
+    assert.deepStrictEqual(posted[1].params, { id: 'n1' });
+    const aborted = new AbortController();
+    aborted.abort();
+    await assert.rejects(network.fetch('https://e.test/', { signal: aborted.signal }), (e: unknown) => e instanceof Error && e.name === 'AbortError');
+    assert.strictEqual(posted.length, 2);
+  });
+
+  test('network.fetch: the wire answer timeout is the call timeout plus slack (default 30 s plus slack)', () => {
+    const options: ({ timeoutMs?: number } | undefined)[] = [];
+    const spy = { request: (_method: string, _params?: unknown, opts?: { timeoutMs?: number }) => (options.push(opts), new Promise(() => undefined)) };
+    const network = createBoardApi({ boot: { ...boot, features: ['network'] }, client: spy as unknown as BridgeClient, theme: new FakeTheme() }).network!;
+    void network.fetch('https://e.test/', { timeoutMs: 100_000 });
+    void network.fetch('https://e.test/');
+    assert.deepStrictEqual(options, [{ timeoutMs: 105_000 }, { timeoutMs: 35_000 }]);
+  });
+});

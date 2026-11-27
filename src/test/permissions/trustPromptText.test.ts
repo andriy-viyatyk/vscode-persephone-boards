@@ -22,6 +22,16 @@ suite('trustPromptText', () => {
     assert.ok(!detail.includes('comes from the workspace'));
   });
 
+  test('network access is named in plain words, two distinct texts', () => {
+    const detailFor = (network: string): string =>
+      buildTrustPromptText({ name: 'N', source: 'folders' }, requestFromFlags(normalizePermissions({ network }).flags), '/b/n').detail;
+    const internet = detailFor('internet');
+    const full = detailFor('full');
+    assert.ok(internet.includes(' - Load data from the internet (not from this computer or your local network)'));
+    assert.ok(full.includes(' - Connect to any network address, including this computer and your local network'));
+    assert.notStrictEqual(internet, full);
+  });
+
   test('a workspace board is called out', () => {
     const { detail } = buildTrustPromptText({ name: 'W', source: 'workspace' }, request, '/p/.boards/w');
     assert.ok(detail.includes('Source: Workspace -- /p/.boards/w'));

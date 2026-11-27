@@ -1,8 +1,13 @@
 {
   "schemaVersion": 1,
   "name": "Dev Tool Board",
-  "description": "Runs a bundled Node script and streams its output, with Cancel, exit code and duration.",
+  "description": "Runs a bundled Node script and streams its output, with Cancel, exit code and duration; configurable through settings.",
   "author": "Persephone Boards",
-  "version": "0.1.0",
-  "permissions": { "execute": true }
+  "version": "0.2.0",
+  "permissions": { "execute": true },
+  "settings": [
+    { "id": "lines", "type": "number", "default": 12, "options": [6, 12, 24], "label": "Ticker lines", "description": "How many lines the script prints." },
+    { "id": "delayMs", "type": "number", "default": 500, "options": [200, 500, 1000], "label": "Delay per line (ms)" },
+    { "id": "mode", "type": "string", "default": "normal", "options": ["normal", "fail"], "label": "Script mode", "description": "`fail` makes Run script end with exit code 3 (passes --fail to the ticker)." }
+  ]
 }

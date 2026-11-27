@@ -77,8 +77,9 @@ suite('boardManifest', () => {
     for (const key of ['service', 'serviceInterfaces', 'uses']) {
       assert.ok(key in parsed.raw, key);
     }
-    assert.ok(parsed.manifest.settings !== undefined);
-    assert.strictEqual(parsed.issues.length, 0);
+    assert.strictEqual(parsed.manifest.settings.length, 6);
+    // Persephone's `enum` setting type is not supported: that one entry is dropped with a warning, nothing else.
+    assert.deepStrictEqual(parsed.issues.map((issue) => issue.field), ['settings.cross-board-permission-ceiling']);
   });
 
   test('theme-editor: capabilities in raw and themes permission', () => {
@@ -156,5 +157,15 @@ suite('boardManifest', () => {
     assert.strictEqual(boardDisplayName(undefined, 'folder'), 'folder');
     assert.strictEqual(boardStableIdentity({ author: ' A ', name: 'N' }), 'A/N');
     assert.strictEqual(boardStableIdentity({ name: 'N' }), undefined);
+  });
+
+  test('settings: [] when absent, typed declarations when valid, warnings forwarded, raw untouched', () => {
+    assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {} }).manifest.settings, []);
+    const input = [{ id: 'a', type: 'boolean', default: true }, { id: 'a', type: 'boolean', default: false }, 7];
+    const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, settings: input });
+    assert.deepStrictEqual(parsed.manifest.settings, [{ id: 'a', type: 'boolean', default: true, label: 'a' }]);
+    assert.deepStrictEqual(parsed.issues.map((issue) => issue.field).sort(), ['settings', 'settings.a']);
+    assert.strictEqual(parsed.raw.settings, input);
+    assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {}, settings: 'x' }).manifest.settings, []);
   });
 });

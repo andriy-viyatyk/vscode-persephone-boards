@@ -33,7 +33,7 @@ A board is a folder with a manifest and an `index.html`. Put it in your workspac
   icon.svg              optional
 ```
 
-Boards are single documents with no network access; style them with the `--vscode-*` theme
+Boards are single documents with no network access unless you grant `network` (see Network); style them with the `--vscode-*` theme
 variables. They talk to VS Code through `window.boardApi`:
 
 | Member | Meaning |
@@ -61,8 +61,11 @@ variables. They talk to VS Code through `window.boardApi`:
 | `boardApi.execute.info()` | `{ platform, shell, hasWorkspace, multiRoot, folders, defaultTimeoutMs, maxTimeoutMs, maxOutputBytes, maxConcurrent }`; starts nothing |
 | `boardApi.execute.run(command, args, options)` | Runs a program; returns `{ id, done, cancel() }` at once. `done` resolves with `{ exitCode, signal, timedOut, cancelled, stdoutTruncated, stderrTruncated, durationMs, stdout?, stderr? }` for every exit and rejects only when the call itself failed |
 | `boardApi.execute.runNode(script, args, options)` | Same, for a Node script run with VS Code's own Node |
+| `boardApi.has("settings")` | True when the board declares at least one valid setting; see Board settings |
+| `boardApi.has("network")` | True when the board has an effective `network` grant; see Network |
 
-The `document` members exist only when the board is opened as a file editor, never in a board tab.
+The `document` members exist only when the board is opened as a file editor, never in a board tab or a view.
+`boardApi.version` is `0.4.0`.
 
 See `samples/workspace/.boards/hello-board/` for a working example; open `samples/workspace`
 in the Extension Development Host (F5) to try it.
@@ -92,6 +95,25 @@ together: it is the editor for `doc/active-work.md`, reads the YAML frontmatter 
 for read access to the workspace only. Make it the default for `active-work.md` with **Persephone Boards: Use
 Board as Default Editor...**; **Stop Using Board as Default Editor...** undoes it.
 
+## Board views
+
+A board can sit in the sidebar or the bottom panel instead of an editor tab. There are five slots: three in the
+sidebar (under the Boards tree, in the Persephone Boards container) and two in the bottom panel.
+
+- **Persephone Boards: Show Board in Sidebar** and **Show Board in Panel** are on a board's context menu in the Boards
+  view and in the command palette (the palette asks which board). The board takes the first free slot. When all slots
+  of that area are in use, a picker asks which board to replace.
+- **Persephone Boards: Remove Board from View** is in each view's title menu, and in the palette (it asks which view
+  when several are filled). An emptied slot is hidden.
+- Which board is in which slot is kept per workspace, and survives reloads and restarts. If the board is missing or
+  invalid, its slot shows a "Board unavailable" page and loads the board again when it comes back; use the title menu
+  to clear the slot.
+- A board in a view has no `document` feature, so boards that need a file should also work without it. Everything else
+  is as in a tab, with the same permissions and the same trust prompt. A view that is not in a focused window when it
+  needs the prompt shows a notification with **Review...** instead.
+- Views can be dragged anywhere VS Code allows. A board in the bottom panel is wide and short: make its layout compact
+  and scrollable.
+
 ## Permissions
 
 A board gets no permissions unless its manifest asks for them, and what it asks for beyond its own
@@ -105,6 +127,8 @@ folder is only available after you allow it:
   open workspace folders) or `"full"` (read anywhere). Read only.
 - `fileSystemWrite`: `true` also allows changing files within that scope. Needs `fileSystem`.
 - `execute`: `true` allows running programs and scripts, including shell commands.
+- `network`: `false` (default), `"internet"` (public internet addresses only) or `"full"` (any address, including this
+  computer and your local network). See Network.
 
 Asking for anything beyond `"board"` read-only shows a modal prompt, before the board loads, with the
 board name, its source folder and each permission in plain words. **Allow** is remembered per board
@@ -118,6 +142,67 @@ no extra permissions and no prompt until you trust the workspace. Boards from yo
 not affected. **Persephone Boards: Reset Board Permissions...** forgets one board or all; the board's
 tooltip in the Boards view shows what it was granted, asks for or was denied. The grant is tied to the
 manifest, not to the board's code: edits to a granted board's files keep its grant.
+
+The prompt words `network` as "Load data from the internet (not from this computer or your local network)" for
+`"internet"` and "Connect to any network address, including this computer and your local network" for `"full"`. In
+Restricted Mode a workspace board gets no network feature and no widened CSP.
+
+## Board settings
+
+A board can declare settings that you edit on the Board Settings page, without any permission. Declare them in the
+manifest:
+
+```json
+"settings": [
+  { "id": "lines", "type": "number", "default": 12, "options": [6, 12, 24], "label": "Ticker lines",
+    "description": "How many lines the script prints." },
+  { "id": "verbose", "type": "boolean", "default": false },
+  { "id": "apiToken", "type": "string", "secret": true, "default": "" }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Required. Letters, digits, `.`, `_`, `-`; 1-64 characters; starts with a letter or digit |
+| `type` | Required: `boolean`, `string` or `number` |
+| `default` | Required, of that type. A `number` must be finite; a string at most 4096 characters |
+| `label` | Shown on the page; falls back to the `id` |
+| `description` | Optional help text |
+| `options` | Optional list of allowed values (`string` or `number` only; the default must be in it); shown as a dropdown |
+| `secret` | `true` for a `string` setting kept in VS Code secret storage. No `options`, and the default must be empty |
+
+Rules: at most 50 settings and 100 options per setting. An invalid entry is dropped with a warning in the manifest
+issues; the board still loads. Values are kept per board and user, not in the manifest. A setting you never changed
+follows the declared default, so a new default reaches you; a stored value that no longer fits the declaration is
+ignored. Secrets are only in VS Code secret storage, never in the manifest or in the other settings storage. Stored
+strings are limited to 64 KiB, secrets to 8 KiB.
+
+`boardApi.settings` exists only when the board declares at least one valid setting (`boardApi.has("settings")`), also in
+Restricted Mode:
+
+| Member | Meaning |
+|---|---|
+| `settings.getAll()` | `{ [id]: value }` for every declared id |
+| `settings.get(id)` | One value; `not-found` for an undeclared id |
+| `settings.set(id, value)` | Rejects with `invalid-params` for a wrong type, a value outside `options` or a non-finite number, and `limit-exceeded` for a too large string |
+| `settings.onChange(cb)` | `cb({ id, value })` once per id changed by someone else (the settings page, another panel of the board); not called for your own `set`, no replay; returns an unsubscribe function |
+| `settings.openPage()` | Opens the Board Settings page for this board; rejects with `not-found` while the page is not available |
+
+A `secret` value is returned only to its own board, and never shown on the page. Limitation: changes made in another
+VS Code window are not announced; a board there sees them after a reload.
+
+```js
+const settings = boardApi.has('settings') ? boardApi.settings : undefined;
+let { lines } = settings ? await settings.getAll() : { lines: 12 };
+settings?.onChange(({ id, value }) => { if (id === 'lines') lines = value; });
+```
+
+**Board Settings page.** It shows the board's details, a form for its settings, and its permissions with **Revoke** and
+**Ask again**. A secret shows as "Set" or "Not set" and its value is never displayed. Open it with **Board Settings...**
+on a board's context menu in the Boards view, in a slot view's title menu, from the palette, or with
+`settings.openPage()`. **Revoke** reloads an open board without the permission; **Ask again** prompts again, also after
+a deny. In Restricted Mode the permission buttons are disabled. **Persephone Boards: Reset Board Permissions...** stays
+the command to forget one board or all.
 
 ## Files (`boardApi.fs`)
 
@@ -171,10 +256,57 @@ account can: grant it only to boards you trust** (the prompt says so; in Restric
   Env values and `input` are never logged. Command output goes to the log at debug level (set the channel's log level to
   Debug), up to 64 KiB per run.
 
+## Network (`boardApi.network`)
+
+A board without `network` has no network access at all. With the permission, the extension host makes the requests, so
+there is no CORS. **Grant `network` only to boards you trust.**
+
+```json
+"permissions": { "network": "internet" }
+```
+
+| Mode | `img-src`, `media-src`, `font-src` | `connect-src` (page `fetch`, XHR, WebSocket) | Addresses for `network.fetch` |
+|---|---|---|---|
+| none | board only | board only | no feature |
+| `"internet"` | also `https:` | not widened: the page cannot fetch | public only; loopback, private, link-local and similar addresses are refused |
+| `"full"` | also `https:` and `http:` | also `https: http: wss: ws:` | any |
+
+`script-src`, `style-src` and frames never widen: there are no remote scripts or stylesheets, and fonts must be direct
+font files. With `"internet"`, `boardApi.network.fetch` is the only way to read network data.
+
+- `network.info()`: `{ mode, defaultTimeoutMs, maxTimeoutMs, maxResponseBytes, maxRequestBodyBytes, maxRedirects, maxConcurrent }`;
+  starts nothing.
+- `network.fetch(url, init)`: `init` is `{ method, headers, body, timeoutMs, maxBytes, signal }`. `method` is GET (default),
+  HEAD, POST, PUT, PATCH, DELETE or OPTIONS. `body` is a string, or an object sent as JSON; not for GET or HEAD. It resolves with
+  `{ status, statusText, headers, url, redirected, body, ok, text(), json() }`. `ok` is true for 200-299; other statuses are
+  responses, not errors. `json()` throws `SyntaxError` for a body that is not JSON. Aborting `signal` rejects with an
+  `AbortError` and cancels the request.
+- **Errors.** `permission-denied` for a refused address (the address is not echoed), `invalid-params` for a bad URL or a refused
+  header, `limit-exceeded` for a body over the cap, `io-error` for a timeout, connection, TLS or DNS failure.
+- **Limits.** Response up to 4 MiB (after decompression; a call may only lower it), request body up to 1 MiB, timeout 30 s by
+  default and 120 s at most (spans all redirects), 5 redirects, 6 requests in flight per board. Only `http:` and `https:`; no
+  credentials in the URL. Headers such as `host`, `cookie`, `origin`, `referer` and `sec-*` are refused; `authorization` and
+  custom headers pass, and `authorization` is dropped on a redirect to another origin. Bodies are UTF-8 text. `set-cookie` is
+  not returned and there is no cookie jar. The default `user-agent` is `PersephoneBoards/<version>`.
+- **Log.** The "Persephone Boards" output channel shows host and path of each request, never the query or header values.
+
+Stated limits:
+
+- With `"internet"`, `https:` image, media and font loads can still reach private HTTPS hosts, because CSP cannot filter by
+  address. The page cannot read the response, but a blind GET is sent.
+- Proxy settings (VS Code's and the system's) are not used yet. Behind a corporate proxy `network.fetch` fails with a
+  connection error that mentions the proxy.
+- A name that your hosts file or VPN maps to a private address is refused under `"internet"`; use `"full"` for it.
+- IPv6 transition forms are refused conservatively, so a NAT64-only network fails under `"internet"`.
+
+A complete example: `samples/workspace/.boards/network-board/` (public GitHub repository data, an image, and a probe that
+shows what each mode allows).
+
 ## Dev-tool boards
 
 A board that runs scripts or shell commands (a build button, a test runner, a log tail) asks for `execute` and
-uses `boardApi.execute`; the full reference is the section above.
+uses `boardApi.execute`; the full reference is the section above. The sample is configurable through board settings and
+can sit in a sidebar view.
 
 ```json
 "permissions": { "execute": true }
@@ -199,7 +331,7 @@ The user is asked once per board and requested permissions ("Run programs and sc
 commands"); **Persephone Boards: Reset Board Permissions...** makes it ask again. A board with `execute` can run
 anything your account can: grant it only to boards you trust.
 
-A complete example: `samples/workspace/.boards/dev-tool-board/` (streaming, Cancel, exit code, no-permission state).
+A complete example: `samples/workspace/.boards/dev-tool-board/` (streaming, Cancel, exit code, settings, no-permission state).
 `samples/workspace/.boards/fs-probe/` is a diagnostic board for the file API scope checks.
 
 ## About Persephone

@@ -39,13 +39,14 @@ export class BridgeClient {
     private readonly timeoutMs = REQUEST_TIMEOUT_MS,
   ) {}
 
-  request(method: string, params?: unknown): Promise<unknown> {
+  /** `options.timeoutMs` overrides the client's answer timeout for this one call (a call the host may legitimately answer late). */
+  request(method: string, params?: unknown, options?: { timeoutMs?: number }): Promise<unknown> {
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new BoardBridgeError('internal', 'host did not answer'));
-      }, this.timeoutMs);
+      }, options?.timeoutMs ?? this.timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       this.sink.postMessage({ channel: BRIDGE_CHANNEL, v: BRIDGE_PROTOCOL_VERSION, id, method, params });
     });

@@ -18,11 +18,13 @@ suite('protocol', () => {
     assert.ok(!isRequest(undefined));
   });
 
-  test('version 0.3.0 registers the fs and execute features', () => {
-    assert.strictEqual(BRIDGE_API_VERSION, '0.3.0');
+  test('version 0.4.0 registers the settings, fs and execute features', () => {
+    assert.strictEqual(BRIDGE_API_VERSION, '0.4.0');
+    assert.ok(isBoardFeature('settings'));
     assert.ok(isBoardFeature('fs'));
     assert.ok(isBoardFeature('execute'));
-    assert.deepStrictEqual([...BOARD_FEATURES], ['state', 'theme', 'document', 'fs', 'execute']);
+    assert.ok(isBoardFeature('network'));
+    assert.deepStrictEqual([...BOARD_FEATURES], ['state', 'theme', 'settings', 'document', 'fs', 'execute', 'network']);
   });
 
   test('the pure fs modules do not import vscode', () => {

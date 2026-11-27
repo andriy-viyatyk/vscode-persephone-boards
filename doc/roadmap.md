@@ -125,7 +125,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
   default and saves.
 
 ### Phase 3 — Bridge and permissions
-**Done (first part):** [EPIC-003](epics/EPIC-003.md), completed 2026-11-27: fs, execute, permissions, trust, Tasks board. Still open in this phase: `WebviewView` hosting, board settings UI, `settings` and `network` features.
+**Done:** [EPIC-003](epics/EPIC-003.md) (fs, execute, permissions, trust, Tasks board) and [EPIC-004](epics/EPIC-004.md) (board views in the sidebar and panel, board settings, Board Settings page, network), both completed 2026-11-27.
 - Grow the bridge API: file read/write within the granted scope, run scripts / shell commands
   (`execute`), settings; manifest permissions enforced in the host; trust prompt for boards not
   authored locally.
@@ -144,6 +144,10 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
   `diagnostics`, `extensions`, `guides`, each with `$help`.
 - **Exit:** an agent, starting from `call` with no path, changes a setting, opens a split editor and
   runs a task.
+- **Investigate first (user, 2026-11-27):** make MCP setup as simple as possible. Check what VS Code
+  itself offers for extensions that provide MCP servers, and prefer it if it fits. It would be very
+  useful if the server is available to VS Code's own agent chat automatically, or with one easy
+  switch. This investigation answers the MCP discovery and `call` security open questions below.
 
 ### Phase 5 — Agent board workflow
 - `boards` node: create from template, open, reload, associate file type, read console/errors,

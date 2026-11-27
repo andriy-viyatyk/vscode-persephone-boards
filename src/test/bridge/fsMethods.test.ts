@@ -8,6 +8,7 @@ import type { BridgeResponse } from '../../bridge/protocol';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { MutableGrant } from '../helpers/fakeGrant';
 import { makeBoardEntry } from '../helpers/testPermissions';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 class FakeWebview implements BridgeWebview {
   readonly sent: BridgeResponse[] = [];
@@ -65,7 +66,7 @@ suite('fs bridge methods', () => {
     webview = new FakeWebview();
     grants = new MutableGrant('workspace', false);
     calls = [];
-    const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'dark', permissions: grants.permissions };
+    const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), settings: createFakeSettings(), themeKind: () => 'dark', permissions: grants.permissions };
     new BoardBridge(webview, makeBoardEntry('b'), withFs ? [...BRIDGE_METHODS, ...createFsMethods(recordingPort(calls))] : BRIDGE_METHODS, services, log);
   };
 

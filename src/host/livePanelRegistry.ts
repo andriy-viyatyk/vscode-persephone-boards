@@ -1,4 +1,4 @@
-// One job: know the live board panels and reload the affected ones when a permission changes.
+// One job: know the live board pages (tabs, editors, views) and reload the affected ones when a permission changes.
 import type * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { EnsureMode } from '../permissions/permissionService';

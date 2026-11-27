@@ -12,6 +12,58 @@ suite('boardHtml', () => {
     assert.ok(csp.includes('worker-src blob:'));
   });
 
+  test("CSP without network is exactly today's string", () => {
+    const expected = [
+      "default-src 'none'",
+      "script-src S 'unsafe-inline' 'wasm-unsafe-eval'",
+      "style-src S 'unsafe-inline'",
+      'img-src S data: blob:',
+      'font-src S data:',
+      'media-src S blob:',
+      'connect-src S',
+      'worker-src blob:',
+    ].join('; ');
+    assert.strictEqual(buildBoardCsp('S'), expected);
+    assert.strictEqual(buildBoardCsp('S', false), expected);
+  });
+
+  function directives(csp: string): Record<string, string[]> {
+    return Object.fromEntries(csp.split('; ').map((part) => [part.split(' ')[0], part.split(' ').slice(1)]));
+  }
+
+  test('CSP internet: only img, media and font widen with https:; connect-src, script-src and style-src unchanged', () => {
+    const base = directives(buildBoardCsp('S'));
+    const internet = directives(buildBoardCsp('S', 'internet'));
+    assert.deepStrictEqual(internet['img-src'], [...base['img-src'], 'https:']);
+    assert.deepStrictEqual(internet['media-src'], [...base['media-src'], 'https:']);
+    assert.deepStrictEqual(internet['font-src'], [...base['font-src'], 'https:']);
+    for (const name of ['connect-src', 'script-src', 'style-src', 'default-src', 'worker-src']) {
+      assert.deepStrictEqual(internet[name], base[name], name);
+    }
+    assert.deepStrictEqual(internet['connect-src'], ['S']);
+    assert.ok(!buildBoardCsp('S', 'internet').includes('http:'));
+  });
+
+  test('CSP full: the table, with script-src and style-src unchanged and no frame sources', () => {
+    const base = directives(buildBoardCsp('S'));
+    const full = directives(buildBoardCsp('S', 'full'));
+    assert.deepStrictEqual(full['connect-src'], ['S', 'https:', 'http:', 'wss:', 'ws:']);
+    for (const name of ['img-src', 'media-src', 'font-src']) {
+      assert.deepStrictEqual(full[name], [...base[name], 'https:', 'http:'], name);
+    }
+    for (const name of ['script-src', 'style-src', 'default-src', 'worker-src']) {
+      assert.deepStrictEqual(full[name], base[name], name);
+    }
+    assert.ok(!('frame-src' in full) && !('child-src' in full));
+  });
+
+  test('buildBoardDocument passes the network mode into the one attribute-escaped CSP meta', () => {
+    const html = buildBoardDocument({ html: '<html><head></head></html>', cspSource: 'S', baseHref: 'b', bootstrapSrc: 'x.js', network: 'full' });
+    assert.strictEqual(html.match(/Content-Security-Policy/g)?.length, 1);
+    assert.ok(html.includes('connect-src S https: http: wss: ws:'));
+    assert.ok(!buildBoardDocument({ html: '<html><head></head></html>', cspSource: 'S', baseHref: 'b', bootstrapSrc: 'x.js' }).includes('https:'));
+  });
+
   test('injectHead: after <head>, after <html>, or prepended', () => {
     assert.strictEqual(injectHead('<html><head lang="x"><title>t</title></head></html>', 'F'), '<html><head lang="x">F<title>t</title></head></html>');
     assert.strictEqual(injectHead('<HTML><body></body></HTML>', 'F'), '<HTML><head>F</head><body></body></HTML>');

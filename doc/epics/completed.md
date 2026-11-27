@@ -4,6 +4,12 @@ Completed epics with their task lists, newest first.
 
 ## 2026-11-27
 
+- **EPIC-004** — [Board Views, Settings and Network](EPIC-004.md)
+  - [x] US-017: [Board views](../tasks/US-017-board-views/README.md) (sidebar and panel slots)
+  - [x] US-018: [Board settings](../tasks/US-018-board-settings/README.md) (declarations, store, `settings` bridge feature)
+  - [x] US-019: [Board Settings page](../tasks/US-019-board-settings-page/README.md)
+  - [x] US-020: [Network permission](../tasks/US-020-network/README.md) (CSP and host `fetch`)
+  - [x] US-021: [Samples and exit check](../tasks/US-021-samples-exit-check/README.md)
 - **EPIC-003** — [Files, Execute and Permissions](EPIC-003.md)
   - [x] US-012: [Permission grants and trust](../tasks/US-012-permission-grants/README.md) (trust prompt, Workspace Trust, host-side check)
   - [x] US-013: [`fs` bridge feature](../tasks/US-013-fs-bridge/README.md)

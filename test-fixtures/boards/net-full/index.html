@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>net</title></head>
+<body>
+<script>
+(async () => {
+  const url = await boardApi.state.get("__netUrl");
+  const features = [...boardApi.features];
+  const hasNetwork = boardApi.has("network");
+  let pageFetch = null;
+  let hostFetch = null;
+  let info = null;
+  let error = null;
+  if (url) {
+    try { pageFetch = await (await fetch(url + "page")).text(); } catch (e) { pageFetch = "blocked:" + e.name; }
+  }
+  if (hasNetwork && url) {
+    try {
+      info = await boardApi.network.info();
+      const r = await boardApi.network.fetch(url + "host", { headers: { "x-test": "1" } });
+      hostFetch = { ok: r.ok, status: r.status, body: r.text() };
+    } catch (e) { error = e.code; }
+  }
+  await boardApi.state.set("__netReport", { features, hasNetwork, member: typeof boardApi.network, pageFetch, hostFetch, info, error });
+})();
+</script>
+</body></html>

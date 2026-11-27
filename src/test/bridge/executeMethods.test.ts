@@ -9,6 +9,7 @@ import type { RunRequest } from '../../execute/executeRequest';
 import { MutableGrant } from '../helpers/fakeGrant';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { makeBoardEntry } from '../helpers/testPermissions';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 class FakeWebview implements BridgeWebview {
   readonly sent: BridgeResponse[] = [];
@@ -70,7 +71,7 @@ suite('execute bridge methods', () => {
     runs = [];
     cancelled = [];
     pageStarts = 0;
-    const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'dark', permissions: grants.permissions };
+    const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), settings: createFakeSettings(), themeKind: () => 'dark', permissions: grants.permissions };
     new BoardBridge(
       webview,
       entry,

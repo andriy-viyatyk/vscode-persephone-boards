@@ -18,7 +18,9 @@ export interface ResetPickItem {
 function describeGrant(grant: ListedGrant): string {
   const parts = grant.requested.split(';');
   const scope = parts.find((part) => part.startsWith('fs='))?.slice(3) as FileSystemScope | undefined;
-  const words = describeRequest({ fileSystem: scope ?? false, fileSystemWrite: parts.includes('write'), execute: parts.includes('exec') });
+  const net = parts.find((part) => part.startsWith('net='))?.slice(4);
+  const network = net === 'internet' || net === 'full' ? net : false;
+  const words = describeRequest({ fileSystem: scope ?? false, fileSystemWrite: parts.includes('write'), execute: parts.includes('exec'), network });
   return words.length > 0 ? words.join('; ') : grant.requested;
 }
 

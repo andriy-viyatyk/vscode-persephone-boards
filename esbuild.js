@@ -50,6 +50,14 @@ const builds = [
     format: 'iife',
     target: 'es2022',
   },
+  {
+    ...shared,
+    entryPoints: ['src/webview/settingsPage.ts'],
+    outfile: 'dist/webview/settingsPage.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+  },
 ];
 
 async function main() {

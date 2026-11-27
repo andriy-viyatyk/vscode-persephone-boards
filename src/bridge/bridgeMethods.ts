@@ -2,11 +2,15 @@
 import type { BoardEntry } from '../board/boardEntry';
 import type { PermissionNeed } from '../board/boardPermissions';
 import type { EffectiveGrant } from '../permissions/effectiveGrant';
+import type { BoardSettingsService } from '../settings/boardSettingsService';
 import type { BoardStateStore } from './boardStateStore';
 import { BASE_FEATURES, BRIDGE_API_VERSION, BridgeFailure, type BoardFeature, type ThemeKind } from './protocol';
 
 export interface BridgeServices {
   state: BoardStateStore;
+  settings: BoardSettingsService;
+  /** The Board Settings page (US-019 sets it); until then `settings.openPage` rejects with `not-found`. */
+  settingsPage?: { open(entry: BoardEntry): void | Promise<void> };
   themeKind(): ThemeKind;
   /** The one permission check: what the board may use right now (grant, trust, session deny). */
   permissions: { effective(entry: BoardEntry): EffectiveGrant };

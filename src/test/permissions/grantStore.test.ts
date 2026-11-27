@@ -25,6 +25,14 @@ suite('GrantStore', () => {
     assert.strictEqual(grant.requested, 'exec');
   });
 
+  test('a request without network keeps its pre-network hash; network changes the hash, and internet differs from full', () => {
+    assert.strictEqual(requestHash(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true })), '8c1873d4e361ed679e9d7f5ad4495e6b37e4f13d25f45828a43ab01428c14895');
+    const base = requestHash(requestOf({ execute: true }));
+    const internet = requestHash(requestOf({ execute: true, network: 'internet' }));
+    const full = requestHash(requestOf({ execute: true, network: 'full' }));
+    assert.strictEqual(new Set([base, internet, full]).size, 3);
+  });
+
   test('a changed request has another hash', () => {
     assert.notStrictEqual(requestHash(requestOf({ execute: true })), requestHash(requestOf({ execute: true, fileSystem: 'workspace' })));
     assert.strictEqual(requestHash(requestOf({ execute: true })), requestHash(requestOf({ execute: true, themes: true })));

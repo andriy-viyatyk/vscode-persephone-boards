@@ -16,6 +16,7 @@ import { isAlive, waitUntil } from '../helpers/processProbe';
 import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { createTestPermissions } from '../helpers/testPermissions';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/boards');
 const log = { info: () => undefined, warn: () => undefined };
@@ -48,7 +49,7 @@ suite('execute feature in a real BoardHost', () => {
     registry = new BoardRegistry(fixtureEnvironment([path.join(FIXTURES, 'state'), path.join(FIXTURES, 'exec')], globalDir), log);
     await registry.refresh();
     store = new BoardStateStore(new FakeMemento());
-    const services: BridgeServices = { state: store, themeKind: () => 'dark', permissions: perms.service };
+    const services: BridgeServices = { state: store, settings: createFakeSettings(), themeKind: () => 'dark', permissions: perms.service };
     const extension = vscode.extensions.getExtension('andriy-viyatyk.persephone-boards');
     assert.ok(extension);
     host = new BoardHost(
@@ -58,7 +59,7 @@ suite('execute feature in a real BoardHost', () => {
       {
         beforeLoad: (entry, hostContext) => perms.service.ensure(entry, hostContext.mode ?? 'ask'),
         headFragments: (entry, hostContext) => [
-          buildBootMeta({ themeKind: 'dark', features: boardFeatures(hostContext.kind, perms.service.effective(entry)) }),
+          buildBootMeta({ themeKind: 'dark', features: boardFeatures(hostContext.kind, perms.service.effective(entry), entry) }),
         ],
         attach: (panel, entry, hostContext) => {
           const injected = new vscode.EventEmitter<unknown>();

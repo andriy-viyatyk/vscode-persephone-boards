@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { BoardStateStore } from '../../bridge/boardStateStore';
+import { featuresForHost } from '../../bridge/bootContext';
 import type { BridgeServices } from '../../bridge/bridgeMethods';
 import { EXECUTE_EXIT_EVENT, EXECUTE_OUTPUT_EVENT, type BoardExecuteResult } from '../../bridge/protocol';
 import { ProcessRegistry } from '../../execute/processRegistry';
@@ -16,6 +17,7 @@ import { FakeMemento } from '../helpers/fakeMemento';
 import { makeLink } from '../helpers/links';
 import { EXEC_FIXTURE, isAlive, SCRIPTS, waitUntil } from '../helpers/processProbe';
 import { makeBoardEntry } from '../helpers/testPermissions';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 interface Message {
   id?: number;
@@ -74,12 +76,12 @@ suite('execute (integration, real processes)', () => {
     debug: (text: string) => logLines.push({ level: 'debug', text }),
   };
 
-  const open = (): { webview: FakeWebview; dispose(): void } => {
+  const open = (host: Parameters<typeof attachBoardBridge>[2] = { kind: 'tab' }): { webview: FakeWebview; dispose(): void } => {
     const webview = new FakeWebview();
     const roots: FsRootsProvider = { boardRoot: () => boardRoot, workspaceRoots: () => folders };
-    const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'dark', permissions: grants.permissions };
+    const services: BridgeServices = { state: new BoardStateStore(new FakeMemento()), settings: createFakeSettings(), themeKind: () => 'dark', permissions: grants.permissions };
     const entry = makeBoardEntry('exec', { execute: true }, { folder: EXEC_FIXTURE, name: 'Exec Board' });
-    const disposable = attachBoardBridge({ webview: webview as unknown as vscode.Webview }, entry, { kind: 'tab' }, services, log, {
+    const disposable = attachBoardBridge({ webview: webview as unknown as vscode.Webview }, entry, host, services, log, {
       fsRoots: roots,
       processes: registry,
       execute: { flushMs: 5 },
@@ -284,6 +286,18 @@ suite('execute (integration, real processes)', () => {
     const count = panel.webview.sent.length;
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.strictEqual(panel.webview.sent.length, count);
+  });
+
+  test('view host: hello reports the view features, document.* is unknown, runs work and die with the page', async () => {
+    const panel = open({ kind: 'view', slot: 'sidebar1' });
+    const hello = await panel.webview.call('hello', {});
+    assert.deepStrictEqual(hello.result.features, featuresForHost('view').concat('execute'));
+    expectError(await panel.webview.call('document.read'), 'unknown-method');
+    const sleeper = await runNode(panel, 'scripts/sleep.js', ['30000']);
+    strays.push(sleeper.result.pid);
+    assert.ok(isAlive(sleeper.result.pid));
+    panel.dispose();
+    assert.ok(await waitUntil(() => !isAlive(sleeper.result.pid), 8000), 'process survived the view dispose');
   });
 
   test('hello (a page reload) kills the runs and reports nothing to the new page', async () => {

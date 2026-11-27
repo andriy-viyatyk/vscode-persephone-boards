@@ -24,7 +24,8 @@
   },
   "activationEvents": [
     "onWebviewPanel:persephoneBoards.board",
-    "onCustomEditor:persephoneBoards.editor"
+    "onCustomEditor:persephoneBoards.editor",
+    "onStartupFinished"
   ],
   "contributes": {
     "configuration": {
@@ -81,12 +82,99 @@
         "command": "persephoneBoards.stopUsingAsDefaultEditor",
         "title": "Stop Using Board as Default Editor...",
         "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.showBoardInSidebar",
+        "title": "Show Board in Sidebar",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.showBoardInPanel",
+        "title": "Show Board in Panel",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.removeBoardFromView",
+        "title": "Remove Board from View",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.removeFromSidebarSlot1",
+        "title": "Remove Board from View",
+        "category": "Persephone Boards",
+        "icon": "$(close)"
+      },
+      {
+        "command": "persephoneBoards.removeFromSidebarSlot2",
+        "title": "Remove Board from View",
+        "category": "Persephone Boards",
+        "icon": "$(close)"
+      },
+      {
+        "command": "persephoneBoards.removeFromSidebarSlot3",
+        "title": "Remove Board from View",
+        "category": "Persephone Boards",
+        "icon": "$(close)"
+      },
+      {
+        "command": "persephoneBoards.removeFromPanelSlot1",
+        "title": "Remove Board from View",
+        "category": "Persephone Boards",
+        "icon": "$(close)"
+      },
+      {
+        "command": "persephoneBoards.removeFromPanelSlot2",
+        "title": "Remove Board from View",
+        "category": "Persephone Boards",
+        "icon": "$(close)"
+      },
+      {
+        "command": "persephoneBoards.openBoardSettings",
+        "title": "Board Settings...",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.openSettingsOfSidebarSlot1",
+        "title": "Board Settings...",
+        "category": "Persephone Boards",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "persephoneBoards.openSettingsOfSidebarSlot2",
+        "title": "Board Settings...",
+        "category": "Persephone Boards",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "persephoneBoards.openSettingsOfSidebarSlot3",
+        "title": "Board Settings...",
+        "category": "Persephone Boards",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "persephoneBoards.openSettingsOfPanelSlot1",
+        "title": "Board Settings...",
+        "category": "Persephone Boards",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "persephoneBoards.openSettingsOfPanelSlot2",
+        "title": "Board Settings...",
+        "category": "Persephone Boards",
+        "icon": "$(gear)"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "persephoneBoards",
+          "title": "Persephone Boards",
+          "icon": "media/boards-activity.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "persephoneBoardsPanel",
           "title": "Persephone Boards",
           "icon": "media/boards-activity.svg"
         }
@@ -97,6 +185,38 @@
         {
           "id": "persephoneBoards.boards",
           "name": "Boards"
+        },
+        {
+          "type": "webview",
+          "id": "persephoneBoards.sidebarSlot1",
+          "name": "Board",
+          "when": "persephoneBoards.slot.sidebar1.filled"
+        },
+        {
+          "type": "webview",
+          "id": "persephoneBoards.sidebarSlot2",
+          "name": "Board",
+          "when": "persephoneBoards.slot.sidebar2.filled"
+        },
+        {
+          "type": "webview",
+          "id": "persephoneBoards.sidebarSlot3",
+          "name": "Board",
+          "when": "persephoneBoards.slot.sidebar3.filled"
+        }
+      ],
+      "persephoneBoardsPanel": [
+        {
+          "type": "webview",
+          "id": "persephoneBoards.panelSlot1",
+          "name": "Board",
+          "when": "persephoneBoards.slot.panel1.filled"
+        },
+        {
+          "type": "webview",
+          "id": "persephoneBoards.panelSlot2",
+          "name": "Board",
+          "when": "persephoneBoards.slot.panel2.filled"
         }
       ]
     },
@@ -112,6 +232,56 @@
           "command": "persephoneBoards.refresh",
           "when": "view == persephoneBoards.boards",
           "group": "navigation"
+        },
+        {
+          "command": "persephoneBoards.removeFromSidebarSlot1",
+          "when": "view == persephoneBoards.sidebarSlot1",
+          "group": "navigation"
+        },
+        {
+          "command": "persephoneBoards.removeFromSidebarSlot2",
+          "when": "view == persephoneBoards.sidebarSlot2",
+          "group": "navigation"
+        },
+        {
+          "command": "persephoneBoards.removeFromSidebarSlot3",
+          "when": "view == persephoneBoards.sidebarSlot3",
+          "group": "navigation"
+        },
+        {
+          "command": "persephoneBoards.removeFromPanelSlot1",
+          "when": "view == persephoneBoards.panelSlot1",
+          "group": "navigation"
+        },
+        {
+          "command": "persephoneBoards.removeFromPanelSlot2",
+          "when": "view == persephoneBoards.panelSlot2",
+          "group": "navigation"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfSidebarSlot1",
+          "when": "view == persephoneBoards.sidebarSlot1",
+          "group": "navigation@1"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfSidebarSlot2",
+          "when": "view == persephoneBoards.sidebarSlot2",
+          "group": "navigation@1"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfSidebarSlot3",
+          "when": "view == persephoneBoards.sidebarSlot3",
+          "group": "navigation@1"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfPanelSlot1",
+          "when": "view == persephoneBoards.panelSlot1",
+          "group": "navigation@1"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfPanelSlot2",
+          "when": "view == persephoneBoards.panelSlot2",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [
@@ -124,11 +294,66 @@
           "command": "persephoneBoards.stopUsingAsDefaultEditor",
           "when": "view == persephoneBoards.boards && viewItem == board.ok.editor",
           "group": "editor@2"
+        },
+        {
+          "command": "persephoneBoards.showBoardInSidebar",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.ok/",
+          "group": "view@1"
+        },
+        {
+          "command": "persephoneBoards.showBoardInPanel",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.ok/",
+          "group": "view@2"
+        },
+        {
+          "command": "persephoneBoards.openBoardSettings",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\./",
+          "group": "settings@1"
         }
       ],
       "commandPalette": [
         {
           "command": "persephoneBoards.reopenAsText",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromSidebarSlot1",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromSidebarSlot2",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromSidebarSlot3",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromPanelSlot1",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromPanelSlot2",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfSidebarSlot1",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfSidebarSlot2",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfSidebarSlot3",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfPanelSlot1",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.openSettingsOfPanelSlot2",
           "when": "false"
         }
       ]

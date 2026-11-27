@@ -64,7 +64,7 @@ suite('boardPermissions', () => {
   });
 
   test('fileSystemWrite is forced false without a fileSystem scope', () => {
-    assert.deepStrictEqual(requestOf({ fileSystemWrite: true }), { fileSystem: false, fileSystemWrite: false, execute: false });
+    assert.deepStrictEqual(requestOf({ fileSystemWrite: true }), { fileSystem: false, fileSystemWrite: false, execute: false, network: false });
     assert.strictEqual(requestOf({ fileSystem: 'board', fileSystemWrite: true }).fileSystemWrite, true);
   });
 
@@ -76,6 +76,9 @@ suite('boardPermissions', () => {
       [{ fileSystem: 'full' }, true],
       [{ fileSystem: 'board', fileSystemWrite: true }, true],
       [{ execute: true }, true],
+      [{ network: 'internet' }, true],
+      [{ network: 'full' }, true],
+      [{ network: 'weird' }, false],
       [{ fileSystemWrite: true }, false],
       [{ themes: true, clipboardRead: true, service: true }, false],
     ];
@@ -89,11 +92,13 @@ suite('boardPermissions', () => {
       fileSystem: 'board',
       fileSystemWrite: false,
       execute: false,
+      network: false,
     });
-    assert.deepStrictEqual(unprivilegedPart(requestOf({ fileSystem: 'workspace', execute: true })), {
+    assert.deepStrictEqual(unprivilegedPart(requestOf({ fileSystem: 'workspace', execute: true, network: 'full' })), {
       fileSystem: false,
       fileSystemWrite: false,
       execute: false,
+      network: false,
     });
   });
 
@@ -103,6 +108,17 @@ suite('boardPermissions', () => {
     assert.ok(!requestAllows(request, 'fs.write'));
     assert.ok(requestAllows(request, 'execute'));
     assert.ok(!requestAllows(requestOf({}), 'fs.read'));
+    assert.ok(!requestAllows(request, 'network'));
+    assert.ok(requestAllows(requestOf({ network: 'internet' }), 'network'));
+    assert.ok(requestAllows(requestOf({ network: 'full' }), 'network'));
+  });
+
+  test('network participates in the request key; requests without it keep their exact old key', () => {
+    assert.strictEqual(canonicalRequestKey(requestOf({ network: 'internet' })), 'net=internet');
+    assert.strictEqual(canonicalRequestKey(requestOf({ network: 'full' })), 'net=full');
+    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true, network: 'internet' })), 'fs=workspace;write;exec;net=internet');
+    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true })), 'fs=workspace;write;exec');
+    assert.notStrictEqual(canonicalRequestKey(requestOf({ network: 'internet' })), canonicalRequestKey(requestOf({ network: 'full' })));
   });
 
   test('canonicalRequestKey is stable and distinguishes requests', () => {
@@ -125,6 +141,8 @@ suite('boardPermissions', () => {
     assert.deepStrictEqual(describeRequest(requestOf({ fileSystem: 'board' })), ["Read files inside the board's own folder"]);
     assert.deepStrictEqual(describeRequest(requestOf({ fileSystem: 'full' })), ['Read files anywhere on this computer']);
     assert.deepStrictEqual(describeRequest(requestOf({})), []);
+    assert.deepStrictEqual(describeRequest(requestOf({ network: 'internet' })), ['Load data from the internet (not from this computer or your local network)']);
+    assert.deepStrictEqual(describeRequest(requestOf({ network: 'full' })), ['Connect to any network address, including this computer and your local network']);
   });
 
   test('permissionIssues: unknown fileSystem, write without scope', () => {

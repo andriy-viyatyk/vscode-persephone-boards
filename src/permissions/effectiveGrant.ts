@@ -77,6 +77,9 @@ export function computeEffectiveGrant(
       if (granted.execute) {
         names.push('execute');
       }
+      if (granted.network !== false) {
+        names.push('network');
+      }
       return names;
     },
     explainDenial: (need) => {

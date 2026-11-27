@@ -13,6 +13,7 @@ import { BoardHost } from '../../host/boardHost';
 import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { createTestPermissions } from '../helpers/testPermissions';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/boards');
 const log = { info: () => undefined, warn: () => undefined };
@@ -44,7 +45,7 @@ suite('BoardBridge integration', () => {
     registry = new BoardRegistry(fixtureEnvironment([path.join(FIXTURES, 'state'), path.join(FIXTURES, 'api')], globalDir), log);
     await registry.refresh();
     store = new BoardStateStore(new FakeMemento());
-    const services: BridgeServices = { state: store, themeKind: () => 'dark', permissions: createTestPermissions().service };
+    const services: BridgeServices = { state: store, settings: createFakeSettings(), themeKind: () => 'dark', permissions: createTestPermissions().service };
     const extension = vscode.extensions.getExtension('andriy-viyatyk.persephone-boards');
     assert.ok(extension);
     host = new BoardHost(
@@ -106,7 +107,7 @@ suite('BoardBridge integration', () => {
       const found = await store.get(entry.id, '__report');
       return found.found ? found.value : undefined;
     })) as Record<string, unknown>;
-    assert.deepStrictEqual(report.early, { version: '0.3.0', host: 'vscode', features: ['state', 'theme'], themeKind: report.early && (report.early as { themeKind: string }).themeKind });
+    assert.deepStrictEqual(report.early, { version: '0.4.0', host: 'vscode', features: ['state', 'theme'], themeKind: report.early && (report.early as { themeKind: string }).themeKind });
     assert.ok(['light', 'dark', 'high-contrast', 'high-contrast-light'].includes((report.early as { themeKind: string }).themeKind));
     assert.strictEqual(report.hasFs, false);
     assert.strictEqual(report.fsUndefined, true);
@@ -132,7 +133,7 @@ suite('BoardBridge privileged methods (real BoardHost, test-only method)', () =>
     registry = new BoardRegistry(fixtureEnvironment([path.join(FIXTURES, 'state'), path.join(FIXTURES, 'perm')], globalDir), log);
     await registry.refresh();
     store = new BoardStateStore(new FakeMemento());
-    const services: BridgeServices = { state: store, themeKind: () => 'dark', permissions: perms.service };
+    const services: BridgeServices = { state: store, settings: createFakeSettings(), themeKind: () => 'dark', permissions: perms.service };
     const extension = vscode.extensions.getExtension('andriy-viyatyk.persephone-boards');
     assert.ok(extension);
     host = new BoardHost(
@@ -142,7 +143,7 @@ suite('BoardBridge privileged methods (real BoardHost, test-only method)', () =>
       {
         beforeLoad: (entry, hostContext) => perms.service.ensure(entry, hostContext.mode ?? 'ask'),
         headFragments: (entry, hostContext) => [
-          buildBootMeta({ themeKind: 'dark', features: boardFeatures(hostContext.kind, perms.service.effective(entry)) }),
+          buildBootMeta({ themeKind: 'dark', features: boardFeatures(hostContext.kind, perms.service.effective(entry), entry) }),
         ],
         attach: (panel, entry, hostContext) => {
           // The page cannot call an arbitrary method, so a second message source is teed into the real bridge.

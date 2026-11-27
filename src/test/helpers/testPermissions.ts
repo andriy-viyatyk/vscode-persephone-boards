@@ -11,7 +11,7 @@ import { FakeMemento } from './fakeMemento';
 export function makeBoardEntry(
   id: string,
   permissions: unknown = {},
-  options: { source?: BoardSourceKind; folder?: string; name?: string } = {},
+  options: { source?: BoardSourceKind; folder?: string; name?: string; settings?: unknown } = {},
 ): BoardEntry {
   const folder = options.folder ?? `/boards/${id}`;
   return {
@@ -21,7 +21,7 @@ export function makeBoardEntry(
     source: options.source ?? 'folders',
     status: 'ok',
     name: options.name ?? id,
-    manifest: parseBoardManifest({ schemaVersion: 1, name: id, permissions }),
+    manifest: parseBoardManifest({ schemaVersion: 1, name: id, permissions, ...(options.settings === undefined ? {} : { settings: options.settings }) }),
     issues: [],
     hasEntryHtml: true,
   };

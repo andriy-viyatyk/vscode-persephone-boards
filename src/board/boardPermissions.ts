@@ -131,33 +131,35 @@ export function permissionIssues(raw: unknown): { field: string; message: string
 
 // ---- What the user is asked to grant -------------------------------------------------------------
 
-export type PermissionNeed = 'fs.read' | 'fs.write' | 'execute';
+export type PermissionNeed = 'fs.read' | 'fs.write' | 'execute' | 'network';
 
 /** The part of the manifest the user grants. */
 export interface PrivilegedRequest {
   fileSystem: false | FileSystemScope;
   fileSystemWrite: boolean;
   execute: boolean;
+  network: false | 'internet' | 'full';
 }
 
-export const NO_REQUEST: PrivilegedRequest = { fileSystem: false, fileSystemWrite: false, execute: false };
+export const NO_REQUEST: PrivilegedRequest = { fileSystem: false, fileSystemWrite: false, execute: false, network: false };
 
 export function requestFromFlags(flags: BoardPermissionFlags): PrivilegedRequest {
   return {
     fileSystem: flags.fileSystem,
     fileSystemWrite: flags.fileSystem !== false && flags.fileSystemWrite,
     execute: flags.execute,
+    network: flags.network,
   };
 }
 
 /** True when the request needs a user grant (anything beyond reading the board's own folder). */
 export function isPrivileged(request: PrivilegedRequest): boolean {
-  return request.execute || request.fileSystemWrite || request.fileSystem === 'workspace' || request.fileSystem === 'full';
+  return request.execute || request.network !== false || request.fileSystemWrite || request.fileSystem === 'workspace' || request.fileSystem === 'full';
 }
 
 /** What a board may always use: read-only access to its own folder, when requested. */
 export function unprivilegedPart(request: PrivilegedRequest): PrivilegedRequest {
-  return { fileSystem: request.fileSystem === 'board' ? 'board' : false, fileSystemWrite: false, execute: false };
+  return { fileSystem: request.fileSystem === 'board' ? 'board' : false, fileSystemWrite: false, execute: false, network: false };
 }
 
 export function requestAllows(request: PrivilegedRequest, need: PermissionNeed): boolean {
@@ -168,6 +170,8 @@ export function requestAllows(request: PrivilegedRequest, need: PermissionNeed):
       return request.fileSystem !== false && request.fileSystemWrite;
     case 'execute':
       return request.execute;
+    case 'network':
+      return request.network !== false;
   }
 }
 
@@ -182,6 +186,9 @@ export function canonicalRequestKey(request: PrivilegedRequest): string {
   }
   if (request.execute) {
     parts.push('exec');
+  }
+  if (request.network !== false) {
+    parts.push(`net=${request.network}`);
   }
   return parts.length > 0 ? parts.join(';') : 'none';
 }
@@ -201,6 +208,11 @@ export function describeRequest(request: PrivilegedRequest): string[] {
   }
   if (request.execute) {
     lines.push('Run programs and scripts on this computer, including shell commands');
+  }
+  if (request.network === 'internet') {
+    lines.push('Load data from the internet (not from this computer or your local network)');
+  } else if (request.network === 'full') {
+    lines.push('Connect to any network address, including this computer and your local network');
   }
   return lines;
 }

@@ -5,6 +5,7 @@ import { createVsCodeAssociationStore } from './associations/editorAssociationsS
 import { BoardRegistry } from './board/boardRegistry';
 import { createVsCodeEnvironment } from './board/boardSources';
 import { ProcessRegistry } from './execute/processRegistry';
+import { BoardSettingsService } from './settings/boardSettingsService';
 import { BoardStateStore } from './bridge/boardStateStore';
 import { boardFeatures, buildBootMeta, themeKindName } from './bridge/bootContext';
 import type { BridgeServices } from './bridge/bridgeMethods';
@@ -22,6 +23,11 @@ import { PermissionService } from './permissions/permissionService';
 import { registerResetPermissionsCommand } from './permissions/resetPermissionsCommand';
 import { showPermissionToast, showTrustPrompt } from './permissions/trustPrompt';
 import { createVsCodeTrustState } from './permissions/workspaceTrust';
+import { SettingsPageController } from './settingsPage/settingsPageController';
+import { registerSettingsPageCommands } from './settingsPage/settingsPageCommands';
+import { createVsCodeSettingsPagePorts } from './settingsPage/settingsPagePorts';
+import { registerSlotCommands } from './slots/slotCommands';
+import { registerSlotViews } from './slots/slotViewProvider';
 import { BoardsTreeProvider } from './views/boardsTreeProvider';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -39,17 +45,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const livePanels = new LivePanelRegistry();
   // Every process a board starts; its dispose (deactivation) kills them all, synchronously.
   const processes = new ProcessRegistry();
+  // Setting values are per machine: never pass them to globalState.setKeysForSync.
+  const settings = new BoardSettingsService(context.globalState, context.secrets);
+  const settingsPages = new SettingsPageController({
+    registry,
+    settings,
+    permissions,
+    livePanels,
+    ports: createVsCodeSettingsPagePorts(context.extensionUri),
+    log,
+  });
   const services: BridgeServices = {
     state: new BoardStateStore(context.globalState),
+    settings,
+    // Beside the board, so it stays visible and shows its own onChange live.
+    settingsPage: { open: (entry) => settingsPages.open(entry, { beside: true }) },
     themeKind: () => themeKindName(vscode.window.activeColorTheme.kind),
     permissions,
   };
   const hooks: BoardPanelHooks = {
     beforeLoad: (entry, host) => permissions.ensure(entry, host.mode ?? 'ask'),
     headFragments: (entry, host) => [
-      buildBootMeta({ themeKind: services.themeKind(), features: boardFeatures(host.kind, permissions.effective(entry)) }),
+      buildBootMeta({ themeKind: services.themeKind(), features: boardFeatures(host.kind, permissions.effective(entry), entry) }),
     ],
-    attach: (panel, entry, host) => attachBoardBridge(panel, entry, host, services, log, { processes }),
+    networkAccess: (entry) => permissions.effective(entry).effective.network,
+    attach: (panel, entry, host) =>
+      attachBoardBridge(panel, entry, host, services, log, { processes, extensionVersion: String(context.extension.packageJSON.version) }),
   };
   const host = new BoardHost(registry, context.extensionUri, log, hooks, true, livePanels);
   const associationStore = createVsCodeAssociationStore();
@@ -66,6 +87,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     log,
     processes,
+    settings,
+    settingsPages,
     permissions,
     permissions.onDidChange((change) => {
       if (change.reloadMode) {
@@ -88,6 +111,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       log.info(`persephoneBoards.refresh: ${registry.list().length} board(s)`);
     }),
   );
+  // Slot choices and context keys do not depend on the registry: apply them before the first scan.
+  const slots = await registerSlotViews({
+    registry,
+    context: { extensionUri: context.extensionUri, hooks, livePanels, log },
+    workspaceState: context.workspaceState,
+  });
+  context.subscriptions.push(slots, ...registerSlotCommands(slots, registry), ...registerSettingsPageCommands(settingsPages, registry, slots));
   log.info('Persephone Boards activated');
   await registry.refresh();
   // Registered after the first scan so the welcome view does not flash while it runs.

@@ -47,6 +47,37 @@ suite('effectiveGrant', () => {
     assert.strictEqual(computeEffectiveGrant(entry, undefined, true, 'other').state, 'ungranted');
   });
 
+  test('network: ungranted without a grant; granted gives the mode and the feature; adding it later asks again', () => {
+    const entry = makeBoardEntry('a', { network: 'internet' });
+    const ungranted = computeEffectiveGrant(entry, undefined, true, undefined);
+    assert.strictEqual(ungranted.state, 'ungranted');
+    assert.ok(!ungranted.allows('network'));
+    assert.strictEqual(ungranted.effective.network, false);
+    assert.deepStrictEqual(ungranted.features(), []);
+    const granted = computeEffectiveGrant(entry, grantFor({ network: 'internet' }), true, undefined);
+    assert.strictEqual(granted.state, 'granted');
+    assert.ok(granted.allows('network'));
+    assert.strictEqual(granted.effective.network, 'internet');
+    assert.deepStrictEqual(granted.features(), ['network']);
+    const both = computeEffectiveGrant(makeBoardEntry('a', { execute: true, network: 'full' }), grantFor({ execute: true, network: 'full' }), true, undefined);
+    assert.deepStrictEqual(both.features(), ['execute', 'network']);
+    // a granted board that adds network, or widens it, becomes ungranted
+    const added = makeBoardEntry('a', { execute: true, network: 'internet' });
+    assert.strictEqual(computeEffectiveGrant(added, grantFor({ execute: true }), true, undefined).state, 'ungranted');
+    assert.strictEqual(computeEffectiveGrant(makeBoardEntry('a', { network: 'full' }), grantFor({ network: 'internet' }), true, undefined).state, 'ungranted');
+    assert.match(ungranted.explainDenial('network'), /not granted/);
+    assert.match(computeEffectiveGrant(makeBoardEntry('a', {}), undefined, true, undefined).explainDenial('network'), /manifest does not request/);
+  });
+
+  test('Restricted Mode gives no network access and no network feature', () => {
+    const permissions = { network: 'full' };
+    const restricted = computeEffectiveGrant(makeBoardEntry('a', permissions, { source: 'workspace' }), grantFor(permissions), false, undefined);
+    assert.strictEqual(restricted.state, 'restricted');
+    assert.ok(!restricted.allows('network'));
+    assert.strictEqual(restricted.effective.network, false);
+    assert.ok(!restricted.features().includes('network'));
+  });
+
   test('a grant for a different request is not valid', () => {
     const entry = makeBoardEntry('a', { execute: true, fileSystem: 'full' });
     assert.strictEqual(computeEffectiveGrant(entry, grantFor({ execute: true }), true, undefined).state, 'ungranted');

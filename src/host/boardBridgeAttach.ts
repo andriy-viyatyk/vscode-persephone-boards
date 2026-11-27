@@ -6,9 +6,12 @@ import { BoardBridge, type BridgeLog } from '../bridge/boardBridge';
 import { BoardDocumentSync } from '../bridge/boardDocumentSync';
 import { boardFeatures } from '../bridge/bootContext';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../bridge/bridgeMethods';
+import { BridgeFailure, SETTINGS_CHANGE_EVENT } from '../bridge/protocol';
 import { createDocumentMethods } from '../bridge/documentMethods';
 import { createExecuteMethods, type BoardExecutePort } from '../bridge/executeMethods';
+import { createSettingsMethods, type BoardSettingsPort } from '../bridge/settingsMethods';
 import { createFsMethods, type BoardFsPort } from '../bridge/fsMethods';
+import { createNetworkMethods, type BoardNetworkPort } from '../bridge/networkMethods';
 import { resolveRunPaths } from '../execute/executePaths';
 import { ExecuteSession } from '../execute/executeSession';
 import { ProcessRegistry } from '../execute/processRegistry';
@@ -16,6 +19,8 @@ import type { TreeKiller } from '../execute/processRunner';
 import { BoardFs } from '../fs/boardFs';
 import { PathGuard } from '../fs/pathGuard';
 import { createWorkspaceRootsProvider, type FsRootsProvider } from '../fs/workspaceRoots';
+import type { LookupFunction } from '../network/checkedLookup';
+import { FetchSession } from '../network/fetchSession';
 import type { BoardHostContext } from './boardPanelHooks';
 
 export interface AttachOptions {
@@ -36,9 +41,22 @@ export interface AttachOptions {
     killer?: TreeKiller;
     flushMs?: number;
   };
+  /** Version of this extension, for the default `user-agent` of `network.fetch` (`extension.ts` passes it). */
+  extensionVersion?: string;
+  /** Test seam for `network.fetch`: a replacement `lookup` and the proxy hint. */
+  network?: { lookup?: LookupFunction; proxyHint?: () => boolean };
 }
 
-/** Builds the panel's bridge; editor panels also get the `document` methods and their sync. */
+/** A proxy looks configured: the `http.proxy` setting or a proxy environment variable. */
+export function proxyLooksConfigured(): boolean {
+  const setting = vscode.workspace.getConfiguration('http').get<string>('proxy');
+  if (typeof setting === 'string' && setting.trim() !== '') {
+    return true;
+  }
+  return ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'].some((name) => (process.env[name] ?? '') !== '');
+}
+
+/** Builds the page's bridge; only editor hosts also get the `document` methods and their sync (tabs and views do not). */
 export function attachBoardBridge(
   panel: Pick<vscode.WebviewPanel, 'webview'>,
   entry: BoardEntry,
@@ -50,7 +68,7 @@ export function attachBoardBridge(
   // Evaluated per `hello`, so a reload (or a grant change) never leaves a stale list.
   const panelServices: BridgeServices = {
     ...services,
-    features: () => boardFeatures(host.kind, services.permissions.effective(entry)),
+    features: () => boardFeatures(host.kind, services.permissions.effective(entry), entry),
   };
   let bridge: BoardBridge;
   const extraMethods = options.extraMethods ?? [];
@@ -119,20 +137,69 @@ export function attachBoardBridge(
     run: (request) => ensureExecute().start(request),
     cancel: (id) => execute?.cancel(id) ?? false,
   };
+  // `network` is allocated on its first call too; nothing is shared between panels.
+  let network: FetchSession | undefined;
+  const ensureNetwork = (): FetchSession =>
+    (network ??= new FetchSession({
+      boardName: entry.name,
+      log,
+      isAllowed: () => services.permissions.effective(entry).allows('network'),
+      userAgent: `PersephoneBoards/${options.extensionVersion ?? '0'}`,
+      lookup: options.network?.lookup,
+      proxyHint: options.network?.proxyHint ?? proxyLooksConfigured,
+    }));
+  const networkPort: BoardNetworkPort = {
+    info: (mode) => ensureNetwork().info(mode),
+    fetch: (request, mode) => ensureNetwork().fetch(request, mode),
+    cancel: (id) => network?.cancel(id) ?? false,
+  };
   // A new page has no run handles: whatever the old page started is killed (and reports nothing).
   const hooks = {
     onPageStart: () => {
       boardFs?.dropWatches();
       execute?.killAll('page reload', { silent: true });
+      network?.killAll('page reload', { silent: true });
     },
   };
   const fsDisposable: vscode.Disposable = { dispose: () => boardFs?.dispose() };
-  const executeDisposable: vscode.Disposable = { dispose: () => execute?.dispose() };
-  const baseMethods = [...BRIDGE_METHODS, ...createFsMethods(fsPort), ...createExecuteMethods(executePort, { platform })];
+  const executeDisposable: vscode.Disposable = {
+    dispose: () => {
+      execute?.dispose();
+      network?.dispose();
+    },
+  };
+  // The port is bound to this entry and this bridge (the origin): a panel is not told about its own `set`.
+  const settingsPort: BoardSettingsPort = {
+    getAll: () => services.settings.getAll(entry),
+    get: (id) => services.settings.get(entry, id),
+    set: (id, value) => services.settings.set(entry, id, value, bridge),
+    openPage: async () => {
+      if (!services.settingsPage) {
+        throw new BridgeFailure('not-found', 'the Board Settings page is not available yet');
+      }
+      await services.settingsPage.open(entry);
+    },
+  };
+  // Only boards with declarations listen; the subscription lives and dies with this panel.
+  const settingsSubscription: vscode.Disposable =
+    (entry.manifest?.manifest.settings.length ?? 0) > 0
+      ? services.settings.onDidChange((event) => {
+          if (event.boardId === entry.id && event.origin !== bridge) {
+            bridge.post(SETTINGS_CHANGE_EVENT, { changes: event.changes });
+          }
+        })
+      : { dispose: () => undefined };
+  const baseMethods = [
+    ...BRIDGE_METHODS,
+    ...createSettingsMethods(settingsPort),
+    ...createFsMethods(fsPort),
+    ...createExecuteMethods(executePort, { platform }),
+    ...createNetworkMethods(networkPort),
+  ];
 
-  if (host.kind === 'tab') {
+  if (host.kind !== 'editor') {
     bridge = new BoardBridge(panel.webview, entry, [...baseMethods, ...extraMethods], panelServices, log, hooks);
-    return vscode.Disposable.from(bridge, fsDisposable, executeDisposable);
+    return vscode.Disposable.from(bridge, settingsSubscription, fsDisposable, executeDisposable);
   }
   const sync = new BoardDocumentSync(host.document, (event, data) => bridge.post(event, data), {
     debounceMs: options.documentDebounceMs,
@@ -147,5 +214,5 @@ export function attachBoardBridge(
     log,
     hooks,
   );
-  return vscode.Disposable.from(bridge, sync, fsDisposable, executeDisposable);
+  return vscode.Disposable.from(bridge, sync, settingsSubscription, fsDisposable, executeDisposable);
 }

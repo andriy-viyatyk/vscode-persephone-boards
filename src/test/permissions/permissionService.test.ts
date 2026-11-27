@@ -179,6 +179,25 @@ suite('PermissionService', () => {
     assert.strictEqual(t.prompts.length, 2);
   });
 
+  test('a network-only board prompts, stores the grant, and adding network to a granted board asks again', async () => {
+    const t = createTestPermissions();
+    t.answers.prompt = true;
+    const internet = makeBoardEntry('n', { network: 'internet' });
+    assert.strictEqual(t.service.effective(internet).state, 'ungranted');
+    await t.service.ensure(internet, 'ask');
+    assert.strictEqual(t.prompts.length, 1);
+    assert.strictEqual(t.prompts[0].request.network, 'internet');
+    assert.strictEqual(t.service.effective(internet).state, 'granted');
+    assert.strictEqual(t.service.effective(internet).effective.network, 'internet');
+    const widened = makeBoardEntry('n', { network: 'full' });
+    assert.strictEqual(t.service.effective(widened).state, 'ungranted');
+    await t.service.ensure(widened, 'ask');
+    assert.strictEqual(t.prompts.length, 2);
+    assert.strictEqual(t.prompts[1].request.network, 'full');
+    const items = buildResetItems(t.service.listGrants(), [], [widened]);
+    assert.strictEqual(items[1].description, 'Connect to any network address, including this computer and your local network');
+  });
+
   test('describe lines per state', async () => {
     const t = createTestPermissions();
     const entry = makeBoardEntry('a', asks);

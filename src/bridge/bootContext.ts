@@ -1,5 +1,7 @@
 import { ColorThemeKind } from 'vscode';
+import type { BoardEntry } from '../board/boardEntry';
 import { escapeHtml } from '../host/boardHtml';
+import type { BoardHostKind } from '../host/boardPanelHooks';
 import type { EffectiveGrant } from '../permissions/effectiveGrant';
 import {
   BASE_FEATURES,
@@ -34,16 +36,22 @@ export function buildBootMeta(options: { themeKind: ThemeKind; features?: BootCo
   return `<meta name="board-boot" content="${escapeHtml(JSON.stringify(context))}">`;
 }
 
-/** Features a panel gets: the base set, plus `document` when the board is a file editor. */
-export function featuresForHost(kind: 'tab' | 'editor'): BootContext['features'] {
+/** Features a host gets: the base set, plus `document` when the board is a file editor. */
+export function featuresForHost(kind: BoardHostKind): BootContext['features'] {
   return kind === 'editor' ? [...BASE_FEATURES, 'document'] : [...BASE_FEATURES];
 }
 
 /**
- * The features a panel reports: the host's, plus the granted ones that are registered features. The
- * boot meta and `hello` both use this so they cannot drift. A granted `fs` / `execute` appears only
- * once US-013 / US-014 add the name to `BOARD_FEATURES` together with the `boardApi` member.
+ * The features a panel reports: the host's, `settings` when the board declares at least one valid setting
+ * (right after `state` and `theme`), plus the granted ones that are registered features. The boot meta and
+ * `hello` both use this so they cannot drift.
  */
-export function boardFeatures(kind: 'tab' | 'editor', grant: Pick<EffectiveGrant, 'features'>): BootContext['features'] {
-  return [...featuresForHost(kind), ...grant.features().filter(isBoardFeature)];
+export function boardFeatures(
+  kind: BoardHostKind,
+  grant: Pick<EffectiveGrant, 'features'>,
+  entry: Pick<BoardEntry, 'manifest'>,
+): BootContext['features'] {
+  const host = featuresForHost(kind);
+  const settings: BootContext['features'] = (entry.manifest?.manifest.settings.length ?? 0) > 0 ? ['settings'] : [];
+  return [...host.slice(0, BASE_FEATURES.length), ...settings, ...host.slice(BASE_FEATURES.length), ...grant.features().filter(isBoardFeature)];
 }

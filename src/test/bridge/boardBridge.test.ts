@@ -7,6 +7,7 @@ import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../../br
 import type { BridgeResponse } from '../../bridge/protocol';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { createTestPermissions, makeBoardEntry, type TestPermissions } from '../helpers/testPermissions';
+import { createFakeSettings } from '../helpers/fakeSettings';
 
 class FakeWebview implements BridgeWebview {
   readonly sent: BridgeResponse[] = [];
@@ -48,7 +49,7 @@ suite('BoardBridge dispatcher', () => {
   setup(() => {
     warnings.length = 0;
     perms = createTestPermissions();
-    services = { state: new BoardStateStore(new FakeMemento()), themeKind: () => 'light', permissions: perms.service };
+    services = { state: new BoardStateStore(new FakeMemento()), settings: createFakeSettings(), themeKind: () => 'light', permissions: perms.service };
     webview = new FakeWebview();
   });
 
@@ -59,7 +60,7 @@ suite('BoardBridge dispatcher', () => {
     bridge();
     webview.receive(request(1, 'hello', { clientVersion: '0.3.0' }));
     await webview.settle();
-    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.3.0', features: ['state', 'theme'], themeKind: 'light' } }]);
+    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.4.0', features: ['state', 'theme'], themeKind: 'light' } }]);
   });
 
   test('exactly one response per request, state round trip', async () => {

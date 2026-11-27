@@ -2,7 +2,7 @@
 // Pure and shared by the host and webview bundles: no `vscode` import.
 
 /** Version of the `window.boardApi` contract. Minor bump per added member, major per breaking change. */
-export const BRIDGE_API_VERSION = '0.3.0';
+export const BRIDGE_API_VERSION = '0.4.0';
 /** Revision of the postMessage envelope. */
 export const BRIDGE_PROTOCOL_VERSION = 1;
 export const BRIDGE_CHANNEL = 'board';
@@ -11,9 +11,9 @@ export const THEME_KINDS = ['light', 'dark', 'high-contrast', 'high-contrast-lig
 export type ThemeKind = (typeof THEME_KINDS)[number];
 
 /** Flat lowercase feature names; each matches the `boardApi` member name. */
-export const BOARD_FEATURES = ['state', 'theme', 'document', 'fs', 'execute'] as const;
+export const BOARD_FEATURES = ['state', 'theme', 'settings', 'document', 'fs', 'execute', 'network'] as const;
 export type BoardFeature = (typeof BOARD_FEATURES)[number];
-/** Features every board panel has; `document` is added for file-editor panels only. */
+/** Features every board panel has; `settings` only when the board declares one, `document` is added for file-editor panels only. */
 export const BASE_FEATURES = ['state', 'theme'] as const satisfies readonly BoardFeature[];
 
 /** Host -> webview event names of the `document` feature. */
@@ -24,6 +24,8 @@ export const FS_CHANGE_EVENT = 'fs.change';
 /** Host -> webview events of the `execute` feature: `{ id, stream, text }` and `{ id, result }`. */
 export const EXECUTE_OUTPUT_EVENT = 'execute.output';
 export const EXECUTE_EXIT_EVENT = 'execute.exit';
+/** Host -> webview event of the `settings` feature: `{ changes: { id, value }[] }`. */
+export const SETTINGS_CHANGE_EVENT = 'settings.change';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -134,12 +136,16 @@ export interface BoardApi {
   readonly theme?: BoardTheme;
   /** Present iff `has("state")`. */
   readonly state?: BoardState;
+  /** Present iff `has("settings")`: the board declares at least one valid setting in its manifest. */
+  readonly settings?: BoardSettings;
   /** Present iff `has("document")`; file-editor panels only (a board opened as a tab never has it). */
   readonly document?: BoardDocument;
   /** Present iff `has("fs")`: the board has an effective file-system scope (manifest request plus the user's grant). */
   readonly fs?: BoardFs;
   /** Present iff `has("execute")`: the board has an effective `execute` grant (manifest request plus the user's grant). */
   readonly execute?: BoardExecute;
+  /** Present iff `has("network")`: the board has an effective `network` grant (manifest request plus the user's grant). */
+  readonly network?: BoardNetwork;
 }
 
 export interface BoardTheme {
@@ -155,6 +161,30 @@ export interface BoardState {
   set(key: string, value: JsonValue): Promise<void>;
   delete(key: string): Promise<boolean>;
   keys(): Promise<string[]>;
+}
+
+export type BoardSettingValue = boolean | string | number;
+
+/**
+ * The board's own settings, declared in the manifest `settings` array (`id`, `type` boolean | string | number,
+ * required `default`, optional `label`, `description`, `options`, `secret`). The user edits them on the Board
+ * Settings page; no permission is needed. Values you never set read as the declared default. A `secret` setting
+ * (string) is stored encrypted and is handed only to this board.
+ */
+export interface BoardSettings {
+  /** Every declared id with its current value. */
+  getAll(): Promise<Record<string, BoardSettingValue>>;
+  /** `not-found` for an undeclared id. */
+  get(id: string): Promise<BoardSettingValue>;
+  /** Rejects with `invalid-params` for a wrong type, a value outside `options` or a non-finite number; `limit-exceeded` for a huge string. */
+  set(id: string, value: BoardSettingValue): Promise<void>;
+  /**
+   * A value changed by someone other than this board instance (the settings page, another panel of the board), once
+   * per changed id; no replay. Returns the unsubscribe function.
+   */
+  onChange(callback: (change: { id: string; value: BoardSettingValue }) => void): () => void;
+  /** Opens the Board Settings page for this board; rejects with `not-found` while the page is not available. */
+  openPage(): Promise<void>;
 }
 
 /** The one text document a board is the editor of. Line breaks are "
@@ -396,4 +426,82 @@ export interface BoardExecuteInfo {
   maxTimeoutMs: number;
   maxOutputBytes: number;
   maxConcurrent: number;
+}
+
+/**
+ * Internet access for boards (`network` in the manifest, as granted by the user): requests made by the extension host,
+ * so no CORS. With `"internet"` the page itself cannot `fetch` (its CSP only allows display loads such as images and
+ * fonts) and this is the only data path: it refuses loopback, private, link-local and similar addresses, checked after
+ * DNS resolution on every redirect hop. With `"full"` any address is allowed and the page CSP allows `fetch` too.
+ *
+ * **Requests.** `http:` and `https:` only, no credentials in the URL. Text bodies only; at most 1 MiB. Headers named
+ * `host`, `content-length`, `connection`, `cookie`, `origin`, `referer`, `accept-encoding`, `sec-*` and a few more
+ * are refused (`invalid-params`, naming the header); `authorization` and custom headers pass. Default
+ * `user-agent: PersephoneBoards/<version>`. Redirects are followed (at most 5); `authorization` is dropped on a
+ * redirect to another origin. No cookie jar: `set-cookie` is not returned. Proxy settings are not used.
+ *
+ * **Responses.** Non-2xx statuses are responses, not errors. `body` is UTF-8 text (BOM stripped, invalid sequences
+ * replaced). A body over `maxBytes` (default and maximum 4 MiB, counted after decompression) rejects with
+ * `limit-exceeded`. Timeouts, connection, TLS and DNS failures reject with `io-error`; a refused address with
+ * `permission-denied` (the address is not echoed). At most 6 requests per board are in flight.
+ */
+export interface BoardNetwork {
+  /** What this board can do: mode and caps. Starts nothing. */
+  info(): Promise<BoardNetworkInfo>;
+  fetch(url: string, init?: BoardNetworkFetchInit): Promise<BoardNetworkResponse>;
+}
+
+export interface BoardNetworkInfo {
+  mode: 'internet' | 'full';
+  defaultTimeoutMs: number;
+  maxTimeoutMs: number;
+  maxResponseBytes: number;
+  maxRequestBodyBytes: number;
+  maxRedirects: number;
+  maxConcurrent: number;
+}
+
+export interface BoardNetworkFetchInit {
+  /** Default GET. GET HEAD POST PUT PATCH DELETE OPTIONS. */
+  method?: string;
+  headers?: Record<string, string>;
+  /** A string, or an object sent as JSON (`content-type: application/json` unless set). Not for GET / HEAD. */
+  body?: string | object;
+  /** Default 30000, max 120000; spans all redirect hops. */
+  timeoutMs?: number;
+  /** Default and maximum 4 MiB; a call may only lower it. */
+  maxBytes?: number;
+  /** Aborting rejects with an error named `AbortError` and cancels the request on the host. */
+  signal?: AbortSignal;
+}
+
+/** Wire fields of a host fetch answer. */
+export interface BoardNetworkHostResponse {
+  status: number;
+  statusText: string;
+  /** Lower-cased names, duplicates joined by `, `, no `set-cookie`. */
+  headers: Record<string, string>;
+  /** Final URL after redirects (never with credentials). */
+  url: string;
+  redirected: boolean;
+  body: string;
+}
+
+export interface BoardNetworkResponse extends BoardNetworkHostResponse {
+  /** `status` is 200-299. */
+  ok: boolean;
+  text(): string;
+  /** Throws `SyntaxError` when the body is not JSON. */
+  json(): unknown;
+}
+
+/** `network.fetch` wire params (the wrapper fills `id`). */
+export interface BoardNetworkFetchParams {
+  id: string;
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs?: number;
+  maxBytes?: number;
 }

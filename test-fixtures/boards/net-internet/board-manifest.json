@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "name": "Fixture Net Internet", "author": "test", "permissions": { "network": "internet" } }

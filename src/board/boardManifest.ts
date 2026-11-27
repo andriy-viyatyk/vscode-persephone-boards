@@ -5,6 +5,7 @@
 // Pure: no `vscode` import.
 import type { BoardIssue } from './boardEntry';
 import { normalizeContentMasks, normalizeFileMasks, normalizeFolderMasks } from './fileMask';
+import { normalizeBoardSettings, type BoardSettingDeclaration } from './boardSettings';
 import { normalizePermissions, permissionIssues, type NormalizedBoardPermissions } from './boardPermissions';
 
 export const BOARD_MANIFEST_FILE = 'board-manifest.json';
@@ -32,8 +33,8 @@ export interface BoardManifest {
   minBridgeVersion?: string;
   /** Carried untyped; validated when i18n needs it. */
   languages?: unknown;
-  /** Carried untyped; validated in Phase 3. */
-  settings?: unknown;
+  /** Validated declarations (`[]` when absent or all invalid); see `boardSettings.ts`. */
+  settings: BoardSettingDeclaration[];
   singleInstance?: boolean;
   singleInstanceMasks?: string[];
   permissions: NormalizedBoardPermissions;
@@ -106,6 +107,7 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
 
   const manifest: BoardManifest = {
     schemaVersion: source.schemaVersion,
+    settings: [],
     permissions: normalizePermissions(source.permissions),
     fileMasks: [],
     folderMasks: [],
@@ -135,7 +137,11 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
     manifest.languages = source.languages;
   }
   if (has('settings')) {
-    manifest.settings = source.settings;
+    const normalized = normalizeBoardSettings(source.settings);
+    manifest.settings = normalized.declarations;
+    for (const issue of normalized.issues) {
+      warn(issue.field, issue.message);
+    }
   }
   if (typeof source.standalone === 'boolean') {
     manifest.standalone = source.standalone;

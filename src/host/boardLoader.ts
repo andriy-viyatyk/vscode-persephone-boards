@@ -57,6 +57,7 @@ export async function loadBoardHtml(
     cspSource: webview.cspSource,
     baseHref: webview.asWebviewUri(entry.folder).toString(),
     bootstrapSrc: webview.asWebviewUri(bootstrap).toString(),
+    network: context.hooks?.networkAccess?.(entry, host) ?? false,
     extra: [
       `<meta name="board-key" content="${escapeHtml(entry.key)}">`,
       `<meta name="board-id" content="${escapeHtml(entry.id)}">`,
