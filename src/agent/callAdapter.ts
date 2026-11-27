@@ -1,5 +1,5 @@
 // One job: run one `call` request against the tree and return plain text blocks. Transport-neutral
-// (no `vscode` import): the chat tool and a later MCP server both use it.
+// (no `vscode` import): the chat tool uses it, and any later transport could too.
 import type { IAiVisible, ICallRequest } from './aiVisionLoader';
 import { loadAiVision } from './aiVisionLoader';
 import { classifyCall } from './callClassifier';

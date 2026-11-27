@@ -3,7 +3,7 @@
 > **Status: early development.** See the [roadmap](doc/roadmap.md).
 
 A VS Code extension that brings the board idea from [Persephone](https://github.com/andriy-viyatyk/persephone)
-to VS Code, and lets an AI agent drive VS Code through one discoverable MCP tool.
+to VS Code, and lets an AI agent in VS Code chat drive VS Code through one discoverable tool.
 
 ## Boards
 
@@ -366,7 +366,7 @@ Reads and read-only methods need no confirmation. Method calls and assignments a
 while the workspace is not trusted (Restricted Mode). Lines and characters are 0-based, file targets are workspace
 paths, absolute paths or uris, and long lists are capped with `total` and `shown`.
 
-Coming next: an MCP server for Claude Code, Codex and Copilot CLI (Phase 5), then board tools and pixel screenshots
+Coming next: board tools for agents, then pixel screenshots
 from a separate, isolated VS Code instance that the agent starts with your approval. Your own VS Code window is never
 exposed on a debug port.
 

@@ -19,6 +19,9 @@ The MCP investigation (2026-11-27) found that VS Code's agent chat can use an ex
 User decision (2026-11-27): build the chat tool first; the MCP server moves to Phase 5 and will serve
 the same tree.
 
+**Later decision (2026-11-27, after completion):** the MCP server was dropped from the plan; the chat
+tool is the only agent endpoint (see the roadmap's "Agent access"). Phase 5 mentions below are historical.
+
 ## Overview
 
 The extension registers one language model tool, `call`, backed by an

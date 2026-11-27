@@ -9,7 +9,7 @@ A VS Code extension with two halves in one package:
    [persephone-boards](https://github.com/andriy-viyatyk/persephone-boards), but these are **VS Code
    boards, not Persephone-compatible**: Persephone-only features (its browser, providers,
    capabilities, services, app scripting) are out of scope.
-2. **Agent control**: a localhost MCP server exposing one `call` tool built on
+2. **Agent control**: one VS Code chat tool (`persephone_call`, `#persephone`) built on
    [ai-vision](https://github.com/andriy-viyatyk/ai-vision). It covers VS Code commands, settings,
    editors, terminals and diagnostics, plus board create/inspect/debug and CDP screenshots from an
    isolated test instance.
@@ -123,7 +123,7 @@ Attribute every agent that produced any part of the work:
 - **One job per module.** See the roadmap's architecture table; a new feature gets a new
   collaborator rather than growing an existing file.
 - **Agent surface = ai-vision tree.** Add capability as nodes with `$help` under `call`, never as
-  extra MCP tools.
+  extra tools. No MCP server (decided 2026-11-27): agents reach the extension through VS Code chat.
 - **Vision never uses the user's own VS Code.** CDP only attaches to the isolated test instance
   (own `--user-data-dir`, random localhost port, user-approved launch).
 - **TypeScript**, direct imports (no barrels), descriptive names; use the VS Code theme CSS variables
