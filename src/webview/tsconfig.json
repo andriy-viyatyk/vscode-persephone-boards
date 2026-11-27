@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "rootDir": "..",
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "../bridge/protocol.ts", "../bridge/jsonLimits.ts"]
+}

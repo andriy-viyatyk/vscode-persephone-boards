@@ -1,0 +1,7 @@
+{
+  "typescript.tsc.autoDetect": "off",
+  "search.exclude": {
+    "dist": true,
+    "out": true
+  }
+}

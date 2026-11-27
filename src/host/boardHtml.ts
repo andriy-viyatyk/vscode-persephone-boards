@@ -1,0 +1,71 @@
+// Pure: no `vscode` import. Builds the document a board panel renders (CSP, <base>, bootstrap).
+
+/** The CSP applied to every board document. See US-005 Finding 2: no nonce (it would disable 'unsafe-inline'). */
+export function buildBoardCsp(cspSource: string): string {
+  return [
+    `default-src 'none'`,
+    `script-src ${cspSource} 'unsafe-inline' 'wasm-unsafe-eval'`,
+    `style-src ${cspSource} 'unsafe-inline'`,
+    `img-src ${cspSource} data: blob:`,
+    `font-src ${cspSource} data:`,
+    `media-src ${cspSource} blob:`,
+    `connect-src ${cspSource}`,
+    `worker-src blob:`,
+  ].join('; ');
+}
+
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Insert `fragment` after `<head ...>`, else after `<html ...>`, else prepend. */
+export function injectHead(html: string, fragment: string): string {
+  const head = /<head(?:\s[^>]*)?>/i.exec(html);
+  if (head) {
+    const at = head.index + head[0].length;
+    return html.slice(0, at) + fragment + html.slice(at);
+  }
+  const root = /<html(?:\s[^>]*)?>/i.exec(html);
+  if (root) {
+    const at = root.index + root[0].length;
+    return html.slice(0, at) + `<head>${fragment}</head>` + html.slice(at);
+  }
+  return fragment + html;
+}
+
+export interface BoardDocumentOptions {
+  html: string;
+  cspSource: string;
+  /** Webview URI of the board folder; a trailing `/` is added when missing. */
+  baseHref: string;
+  bootstrapSrc: string;
+  /** Extra <head> markup placed after CSP + base and before the bootstrap script. */
+  extra?: readonly string[];
+}
+
+/** CSP `<meta>` first, `<base>`, extra fragments, then the classic synchronous bootstrap script. */
+export function buildBoardDocument(options: BoardDocumentOptions): string {
+  const html = options.html.charCodeAt(0) === 0xfeff ? options.html.slice(1) : options.html;
+  const base = options.baseHref.endsWith('/') ? options.baseHref : `${options.baseHref}/`;
+  const fragment = [
+    `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(buildBoardCsp(options.cspSource))}">`,
+    `<base href="${escapeHtml(base)}">`,
+    ...(options.extra ?? []),
+    `<script src="${escapeHtml(options.bootstrapSrc)}"></script>`,
+  ].join('');
+  return injectHead(html, fragment);
+}
+
+/** A small themed page for panels that cannot show a board. Uses only `--vscode-*` colors. */
+export function errorPage(title: string, message: string): string {
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:16px 24px}h2{font-weight:600}p{color:var(--vscode-descriptionForeground)}</style>
+</head><body><h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p></body></html>`;
+}

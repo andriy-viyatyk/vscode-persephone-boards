@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "Hello Board",
+  "description": "Sample board: theme kind, persisted counter and notes.",
+  "author": "Persephone Boards",
+  "version": "0.1.0",
+  "permissions": {}
+}

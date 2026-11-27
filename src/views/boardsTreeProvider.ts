@@ -1,0 +1,98 @@
+import * as os from 'node:os';
+import * as vscode from 'vscode';
+import type { BoardEntry } from '../board/boardEntry';
+import { OPEN_BOARD_COMMAND } from '../host/openBoardCommand';
+import {
+  buildBoardTree,
+  escapeMarkdown,
+  type BoardTooltip,
+  type BoardTreeIcon,
+  type BoardTreeNode,
+  type PathShorteningOptions,
+} from './boardTreeModel';
+
+/** The narrow registry surface the view needs. */
+export interface BoardListSource {
+  list(): readonly BoardEntry[];
+  onDidChange: vscode.Event<void>;
+}
+
+function toIcon(icon: BoardTreeIcon): vscode.TreeItem['iconPath'] {
+  return icon.kind === 'file'
+    ? icon.uri
+    : new vscode.ThemeIcon(icon.id, icon.color ? new vscode.ThemeColor(icon.color) : undefined);
+}
+
+function toTooltip(tooltip: BoardTooltip): vscode.MarkdownString {
+  const markdown = new vscode.MarkdownString(undefined, true);
+  markdown.supportHtml = false;
+  markdown.appendMarkdown(`**${escapeMarkdown(tooltip.name)}**\n\n`);
+  if (tooltip.description) {
+    markdown.appendMarkdown(`${escapeMarkdown(tooltip.description)}\n\n`);
+  }
+  if (tooltip.note) {
+    markdown.appendMarkdown(`${escapeMarkdown(tooltip.note)}\n\n`);
+  }
+  if (tooltip.error) {
+    markdown.appendMarkdown(`Error: ${escapeMarkdown(tooltip.error)}\n\n`);
+  }
+  markdown.appendMarkdown(`${escapeMarkdown(tooltip.folder)}\n\n`);
+  if (tooltip.issues.length > 0) {
+    markdown.appendMarkdown(`${tooltip.issues.map((issue) => `- ${escapeMarkdown(issue)}`).join('\n')}\n`);
+  }
+  return markdown;
+}
+
+/** One job: map the board model to TreeItems and refresh when the registry changes. */
+export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode>, vscode.Disposable {
+  private readonly emitter = new vscode.EventEmitter<void>();
+  private readonly subscription: vscode.Disposable;
+
+  readonly onDidChangeTreeData = this.emitter.event;
+
+  constructor(
+    private readonly registry: BoardListSource,
+    private readonly pathOptions: () => PathShorteningOptions = () => ({
+      home: os.homedir(),
+      workspaceRoots: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+    }),
+  ) {
+    this.subscription = registry.onDidChange(() => this.emitter.fire());
+  }
+
+  getChildren(element?: BoardTreeNode): BoardTreeNode[] {
+    const branches = buildBoardTree(this.registry.list(), this.pathOptions());
+    if (!element) {
+      return branches.map((branch) => branch.group);
+    }
+    if (element.kind === 'group') {
+      return branches.find((branch) => branch.group.id === element.id)?.children ?? [];
+    }
+    return [];
+  }
+
+  getTreeItem(node: BoardTreeNode): vscode.TreeItem {
+    if (node.kind === 'group') {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = node.id;
+      item.description = node.description;
+      item.contextValue = node.contextValue;
+      return item;
+    }
+    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+    item.id = node.id;
+    item.description = node.description;
+    item.iconPath = toIcon(node.icon);
+    item.tooltip = toTooltip(node.tooltip);
+    item.contextValue = node.contextValue;
+    if (node.state === 'ok') {
+      item.command = { command: OPEN_BOARD_COMMAND, title: 'Open Board', arguments: [node.key] };
+    }
+    return item;
+  }
+
+  dispose(): void {
+    this.subscription.dispose();
+    this.emitter.dispose();
+  }
+}

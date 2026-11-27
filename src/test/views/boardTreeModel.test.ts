@@ -1,0 +1,104 @@
+import * as assert from 'assert';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type * as vscode from 'vscode';
+import type { BoardEntry, BoardSourceKind } from '../../board/boardEntry';
+import { parseBoardManifest } from '../../board/boardManifest';
+import { buildBoardItem, buildBoardTree, escapeMarkdown, shortenPath } from '../../views/boardTreeModel';
+
+const uri = (fsPath: string): vscode.Uri => ({ fsPath, path: fsPath.replace(/\\/g, '/') }) as vscode.Uri;
+
+function entry(name: string, source: BoardSourceKind, extra: Partial<BoardEntry> & { version?: string; description?: string } = {}): BoardEntry {
+  const { version, description, ...rest } = extra;
+  const folder = rest.folder ?? uri(`/boards/${name}`);
+  return {
+    key: folder.fsPath.toLowerCase(),
+    id: `t/${name}`,
+    folder,
+    source,
+    status: 'ok',
+    name,
+    manifest: parseBoardManifest({ schemaVersion: 1, name, version, description, permissions: {} }),
+    issues: [],
+    hasEntryHtml: true,
+    ...rest,
+  };
+}
+
+const options = { home: '/home/me', workspaceRoots: ['/work/proj'], caseInsensitive: false };
+
+suite('boardTreeModel', () => {
+  test('model is pure: no runtime vscode import', () => {
+    const text = fs.readFileSync(path.resolve(__dirname, '../../../src/views/boardTreeModel.ts'), 'utf8');
+    assert.ok(!/^import (?!type).*from 'vscode'/m.test(text));
+  });
+
+  test('groups: only non-empty, fixed order, registry order inside, counts', () => {
+    const entries = [entry('b', 'workspace'), entry('a', 'workspace'), entry('g', 'global')];
+    const tree = buildBoardTree(entries, options);
+    assert.deepStrictEqual(tree.map((branch) => [branch.group.label, branch.group.description]), [['Workspace', '2'], ['User', '1']]);
+    assert.deepStrictEqual(tree[0].children.map((item) => item.label), ['b', 'a']);
+    assert.deepStrictEqual(buildBoardTree([], options), []);
+    assert.deepStrictEqual(buildBoardTree([entry('f', 'folders')], options).map((branch) => branch.group.id), ['group:folders']);
+  });
+
+  test('description: version, else home ~, else workspace-relative', () => {
+    assert.strictEqual(buildBoardItem(entry('v', 'folders', { version: '1.2.0' }), options).description, 'v1.2.0');
+    assert.strictEqual(buildBoardItem(entry('h', 'folders', { folder: uri('/home/me/boards/h') }), options).description, '~/boards/h');
+    assert.strictEqual(buildBoardItem(entry('w', 'workspace', { folder: uri('/work/proj/.boards/w') }), options).description, '.boards/w');
+    assert.strictEqual(buildBoardItem(entry('o', 'folders', { folder: uri('/other/o') }), options).description, '/other/o');
+    assert.strictEqual(shortenPath('C:\\Users\\Me\\b', 'folders', { home: 'c:\\users\\me', caseInsensitive: true }), '~/b');
+    assert.strictEqual(shortenPath('/home/mexico/b', 'folders', options), '/home/mexico/b');
+  });
+
+  test('the three entry states', () => {
+    const ok = buildBoardItem(entry('ok', 'folders'), options);
+    assert.deepStrictEqual([ok.state, ok.contextValue, ok.icon], ['ok', 'board.ok', { kind: 'codicon', id: 'layout' }]);
+
+    const noEntry = buildBoardItem(entry('ne', 'folders', { hasEntryHtml: false }), options);
+    assert.strictEqual(noEntry.state, 'noEntry');
+    assert.strictEqual(noEntry.description, 'no index.html');
+    assert.deepStrictEqual(noEntry.icon, { kind: 'codicon', id: 'warning', color: 'list.warningForeground' });
+    assert.ok(noEntry.tooltip.note?.includes('no index.html'));
+
+    const invalid = buildBoardItem(
+      entry('bad', 'folders', { status: 'invalid', manifest: undefined, error: 'board-manifest.json is not valid JSON', hasEntryHtml: false }),
+      options,
+    );
+    assert.strictEqual(invalid.state, 'invalid');
+    assert.strictEqual(invalid.description, 'invalid');
+    assert.deepStrictEqual(invalid.icon, { kind: 'codicon', id: 'error', color: 'list.errorForeground' });
+    assert.strictEqual(invalid.tooltip.error, 'board-manifest.json is not valid JSON');
+    assert.strictEqual(invalid.contextValue, 'board.invalid');
+  });
+
+  test('icons: svg and png are used, ico falls back to the codicon', () => {
+    const svg = uri('/boards/x/icon.svg');
+    assert.deepStrictEqual(buildBoardItem(entry('x', 'folders', { iconUri: svg }), options).icon, { kind: 'file', uri: svg });
+    assert.deepStrictEqual(buildBoardItem(entry('y', 'folders', { iconUri: uri('/boards/y/icon.PNG') }), options).icon.kind, 'file');
+    assert.deepStrictEqual(buildBoardItem(entry('z', 'folders', { iconUri: uri('/boards/z/icon.ico') }), options).icon, { kind: 'codicon', id: 'layout' });
+  });
+
+  test('tooltip lists description, folder and issues; warnings keep a board openable', () => {
+    const item = buildBoardItem(
+      entry('w', 'folders', { description: 'Does things', issues: [{ level: 'warning', field: 'permissions', message: 'No permissions declared' }, { level: 'warning', message: 'general' }] }),
+      options,
+    );
+    assert.strictEqual(item.state, 'ok');
+    assert.strictEqual(item.tooltip.description, 'Does things');
+    assert.strictEqual(item.tooltip.folder, '/boards/w');
+    assert.deepStrictEqual(item.tooltip.issues, ['permissions: No permissions declared', 'general']);
+  });
+
+  test('ids are stable across calls and equal the entry key', () => {
+    const entries = [entry('a', 'folders'), entry('b', 'global')];
+    const first = buildBoardTree(entries, options);
+    const second = buildBoardTree(entries, options);
+    assert.deepStrictEqual(first.map((b) => [b.group.id, b.children.map((c) => c.id)]), second.map((b) => [b.group.id, b.children.map((c) => c.id)]));
+    assert.strictEqual(first[0].children[0].id, entries[0].key);
+  });
+
+  test('escapeMarkdown neutralises markup', () => {
+    assert.strictEqual(escapeMarkdown('a_b *c* [d](e) <x>'), 'a\\_b \\*c\\* \\[d\\]\\(e\\) \\<x\\>');
+  });
+});

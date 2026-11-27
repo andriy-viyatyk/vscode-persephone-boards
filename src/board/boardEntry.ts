@@ -1,0 +1,36 @@
+import type * as vscode from 'vscode';
+import type { ParsedManifest } from './boardManifest';
+
+export interface BoardIssue {
+  level: 'warning';
+  field?: string;
+  message: string;
+}
+
+export interface BoardLogger {
+  info(message: string): void;
+  warn(message: string): void;
+}
+
+export type BoardSourceKind = 'workspace' | 'folders' | 'global';
+
+/** One discovered board folder, as emitted by the registry. */
+export interface BoardEntry {
+  /** Normalized folder key (dedupe, state). */
+  key: string;
+  /** Stable identity (`author/name`) or the key. */
+  id: string;
+  folder: vscode.Uri;
+  source: BoardSourceKind;
+  status: 'ok' | 'invalid';
+  /** Display name, never empty. */
+  name: string;
+  /** Present when status is `ok`. */
+  manifest?: ParsedManifest;
+  /** Present when status is `invalid`. */
+  error?: string;
+  issues: BoardIssue[];
+  hasEntryHtml: boolean;
+  /** icon.svg | icon.png | icon.ico, first match. */
+  iconUri?: vscode.Uri;
+}

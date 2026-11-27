@@ -1,0 +1,114 @@
+{
+  "name": "persephone-boards",
+  "displayName": "Persephone Boards",
+  "description": "Persephone boards (HTML/JS mini-apps) in VS Code, plus an MCP server for AI agent control.",
+  "publisher": "andriy-viyatyk",
+  "version": "0.0.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/andriy-viyatyk/vscode-persephone-boards"
+  },
+  "categories": [
+    "Other"
+  ],
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onWebviewPanel:persephoneBoards.board"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "Persephone Boards",
+      "properties": {
+        "persephoneBoards.boardFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "Folders whose direct sub-folders are boards (a sub-folder with a `board-manifest.json`). An entry that itself contains a `board-manifest.json` is a single board. Absolute paths; `~` and `${userHome}` are expanded. To share boards with Persephone, add its boards folder, for example `%APPDATA%\\persephone\\data\\boards` on Windows (written as an absolute path)."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "persephoneBoards.refresh",
+        "title": "Refresh",
+        "category": "Persephone Boards",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "persephoneBoards.openBoard",
+        "title": "Open Board",
+        "category": "Persephone Boards"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "persephoneBoards",
+          "title": "Persephone Boards",
+          "icon": "media/boards-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "persephoneBoards": [
+        {
+          "id": "persephoneBoards.boards",
+          "name": "Boards"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "persephoneBoards.boards",
+        "contents": "No boards found.\nAdd a folder whose sub-folders are boards:\n[Open Boards Folders Setting](command:workbench.action.openSettings?%5B%22persephoneBoards.boardFolders%22%5D)\nOr create a `.boards/<name>/` folder with a `board-manifest.json` and an `index.html` in your workspace.\n[Refresh](command:persephoneBoards.refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "persephoneBoards.refresh",
+          "when": "view == persephoneBoards.boards",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview",
+    "lint": "eslint .",
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "watch:tsc": "tsc --noEmit --watch",
+    "compile-tests": "tsc -p . --outDir out",
+    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "test": "vscode-test",
+    "vscode:prepublish": "npm run typecheck && npm run lint && node esbuild.js --production",
+    "package": "vsce package --no-dependencies",
+    "dev:start": "node scripts/dev-instance/index.mjs start",
+    "dev:stop": "node scripts/dev-instance/index.mjs stop",
+    "dev:restart": "node scripts/dev-instance/index.mjs restart",
+    "dev:status": "node scripts/dev-instance/index.mjs status",
+    "dev:shot": "node scripts/dev-instance/index.mjs screenshot",
+    "dev:logs": "node scripts/dev-instance/index.mjs logs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10",
+    "@types/mocha": "^10",
+    "@types/node": "^22",
+    "@types/vscode": "~1.101.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3",
+    "@vscode/vsce": "^4",
+    "esbuild": "^0.28",
+    "eslint": "^10",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8"
+  }
+}

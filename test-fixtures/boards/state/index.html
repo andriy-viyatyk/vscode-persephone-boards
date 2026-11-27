@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>state</title></head>
+<body>
+<script>
+(async () => {
+  const prior = await boardApi.state.get("k");
+  if (prior === undefined) {
+    await boardApi.state.set("k", 1);
+    await boardApi.state.set("__result", await boardApi.state.get("k"));
+  } else {
+    await boardApi.state.set("__second", prior);
+  }
+})();
+</script>
+</body></html>

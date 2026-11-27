@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "DrawIO Viewer",
+  "description": "Read-only viewer for diagrams.net / draw.io (.drawio) diagrams.",
+  "author": "Persephone",
+  "repository": "https://github.com/andriy-viyatyk/persephone-boards",
+  "version": "1.2.2",
+  "minAppVersion": "5.0.10",
+  "minBridgeVersion": "1.36.0",
+  "permissions": {
+    "execute": false,
+    "service": false,
+    "fileSystem": "board",
+    "openExternal": false,
+    "appScripting": false,
+    "network": false,
+    "clipboardRead": false,
+    "camera": false,
+    "microphone": false,
+    "geolocation": false,
+    "notifications": false
+  },
+  "screenshot": "screenshot.png",
+  "guides": "guides",
+  "fileMasks": [
+    "*.drawio"
+  ],
+  "editorPriority": 100,
+  "editorName": "DrawIO",
+  "editorKind": "content-host",
+  "languages": {
+    "folder": "lang",
+    "default": "en"
+  }
+}

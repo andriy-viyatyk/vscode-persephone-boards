@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hello Board</title>
+<style>
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
+  h1 { font-weight: 600; margin: 0 0 4px; }
+  .meta { color: var(--vscode-descriptionForeground); margin-bottom: 20px; }
+  section { margin-bottom: 20px; }
+  h2 { font-size: 1.1em; font-weight: 600; margin: 0 0 8px; }
+  .swatches { display: flex; gap: 12px; margin-top: 8px; }
+  .swatch { width: 96px; padding: 24px 6px 6px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; font-size: 0.8em; color: var(--vscode-foreground); }
+  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
+  button:hover { background: var(--vscode-button-hoverBackground); }
+  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+  button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  textarea { box-sizing: border-box; width: 100%; max-width: 480px; min-height: 90px; font-family: var(--vscode-font-family); color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 6px; }
+  textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  #count { font-size: 1.6em; margin-right: 12px; }
+  .error { color: var(--vscode-errorForeground); }
+</style>
+</head>
+<body>
+<h1>Hello Board</h1>
+<div class="meta" id="meta"></div>
+<div id="missing" class="error" hidden>This host does not provide the "state" feature, so the counter and notes cannot be saved.</div>
+
+<section>
+  <h2>Theme</h2>
+  <div>Current kind: <strong id="kind"></strong></div>
+  <div class="swatches">
+    <div class="swatch" style="background: var(--vscode-editor-background)">editor background</div>
+    <div class="swatch" style="background: var(--vscode-button-background); color: var(--vscode-button-foreground)">button background</div>
+    <div class="swatch" style="background: var(--vscode-focusBorder); color: var(--vscode-button-foreground)">focus border</div>
+  </div>
+</section>
+
+<section id="stateSection">
+  <h2>Counter (saved)</h2>
+  <span id="count">0</span>
+  <button id="inc">Increment</button>
+  <button id="reset" class="secondary">Reset</button>
+</section>
+
+<section id="notesSection">
+  <h2>Notes (saved)</h2>
+  <textarea id="notes" placeholder="Type something; it is kept when you close and reopen this board."></textarea>
+</section>
+
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  $("meta").textContent = "boardApi " + boardApi.version + " | features: " + boardApi.features.join(", ");
+
+  if (boardApi.has("theme")) {
+    boardApi.theme.onChange((kind) => { $("kind").textContent = kind; });
+  } else {
+    $("kind").textContent = "unavailable";
+  }
+
+  if (!boardApi.has("state")) {
+    $("missing").hidden = false;
+    $("stateSection").hidden = true;
+    $("notesSection").hidden = true;
+    return;
+  }
+
+  const state = boardApi.state;
+  let count = (await state.get("count")) ?? 0;
+  const show = () => { $("count").textContent = String(count); };
+  show();
+  $("inc").addEventListener("click", async () => { count += 1; show(); await state.set("count", count); });
+  $("reset").addEventListener("click", async () => { count = 0; show(); await state.delete("count"); });
+
+  const notes = $("notes");
+  notes.value = (await state.get("notes")) ?? "";
+  let timer;
+  notes.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => state.set("notes", notes.value), 400);
+  });
+})();
+</script>
+</body>
+</html>

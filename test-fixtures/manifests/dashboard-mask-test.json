@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "minBridgeVersion": "1.30.0",
+  "permissions": {
+    "execute": false,
+    "service": false,
+    "fileSystem": "full",
+    "openExternal": false,
+    "appScripting": false,
+    "network": false,
+    "clipboardRead": false,
+    "camera": false,
+    "microphone": false,
+    "geolocation": false,
+    "notifications": false
+  },
+  "name": "Dashboard Mask Test",
+  "description": "Test board for the folderMasks custom-editor axis: claims DASHBOARD.md only inside a */tasks folder.",
+  "author": "",
+  "repository": "",
+  "fileMasks": ["DASHBOARD.md"],
+  "folderMasks": ["*/tasks"],
+  "editorName": "Dashboard (mask test)",
+  "editorPriority": 200
+}
