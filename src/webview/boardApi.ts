@@ -1,9 +1,14 @@
 // Builds the board-facing API from the boot context, the RPC client and a theme source. DOM-free.
 import {
   BRIDGE_API_VERSION,
+  DOCUMENT_CHANGE_EVENT,
+  DOCUMENT_DIRTY_EVENT,
   isBoardFeature,
   isThemeKind,
   type BoardApi,
+  type BoardDocument,
+  type BoardDocumentChange,
+  type BoardDocumentInfo,
   type BoardFeature,
   type BoardState,
   type BoardTheme,
@@ -99,6 +104,58 @@ function createState(client: BridgeClient): BoardState {
   });
 }
 
+function parseChange(data: unknown): BoardDocumentChange | undefined {
+  if (!data || typeof data !== 'object') {
+    return undefined;
+  }
+  const raw = data as Record<string, unknown>;
+  if (typeof raw.version !== 'number' || (raw.reason !== 'edit' && raw.reason !== 'undo' && raw.reason !== 'redo')) {
+    return undefined;
+  }
+  const change: BoardDocumentChange = { version: raw.version, reason: raw.reason };
+  if (raw.tooLarge === true) {
+    change.tooLarge = true;
+  } else if (typeof raw.text === 'string') {
+    change.text = raw.text;
+  } else {
+    return undefined;
+  }
+  return change;
+}
+
+function createDocument(client: BridgeClient): BoardDocument {
+  return Object.freeze({
+    async info(): Promise<BoardDocumentInfo> {
+      return (await client.request('document.info', {})) as BoardDocumentInfo;
+    },
+    async getText(): Promise<string> {
+      return ((await client.request('document.getText', {})) as { text: string }).text;
+    },
+    async setText(text: string): Promise<{ changed: boolean; version: number }> {
+      return (await client.request('document.setText', { text })) as { changed: boolean; version: number };
+    },
+    async save(): Promise<boolean> {
+      return ((await client.request('document.save', {})) as { saved: boolean }).saved;
+    },
+    onChange(callback: (change: BoardDocumentChange) => void): () => void {
+      return client.onEvent(DOCUMENT_CHANGE_EVENT, (data) => {
+        const change = parseChange(data);
+        if (change) {
+          callback(change);
+        }
+      });
+    },
+    onDirtyChange(callback: (isDirty: boolean) => void): () => void {
+      return client.onEvent(DOCUMENT_DIRTY_EVENT, (data) => {
+        const isDirty = (data as { isDirty?: unknown } | null | undefined)?.isDirty;
+        if (typeof isDirty === 'boolean') {
+          callback(isDirty);
+        }
+      });
+    },
+  });
+}
+
 /** Members exist only for features in the boot list; `has()` mirrors that. */
 export function createBoardApi(options: { boot: BootContext; client: BridgeClient; theme: ThemeSource }): BoardApi {
   const features: readonly BoardFeature[] = Object.freeze([...options.boot.features]);
@@ -113,6 +170,9 @@ export function createBoardApi(options: { boot: BootContext; client: BridgeClien
   }
   if (features.includes('state')) {
     api.state = createState(options.client);
+  }
+  if (features.includes('document')) {
+    api.document = createDocument(options.client);
   }
   return Object.freeze(api);
 }

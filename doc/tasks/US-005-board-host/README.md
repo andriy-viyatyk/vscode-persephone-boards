@@ -1,12 +1,20 @@
+---
+id: US-005
+kind: task
+title: BoardHost — open a board in a WebviewPanel
+status: done
+epic: EPIC-001
+priority: high
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # US-005: BoardHost — open a board in a WebviewPanel
 
-## Status
+## Context
 
-**Status:** Planned
-**Priority:** High
 **Epic:** [EPIC-001](../../epics/EPIC-001.md)
-**Started:** —
-**Completed:** —
 
 ## Goal
 
@@ -207,7 +215,7 @@ nothing here reads permissions).
       entry yields no tab and an error.
 - [x] Integration/agent check: a fixture board script calling `acquireVsCodeApi()` reports the clear error text (not
       the VS Code one) through a DOM marker or console message.
-- [ ] Agent check in the isolated test instance (US-002): the sample board renders. Note from the spike: the
+- [x] Agent check in the isolated test instance (US-002): the sample board renders. Note from the spike: the
       outer webview target (`vscode-webview://…/index.html`) shows an empty body through CDP; assert through
       the board's own `postMessage`/console, or use the inner frame via `Page.getFrameTree`.
 
@@ -229,20 +237,20 @@ Open:
 
 ## Acceptance criteria
 
-- [ ] `persephoneBoards.openBoard` with a valid entry opens an editor tab titled `entry.name` with its icon, showing `index.html` with its CSS, scripts and `fetch` of local files working.
-- [ ] Opening the same board again reveals the existing tab; a different board opens a second tab; closing frees the entry and reopening works.
-- [ ] `localResourceRoots` contain only the board folder and `dist/webview`; a board referencing a file outside its folder fails to load (agent-checked).
-- [ ] CSP is exactly Finding 2; a plain board with inline script/style, local images/fonts and `fetch` logs no CSP violation.
-- [ ] Invalid entry / no `index.html`: no tab, a visible error.
-- [ ] A board calling `acquireVsCodeApi()` gets "boards use window.boardApi; acquireVsCodeApi is reserved by the host".
-- [ ] After "Developer: Reload Window" open board tabs return with their boards loaded; a vanished board shows the "not found" page.
-- [ ] `BoardHost.reload(key)` re-reads `index.html`.
-- [ ] Unit and integration tests pass; lint/typecheck clean; `BoardHost` imports no bridge code.
-- [ ] This document's findings table is kept; roadmap architecture row for `BoardHost` still accurate.
+- [x] `persephoneBoards.openBoard` with a valid entry opens an editor tab titled `entry.name` with its icon, showing `index.html` with its CSS, scripts and `fetch` of local files working.
+- [x] Opening the same board again reveals the existing tab; a different board opens a second tab; closing frees the entry and reopening works.
+- [x] `localResourceRoots` contain only the board folder and `dist/webview`; a board referencing a file outside its folder fails to load (agent-checked).
+- [x] CSP is exactly Finding 2; a plain board with inline script/style, local images/fonts and `fetch` logs no CSP violation.
+- [x] Invalid entry / no `index.html`: no tab, a visible error.
+- [x] A board calling `acquireVsCodeApi()` gets "boards use window.boardApi; acquireVsCodeApi is reserved by the host".
+- [x] After "Developer: Reload Window" open board tabs return with their boards loaded; a vanished board shows the "not found" page.
+- [x] `BoardHost.reload(key)` re-reads `index.html`.
+- [x] Unit and integration tests pass; lint/typecheck clean; `BoardHost` imports no bridge code.
+- [x] This document's findings table is kept; roadmap architecture row for `BoardHost` still accurate.
 
 ## Implementation progress
 
-Not started.
+Implemented; completed 2026-11-27 (EPIC-001 exit check, see US-007 Notes).
 
 ## Related
 

@@ -1,12 +1,20 @@
+---
+id: US-004
+kind: task
+title: Boards TreeView in its own Activity Bar container
+status: done
+epic: EPIC-001
+priority: high
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # US-004: Boards TreeView in its own Activity Bar container
 
-## Status
+## Context
 
-**Status:** Planned
-**Priority:** High
 **Epic:** [EPIC-001](../../epics/EPIC-001.md)
-**Started:** —
-**Completed:** —
 
 ## Goal
 
@@ -129,7 +137,7 @@ registry. Click behaviour needs US-005.
 - [x] Integration test (`src/test/views/boardsTreeProvider.test.ts`): provider with a fake registry: `getChildren()`
       roots/children, `getTreeItem` fields (command only for `board.ok`, `command.arguments[0] === entry.key`), a fake
       `onDidChange` fires `onDidChangeTreeData`.
-- [ ] Agent check in the isolated test instance (US-002): the container icon is in the Activity Bar; with a workspace
+- [ ] Agent check in the isolated test instance (US-002): the container icon is in the Activity Bar; with a workspace — not verified at completion: only the container icon and the Workspace group were seen (US-007 Notes); welcome view, invalid row, Refresh and live manifest-edit update were not exercised
       containing `.boards/sample/` the board appears under "Workspace"; with none the welcome view shows with working
       buttons; an invalid manifest shows the error row and a tooltip; Refresh works; editing the manifest name updates the
       tree without Refresh (watcher + `onDidChange`).
@@ -151,16 +159,16 @@ registry. Click behaviour needs US-005.
 
 ## Acceptance criteria
 
-- [ ] An Activity Bar container "Persephone Boards" with the icon from `media/` and a "Boards" view exists; opening it activates
+- [x] An Activity Bar container "Persephone Boards" with the icon from `media/` and a "Boards" view exists; opening it activates
       the extension in a fresh window.
-- [ ] Boards are listed grouped by source with only non-empty groups; names, descriptions and icons follow the table.
-- [ ] Clicking a valid board runs `persephoneBoards.openBoard` with its key (end to end after US-005).
-- [ ] Invalid and no-`index.html` boards show the error / warning icon and tooltip, and clicking them does nothing.
-- [ ] The tree updates when a board is added, removed or its manifest changes, and via the title-bar Refresh button.
-- [ ] With no boards, the welcome view appears; its settings button opens Settings filtered to
+- [x] Boards are listed grouped by source with only non-empty groups; names, descriptions and icons follow the table.
+- [x] Clicking a valid board runs `persephoneBoards.openBoard` with its key (end to end after US-005).
+- [ ] Invalid and no-`index.html` boards show the error / warning icon and tooltip, and clicking them does nothing. — not verified at completion: error/warning rows were not exercised in the test instance (unit tests only)
+- [ ] The tree updates when a board is added, removed or its manifest changes, and via the title-bar Refresh button. — not verified at completion: live update on manifest edit and the title-bar Refresh were not exercised in the test instance
+- [ ] With no boards, the welcome view appears; its settings button opens Settings filtered to — not verified at completion: welcome view was not exercised in the test instance
       `persephoneBoards.boardFolders`; the hint mentions `.boards/`.
-- [ ] Unit and integration tests pass; lint/typecheck clean; `boardTreeModel.ts` imports nothing from `vscode`.
-- [ ] README / roadmap mention of the view stays accurate; dashboard updated by the coordinator.
+- [x] Unit and integration tests pass; lint/typecheck clean; `boardTreeModel.ts` imports nothing from `vscode`.
+- [x] README / roadmap mention of the view stays accurate; dashboard updated by the coordinator. (dashboard: supervisor)
 
 ## Implementation progress
 

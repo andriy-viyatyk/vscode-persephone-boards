@@ -38,4 +38,12 @@ suite('boardHtml', () => {
     assert.ok(page.includes('&lt;b&gt;t&lt;/b&gt;'));
     assert.ok(page.includes('a &amp; &quot;b&quot; &lt;script&gt;'));
   });
+
+  test('error page renders escaped action links and is unchanged without actions', () => {
+    const plain = errorPage('T', 'M');
+    assert.ok(!plain.includes('<a '));
+    assert.strictEqual(errorPage('T', 'M', []), plain);
+    const page = errorPage('T', 'M', [{ label: 'Go <now>', href: 'command:x?%5B%22a%22%5D"' }]);
+    assert.ok(page.includes('<a href="command:x?%5B%22a%22%5D&quot;">Go &lt;now&gt;</a>'));
+  });
 });

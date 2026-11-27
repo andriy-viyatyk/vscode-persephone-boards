@@ -58,7 +58,9 @@ Work given without a defined task:
 
 ### Dashboard rules (STRICT)
 
-Keep [doc/active-work.md](doc/active-work.md) current at every stage:
+Keep [doc/active-work.md](doc/active-work.md) current at every stage, and change the task's or
+epic's frontmatter `status` / `updated` in the same edit (the frontmatter is the machine truth; see
+the [`task-docs`](.claude/skills/task-docs/SKILL.md) skill):
 - **Task document created:** add a linked entry under **Active**, **Planned** or **Scheduled**
   (`**YYYY-MM-DD**` prefix).
 - **Work starts on a Planned task:** move it to Active.
@@ -69,7 +71,8 @@ Keep [doc/active-work.md](doc/active-work.md) current at every stage:
 
 Write a thorough task document **before** implementing:
 
-1. Create `doc/tasks/US-XXX-short-name/README.md`.
+1. Create `doc/tasks/US-XXX-short-name/README.md`, starting with the YAML frontmatter defined by the
+   [`task-docs`](.claude/skills/task-docs/SKILL.md) skill (`status: planned`).
 2. Investigate deeply: the relevant source, the VS Code API docs for anything new, and the matching
    Persephone code when porting board behaviour.
 3. Sections: **Goal**, **Background**, **Implementation plan** (a checklist with file paths),

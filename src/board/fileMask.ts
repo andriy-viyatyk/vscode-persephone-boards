@@ -136,3 +136,15 @@ export function matchesBoardMaskParts(
   }
   return folderMasks.some((mask) => matchesFolderMask(folder, mask));
 }
+
+/**
+ * True when a file mask means the same to our matcher and to VS Code's glob (used by
+ * `workbench.editorAssociations`): only `*` and `?` wildcards over the basename. Masks with path
+ * separators or other glob syntax are literal text for us but syntax for VS Code, so they are rejected.
+ */
+export function isEditableMask(mask: string): boolean {
+  if (!mask || mask.includes('**')) {
+    return false;
+  }
+  return !/[/{}[\]()|+^$\\!]/.test(mask);
+}

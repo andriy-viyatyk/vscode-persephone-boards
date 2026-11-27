@@ -2,11 +2,13 @@
 import type { BoardEntry } from '../board/boardEntry';
 import type { BoardPermissionFlags } from '../board/boardPermissions';
 import type { BoardStateStore } from './boardStateStore';
-import { BOARD_FEATURES, BRIDGE_API_VERSION, BridgeFailure, type ThemeKind } from './protocol';
+import { BASE_FEATURES, BRIDGE_API_VERSION, BridgeFailure, type BoardFeature, type ThemeKind } from './protocol';
 
 export interface BridgeServices {
   state: BoardStateStore;
   themeKind(): ThemeKind;
+  /** Features of this panel's bridge (default: the base set). */
+  features?: readonly BoardFeature[];
 }
 
 export interface MethodContext {
@@ -40,7 +42,7 @@ export const BRIDGE_METHODS: readonly BridgeMethod[] = [
       if (clientVersion !== undefined && typeof clientVersion !== 'string') {
         throw new BridgeFailure('invalid-params', 'clientVersion must be a string');
       }
-      return { version: BRIDGE_API_VERSION, features: [...BOARD_FEATURES], themeKind: services.themeKind() };
+      return { version: BRIDGE_API_VERSION, features: [...(services.features ?? BASE_FEATURES)], themeKind: services.themeKind() };
     },
   },
   {

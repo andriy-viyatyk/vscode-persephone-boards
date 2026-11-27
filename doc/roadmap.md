@@ -110,12 +110,14 @@ may diverge freely.
 Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 
 ### Phase 1 — Skeleton and first board
+**Done:** [EPIC-001](epics/EPIC-001.md), completed 2026-11-27.
 - Extension scaffold (TypeScript, esbuild bundle, `vsce` packaging, F5 debug config).
 - `BoardRegistry` + Boards TreeView; open a board in a `WebviewPanel`.
 - Minimal `BoardBridge`: board loads, gets theme, persists state.
 - **Exit:** a static sample board opens from the panel in VS Code.
 
 ### Phase 2 — Boards as file editors
+**Done:** [EPIC-002](epics/EPIC-002.md), completed 2026-11-27.
 - `boards.editor` custom editor (`"*"`, `option`) + `FileAssociations` writing `workbench.editorAssociations`.
 - Text document model: read, edit, dirty state, save, undo through VS Code.
 - "Use as default editor for `*.ext`" / "Stop using" commands; respect `editorPriority`.
@@ -127,6 +129,11 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
   (`execute`), settings; manifest permissions enforced in the host; trust prompt for boards not
   authored locally.
 - `WebviewView` hosting (sidebar / bottom panel boards); board settings UI.
+- **Tasks board** (committed in this repo as a real-world example and for screenshots / demo
+  videos): the custom editor for `doc/active-work.md`. It reads the task and epic documents
+  through the read-only file API and shows a grid built from their YAML frontmatter (format: the
+  [`task-docs`](../.claude/skills/task-docs/SKILL.md) skill), with filters, search and an
+  Active/All switch. Modelled on the Persephone "Dev Dashboard" board.
 - **Exit:** an agent-written dev-tool board runs a script through the host and shows its output;
   a board without `execute` is refused.
 

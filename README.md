@@ -43,9 +43,36 @@ variables. They talk to VS Code through `window.boardApi`:
 | `boardApi.theme.kind` | `light`, `dark`, `high-contrast` or `high-contrast-light` |
 | `boardApi.theme.onChange(cb)` | Called now and on every theme change; returns an unsubscribe function |
 | `boardApi.state.get/set/delete/keys` | Persisted per-board JSON storage (survives closing and reloads) |
+| `boardApi.has("document")` | True only when the board is open as a file editor |
+| `boardApi.document.info()` | `{ fileName, languageId, isUntitled, isDirty, version, eol }` |
+| `boardApi.document.getText()` | Whole text with `\n` line breaks |
+| `boardApi.document.setText(text)` | Replaces the whole text as one undoable edit; no-op when unchanged |
+| `boardApi.document.save()` | Saves the file; resolves `false` when it failed |
+| `boardApi.document.onChange(cb)` / `onDirtyChange(cb)` | Changes made by others (text editor, undo/redo, reload) and dirty-state changes; return an unsubscribe function |
+
+The `document` members exist only when the board is opened as a file editor, never in a board tab.
 
 See `samples/workspace/.boards/hello-board/` for a working example; open `samples/workspace`
 in the Extension Development Host (F5) to try it.
+
+## Boards as file editors
+
+A board that lists `fileMasks` in its manifest can edit matching files:
+
+```json
+{ "schemaVersion": 1, "name": "Todo Board", "author": "me", "permissions": {},
+  "fileMasks": ["*.todo"], "editorPriority": 10, "editorName": "Todo list" }
+```
+
+- **Open With... → Persephone Board** opens a file in the best matching board (highest
+  `editorPriority`; a tie asks which board). VS Code keeps the file as a normal text document, so
+  dirty state, Ctrl+S, undo/redo and hot exit work as usual; the board reads and edits it through
+  `boardApi.document`.
+- **Persephone Boards: Use Board as Default Editor...** (also on a board's context menu in the Boards
+  view) makes a board the default editor for one of its masks, in user or workspace settings.
+  **Stop Using Board as Default Editor...** undoes it.
+
+`samples/workspace/.boards/todo-board/` edits `samples/workspace/shopping.todo`.
 
 ## About Persephone
 

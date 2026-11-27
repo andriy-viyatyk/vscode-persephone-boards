@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "name": "Fixture Text", "author": "test", "version": "1.0.0", "permissions": {}, "fileMasks": ["*.fixture"], "editorPriority": 10, "editorName": "Fixture Text" }

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "name": "Todo Board",
+  "description": "Sample file editor: edits *.todo files (one item per line, \"[ ] text\" or \"[x] text\").",
+  "author": "Persephone Boards",
+  "version": "0.1.0",
+  "fileMasks": ["*.todo"],
+  "editorPriority": 10,
+  "editorName": "Todo list",
+  "permissions": {}
+}

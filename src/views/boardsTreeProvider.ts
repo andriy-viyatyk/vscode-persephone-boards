@@ -1,6 +1,7 @@
 import * as os from 'node:os';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
+import type { EditorAssociations } from '../board/boardResolution';
 import { OPEN_BOARD_COMMAND } from '../host/openBoardCommand';
 import {
   buildBoardTree,
@@ -36,6 +37,9 @@ function toTooltip(tooltip: BoardTooltip): vscode.MarkdownString {
   if (tooltip.error) {
     markdown.appendMarkdown(`Error: ${escapeMarkdown(tooltip.error)}\n\n`);
   }
+  if (tooltip.defaultFor && tooltip.defaultFor.length > 0) {
+    markdown.appendMarkdown(`Default editor for: ${tooltip.defaultFor.map(escapeMarkdown).join(', ')}\n\n`);
+  }
   markdown.appendMarkdown(`${escapeMarkdown(tooltip.folder)}\n\n`);
   if (tooltip.issues.length > 0) {
     markdown.appendMarkdown(`${tooltip.issues.map((issue) => `- ${escapeMarkdown(issue)}`).join('\n')}\n`);
@@ -56,12 +60,17 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
       home: os.homedir(),
       workspaceRoots: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
     }),
+    private readonly associations: () => EditorAssociations = () => ({}),
+    onAssociationsChanged: vscode.Event<void> = () => ({ dispose: () => undefined }),
   ) {
-    this.subscription = registry.onDidChange(() => this.emitter.fire());
+    this.subscription = vscode.Disposable.from(
+      registry.onDidChange(() => this.emitter.fire()),
+      onAssociationsChanged(() => this.emitter.fire()),
+    );
   }
 
   getChildren(element?: BoardTreeNode): BoardTreeNode[] {
-    const branches = buildBoardTree(this.registry.list(), this.pathOptions());
+    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.associations());
     if (!element) {
       return branches.map((branch) => branch.group);
     }

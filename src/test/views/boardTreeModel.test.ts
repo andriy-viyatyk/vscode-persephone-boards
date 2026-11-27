@@ -98,6 +98,17 @@ suite('boardTreeModel', () => {
     assert.strictEqual(first[0].children[0].id, entries[0].key);
   });
 
+  test('editor-capable boards get board.ok.editor; the tooltip lists the masks they are the default for', () => {
+    const withMask = (masks: string[]) =>
+      entry('m', 'folders', { manifest: parseBoardManifest({ schemaVersion: 1, name: 'm', permissions: {}, fileMasks: masks }) });
+    assert.strictEqual(buildBoardItem(withMask(['*.todo']), options).contextValue, 'board.ok.editor');
+    assert.strictEqual(buildBoardItem(withMask(['*.{a,b}']), options).contextValue, 'board.ok');
+    assert.strictEqual(buildBoardItem(entry('none', 'folders'), options).contextValue, 'board.ok');
+    const item = buildBoardItem(withMask(['*.todo']), options, { '*.todo': 't/m', '*.other': 't/x' });
+    assert.deepStrictEqual(item.tooltip.defaultFor, ['*.todo']);
+    assert.strictEqual(buildBoardItem(withMask(['*.todo']), options).tooltip.defaultFor, undefined);
+  });
+
   test('escapeMarkdown neutralises markup', () => {
     assert.strictEqual(escapeMarkdown('a_b *c* [d](e) <x>'), 'a\\_b \\*c\\* \\[d\\]\\(e\\) \\<x\\>');
   });

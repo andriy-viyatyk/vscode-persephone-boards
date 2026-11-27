@@ -1,12 +1,20 @@
+---
+id: US-XXX
+kind: task
+title: "[Task Title]"
+status: planned
+epic: EPIC-XXX
+priority: medium
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+---
+
 # US-XXX: [Task Title]
 
-## Status
+<!-- Frontmatter fields and statuses: .claude/skills/task-docs/SKILL.md. Delete `epic` for a
+     standalone task. Do not repeat status/priority/dates in the body. -->
 
-**Status:** Planned | In Progress | Done
-**Priority:** High | Medium | Low
-**Epic:** EPIC-XXX *(optional — link to parent epic)*
-**Started:** YYYY-MM-DD
-**Completed:** YYYY-MM-DD
+**Epic:** [EPIC-XXX](../../epics/EPIC-XXX.md) *(optional)*
 
 ## Summary
 

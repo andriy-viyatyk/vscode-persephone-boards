@@ -1,8 +1,19 @@
+---
+id: US-007
+kind: task
+title: Sample board and EPIC-001 exit check
+status: done
+epic: EPIC-001
+dependsOn: [US-004, US-005, US-006]
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # US-007: Sample board and EPIC-001 exit check
 
-## Status
+## Context
 
-**Status:** Planned
 **Epic:** [EPIC-001](../../epics/EPIC-001.md)
 **Prerequisites:** US-004, US-005, US-006 implemented.
 
@@ -64,9 +75,9 @@ in the isolated test instance (US-002) with screenshots.
 
 ## Acceptance criteria
 
-- [ ] Sample board files exist, only `--vscode-*` colors, no external resources.
-- [ ] Exit check steps 1–7 pass, with screenshots described in Notes.
-- [ ] README "Your first board" section written.
+- [x] Sample board files exist, only `--vscode-*` colors, no external resources.
+- [x] Exit check steps 1–7 pass, with screenshots described in Notes.
+- [x] README "Your first board" section written.
 
 ## Notes
 
@@ -86,4 +97,4 @@ in the isolated test instance (US-002) with screenshots.
   color on blue); they now use `--vscode-button-foreground`.
 - Not exercised visually (covered by integration tests only): the "Board not found" page after reload,
   the welcome view, an invalid-manifest row, and a live tree update on manifest edit.
-- Step 8 (user F5) pending.
+- Step 8 passed: the user confirmed in their own F5 session (2026-11-27).

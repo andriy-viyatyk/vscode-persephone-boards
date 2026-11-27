@@ -17,7 +17,8 @@
   },
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onWebviewPanel:persephoneBoards.board"
+    "onWebviewPanel:persephoneBoards.board",
+    "onCustomEditor:persephoneBoards.editor"
   ],
   "contributes": {
     "configuration": {
@@ -31,6 +32,15 @@
           "default": [],
           "scope": "machine",
           "markdownDescription": "Folders whose direct sub-folders are boards (a sub-folder with a `board-manifest.json`). An entry that itself contains a `board-manifest.json` is a single board. Absolute paths; `~` and `${userHome}` are expanded. To share boards with Persephone, add its boards folder, for example `%APPDATA%\\persephone\\data\\boards` on Windows (written as an absolute path)."
+        },
+        "persephoneBoards.editorAssociations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "scope": "window",
+          "markdownDescription": "File masks that open with a specific board by default. Keys are file masks such as `*.todo`, values are board ids (`author/name`). Written by **Use Board as Default Editor** together with `workbench.editorAssociations`; this setting decides which board is shown, that one decides which editor opens the file."
         }
       }
     },
@@ -44,6 +54,21 @@
       {
         "command": "persephoneBoards.openBoard",
         "title": "Open Board",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.reopenAsText",
+        "title": "Reopen as Text",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.useAsDefaultEditor",
+        "title": "Use Board as Default Editor...",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.stopUsingAsDefaultEditor",
+        "title": "Stop Using Board as Default Editor...",
         "category": "Persephone Boards"
       }
     ],
@@ -77,8 +102,38 @@
           "when": "view == persephoneBoards.boards",
           "group": "navigation"
         }
+      ],
+      "view/item/context": [
+        {
+          "command": "persephoneBoards.useAsDefaultEditor",
+          "when": "view == persephoneBoards.boards && viewItem == board.ok.editor",
+          "group": "editor@1"
+        },
+        {
+          "command": "persephoneBoards.stopUsingAsDefaultEditor",
+          "when": "view == persephoneBoards.boards && viewItem == board.ok.editor",
+          "group": "editor@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "persephoneBoards.reopenAsText",
+          "when": "false"
+        }
       ]
-    }
+    },
+    "customEditors": [
+      {
+        "viewType": "persephoneBoards.editor",
+        "displayName": "Persephone Board",
+        "selector": [
+          {
+            "filenamePattern": "*"
+          }
+        ],
+        "priority": "option"
+      }
+    ]
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview",

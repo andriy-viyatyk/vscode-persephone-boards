@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { BoardRegistry } from '../board/boardRegistry';
-import { BOARD_VIEW_TYPE, BoardPanel, showBoardNotFound, type BoardPanelContext } from './boardPanel';
+import type { BoardPanelContext } from './boardLoader';
+import { BOARD_VIEW_TYPE, BoardPanel, showBoardNotFound } from './boardPanel';
 import type { BoardPanelHooks } from './boardPanelHooks';
 
 function readState(state: unknown): { boardKey?: string; boardId?: string } {

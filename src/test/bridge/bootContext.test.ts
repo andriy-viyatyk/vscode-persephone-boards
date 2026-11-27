@@ -9,7 +9,7 @@ suite('bootContext', () => {
     assert.ok(/^<meta name="board-boot" content="[^"<>]*">$/.test(meta));
     const content = /content="([^"]*)"/.exec(meta)?.[1] ?? '';
     const decoded = content.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-    assert.deepStrictEqual(parseBootContext(decoded), { v: 1, version: '0.1.0', features: ['state', 'theme'], themeKind: 'high-contrast-light' });
+    assert.deepStrictEqual(parseBootContext(decoded), { v: 1, version: '0.2.0', features: ['state', 'theme'], themeKind: 'high-contrast-light' });
   });
 
   test('hostile feature text cannot break out of the attribute', () => {

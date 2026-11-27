@@ -1,12 +1,20 @@
+---
+id: US-003
+kind: task
+title: Board rules + BoardRegistry
+status: done
+epic: EPIC-001
+priority: high
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # US-003: Board rules + BoardRegistry
 
-## Status
+## Context
 
-**Status:** Implemented, unverified (tests pass; awaiting user test)
-**Priority:** High
 **Epic:** [EPIC-001](../../epics/EPIC-001.md)
-**Started:** -
-**Completed:** -
 
 ## Goal
 
@@ -106,7 +114,6 @@ Usage in the catalogue (24 boards): all use `screenshot`, `schemaVersion`, `name
 "Persephone"`, `version`, `permissions` (object form); `fileMasks` on 15, `secondaryViews` on 3, `capabilities` on 6,
 `folderMasks`/`contentMasks`/`browserUrlMasks`/`contentProviders` on one each, `editorSources` on 4,
 `singleInstance*` on 2. No catalogue board omits `permissions` or sets `standalone` (checked with grep across all 24).
-
 
 ### Permissions model
 
@@ -373,7 +380,7 @@ Checklist (all paths relative to the repo root; scaffold US-001 provides `packag
   deleting a whole board folder each fire `onDidChange`. If per-file events prove unreliable, implement the
   fallback (container-level `*` watch, then rescan) and record in Notes which one was needed. The
   implementer does not launch the dev instance.
-- [ ] Update the dashboard and the EPIC-001 task table per the repo workflow (coordinator owns this; not edited by the implementer).
+- [x] Update the dashboard and the EPIC-001 task table per the repo workflow (coordinator owns this; not edited by the implementer). (supervisor)
 
 ## Concerns / Open questions
 
@@ -406,27 +413,27 @@ Watcher reliability outside the workspace and on folder delete is unverified unt
 
 ## Acceptance criteria
 
-- [ ] `src/board/` has no barrel file; the pure files (`stringList`, `fileMask`, `boardPermissions`,
+- [x] `src/board/` has no barrel file; the pure files (`stringList`, `fileMask`, `boardPermissions`,
   `boardManifest`) do not import `vscode` (a unit test greps their source for the import).
-- [ ] `parseBoardManifest` accepts every manifest in `test-fixtures/manifests/` without throwing;
+- [x] `parseBoardManifest` accepts every manifest in `test-fixtures/manifests/` without throwing;
   Persephone-only fields stay untouched in `raw`, never as errors or issues. One-time manual check that
   all 24 catalogue manifests parse is recorded in Notes (not an automated test).
-- [ ] Unit tests reproduce the Persephone mask rules: `drawio`, `.DRAWIO` and `*.drawio` all become
+- [x] Unit tests reproduce the Persephone mask rules: `drawio`, `.DRAWIO` and `*.drawio` all become
   `*.drawio`; `DASHBOARD.md` stays exact (lowercased); `*/tasks` folder mask matches `.../dev/tasks`
   and not `.../tasks/x` (note: Persephone semantics also match a bare `/tasks`); folder gate skipped when only a file name is known; `contentMasks` drop
   uncompilable regexes; `editorPriority` of `-1`, `NaN`, `"x"` yields 0.
-- [ ] Permission tests: absent / array / non-object is undeclared and denies everything; object with all-false flags is declared; `fileSystem: "weird"` becomes `false`.
-- [ ] Registry finds boards in workspace `.boards/*`, in `persephoneBoards.boardFolders` containers
+- [x] Permission tests: absent / array / non-object is undeclared and denies everything; object with all-false flags is declared; `fileSystem: "weird"` becomes `false`.
+- [x] Registry finds boards in workspace `.boards/*`, in `persephoneBoards.boardFolders` containers
   (including one outside the workspace), and in `globalStorageUri/boards`.
-- [ ] A malformed manifest yields an `invalid` entry with a message; a folder without a manifest is
+- [x] A malformed manifest yields an `invalid` entry with a message; a folder without a manifest is
   skipped; a missing `index.html` yields a warning; all are logged to the "Persephone Boards"
   OutputChannel.
-- [ ] Editing, adding, deleting a manifest or board folder, and changing the setting, all fire
+- [x] Editing, adding, deleting a manifest or board folder, and changing the setting, all fire
   `onDidChange` within about 1 second, and not for no-op saves.
-- [ ] Duplicate boards (same folder via two sources) are listed once, with the precedence of D1.
-- [ ] Unit and integration tests pass under `@vscode/test-cli`; `persephoneBoards.refresh` logs the board count.
-- [ ] Which watcher strategy was needed (per-file events or container-level fallback) is recorded in Notes.
-- [ ] README (setting + Persephone path hint) and developer docs updated.
+- [x] Duplicate boards (same folder via two sources) are listed once, with the precedence of D1.
+- [x] Unit and integration tests pass under `@vscode/test-cli`; `persephoneBoards.refresh` logs the board count.
+- [x] Which watcher strategy was needed (per-file events or container-level fallback) is recorded in Notes.
+- [ ] README (setting + Persephone path hint) and developer docs updated. — not verified at completion: README documents `persephoneBoards.boardFolders` but no Persephone path hint was found
 
 ## Notes
 

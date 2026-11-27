@@ -43,7 +43,8 @@ for board code, `C:\projects\persephone-boards` for board format, `C:\projects\a
 epic decisions it must respect, and this contract:
 
 > Read `CLAUDE.md`, `doc/roadmap.md`, and `doc/epics/EPIC-XXX.md` first. Write the task document to
-> `doc/tasks/US-XXX-short-name/README.md` with the sections CLAUDE.md requires (Goal, Background,
+> `doc/tasks/US-XXX-short-name/README.md`, starting with the YAML frontmatter from
+> `.claude/skills/task-docs/SKILL.md` (`status: planned`), with the sections CLAUDE.md requires (Goal, Background,
 > Implementation plan as a checklist with file paths, Concerns / Open questions, Acceptance
 > criteria). Investigate thoroughly; every claim about existing code, VS Code APIs or Persephone
 > behaviour must be verified against the source or official docs — no guessed paths or APIs. Record

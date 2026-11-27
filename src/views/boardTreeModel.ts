@@ -2,6 +2,8 @@
 // Only `import type` from vscode (a Uri shape); no runtime vscode dependency.
 import type * as vscode from 'vscode';
 import type { BoardEntry, BoardSourceKind } from '../board/boardEntry';
+import type { EditorAssociations } from '../board/boardResolution';
+import { isEditableMask } from '../board/fileMask';
 
 export const GROUP_LABELS: Record<BoardSourceKind, string> = {
   workspace: 'Workspace',
@@ -24,6 +26,8 @@ export interface BoardTooltip {
   note?: string;
   error?: string;
   issues: string[];
+  /** Masks for which this board is the default editor. */
+  defaultFor?: string[];
 }
 
 export interface BoardTreeGroup {
@@ -47,7 +51,7 @@ export interface BoardTreeItem {
   description: string;
   icon: BoardTreeIcon;
   tooltip: BoardTooltip;
-  contextValue: 'board.ok' | 'board.noEntry' | 'board.invalid';
+  contextValue: 'board.ok' | 'board.ok.editor' | 'board.noEntry' | 'board.invalid';
 }
 
 export type BoardTreeNode = BoardTreeGroup | BoardTreeItem;
@@ -109,7 +113,11 @@ function describeOk(entry: BoardEntry, options: PathShorteningOptions): string {
   return version ? `v${version}` : shortenPath(entry.folder.fsPath, entry.source, options);
 }
 
-export function buildBoardItem(entry: BoardEntry, options: PathShorteningOptions = {}): BoardTreeItem {
+export function buildBoardItem(
+  entry: BoardEntry,
+  options: PathShorteningOptions = {},
+  associations: EditorAssociations = {},
+): BoardTreeItem {
   const folder = entry.folder.fsPath;
   const issues = entry.issues.map((issue) => (issue.field ? `${issue.field}: ${issue.message}` : issue.message));
   const base = { kind: 'board' as const, id: entry.key, key: entry.key, source: entry.source, label: entry.name };
@@ -135,21 +143,29 @@ export function buildBoardItem(entry: BoardEntry, options: PathShorteningOptions
       contextValue: 'board.noEntry',
     };
   }
+  const masks = (entry.manifest?.manifest.fileMasks ?? []).filter(isEditableMask);
+  const defaultFor = Object.entries(associations)
+    .filter(([, boardId]) => boardId === entry.id)
+    .map(([mask]) => mask);
   return {
     ...base,
     state: 'ok',
     description: describeOk(entry, options),
     icon: entry.iconUri && isListableIcon(entry.iconUri) ? { kind: 'file', uri: entry.iconUri } : { kind: 'codicon', id: 'layout' },
-    tooltip: { name: entry.name, description, folder, issues },
-    contextValue: 'board.ok',
+    tooltip: { name: entry.name, description, folder, issues, ...(defaultFor.length > 0 ? { defaultFor } : {}) },
+    contextValue: masks.length > 0 ? 'board.ok.editor' : 'board.ok',
   };
 }
 
 /** Groups by source (only non-empty, fixed order); children keep the registry's order. */
-export function buildBoardTree(entries: readonly BoardEntry[], options: PathShorteningOptions = {}): BoardTreeBranch[] {
+export function buildBoardTree(
+  entries: readonly BoardEntry[],
+  options: PathShorteningOptions = {},
+  associations: EditorAssociations = {},
+): BoardTreeBranch[] {
   const branches: BoardTreeBranch[] = [];
   for (const source of GROUP_ORDER) {
-    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options));
+    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options, associations));
     if (children.length > 0) {
       branches.push({
         group: {

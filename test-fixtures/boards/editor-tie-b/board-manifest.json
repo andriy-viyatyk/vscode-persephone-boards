@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "name": "Fixture Tie B", "author": "test", "version": "1.0.0", "permissions": {}, "fileMasks": ["*.tie"], "editorPriority": 5, "editorName": "Tie B" }

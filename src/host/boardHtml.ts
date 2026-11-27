@@ -61,11 +61,19 @@ export function buildBoardDocument(options: BoardDocumentOptions): string {
   return injectHead(html, fragment);
 }
 
+export interface ErrorPageAction {
+  label: string;
+  href: string;
+}
+
 /** A small themed page for panels that cannot show a board. Uses only `--vscode-*` colors. */
-export function errorPage(title: string, message: string): string {
+export function errorPage(title: string, message: string, actions?: readonly ErrorPageAction[]): string {
+  const links = (actions ?? [])
+    .map((action) => `<p><a href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a></p>`)
+    .join('');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<style>body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:16px 24px}h2{font-weight:600}p{color:var(--vscode-descriptionForeground)}</style>
-</head><body><h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p></body></html>`;
+<style>body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);padding:16px 24px}h2{font-weight:600}p{color:var(--vscode-descriptionForeground)}a{color:var(--vscode-textLink-foreground)}</style>
+</head><body><h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p>${links}</body></html>`;
 }

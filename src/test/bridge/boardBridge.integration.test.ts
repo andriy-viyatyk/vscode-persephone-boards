@@ -104,7 +104,7 @@ suite('BoardBridge integration', () => {
       const found = await store.get(entry.id, '__report');
       return found.found ? found.value : undefined;
     })) as Record<string, unknown>;
-    assert.deepStrictEqual(report.early, { version: '0.1.0', host: 'vscode', features: ['state', 'theme'], themeKind: report.early && (report.early as { themeKind: string }).themeKind });
+    assert.deepStrictEqual(report.early, { version: '0.2.0', host: 'vscode', features: ['state', 'theme'], themeKind: report.early && (report.early as { themeKind: string }).themeKind });
     assert.ok(['light', 'dark', 'high-contrast', 'high-contrast-light'].includes((report.early as { themeKind: string }).themeKind));
     assert.strictEqual(report.hasFs, false);
     assert.strictEqual(report.fsUndefined, true);

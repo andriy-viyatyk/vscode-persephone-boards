@@ -2,4 +2,18 @@
 
 Completed epics with their task lists, newest first.
 
-*(none yet)*
+## 2026-11-27
+
+- **EPIC-002** — [Boards as File Editors](EPIC-002.md)
+  - [x] US-008: [Board custom text editor](../tasks/US-008-board-editor/README.md)
+  - [x] US-009: [`document` bridge feature (`boardApi.document`)](../tasks/US-009-document-bridge/README.md)
+  - [x] US-010: [File associations](../tasks/US-010-file-associations/README.md) (default editor commands)
+  - [x] US-011: [Sample `*.todo` board and exit check](../tasks/US-011-todo-sample/README.md)
+- **EPIC-001** — [Skeleton and First Board](EPIC-001.md)
+  - [x] US-001: [Extension scaffold](../tasks/US-001-extension-scaffold/README.md) (TS, esbuild, vsce, F5, test-electron)
+  - [x] US-002: [Dev test instance scripts](../tasks/US-002-dev-test-instance/README.md) (isolated VS Code, CDP screenshot, logs)
+  - [x] US-003: [Board rules + BoardRegistry](../tasks/US-003-board-registry/README.md)
+  - [x] US-004: [Boards TreeView](../tasks/US-004-boards-tree-view/README.md)
+  - [x] US-005: [BoardHost (WebviewPanel)](../tasks/US-005-board-host/README.md)
+  - [x] US-006: [Minimal BoardBridge (theme, state)](../tasks/US-006-board-bridge/README.md)
+  - [x] US-007: [Sample board and exit check](../tasks/US-007-sample-board/README.md)

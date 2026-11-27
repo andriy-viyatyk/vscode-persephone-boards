@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Todo Board</title>
+<style>
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; max-width: 640px; }
+  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
+  .meta { color: var(--vscode-descriptionForeground); }
+  .dirty { color: var(--vscode-editorWarning-foreground); }
+  ul { list-style: none; padding: 0; margin: 0 0 12px; }
+  li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 2px; }
+  li:hover { background: var(--vscode-list-hoverBackground); }
+  li.done span { text-decoration: line-through; color: var(--vscode-disabledForeground); }
+  li span { flex: 1; }
+  li button.remove { visibility: hidden; }
+  li:hover button.remove { visibility: visible; }
+  input[type=checkbox] { accent-color: var(--vscode-checkbox-background); }
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; font-family: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 4px 6px; }
+  input[type=text]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
+  button:hover { background: var(--vscode-button-hoverBackground); }
+  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+  button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  .other { color: var(--vscode-descriptionForeground); font-style: italic; }
+  .error { color: var(--vscode-errorForeground); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Todo</h1>
+  <span class="meta" id="summary"></span>
+  <span class="dirty" id="dirty" hidden>● unsaved</span>
+</header>
+<div id="notEditor" class="error" hidden>Open a <code>.todo</code> file with "Open With... → Persephone Board" to use this board.</div>
+<ul id="list"></ul>
+<form id="add" hidden>
+  <input type="text" id="newItem" placeholder="New item" aria-label="New item">
+  <button type="submit">Add</button>
+  <button type="button" id="save" class="secondary">Save</button>
+</form>
+
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  if (!boardApi.has("document")) {
+    $("notEditor").hidden = false;
+    return;
+  }
+  const doc = boardApi.document;
+  // A line is "[ ] text" or "[x] text"; any other line is kept as-is and shown read-only.
+  const LINE = /^\[( |x|X)\] ?(.*)$/;
+  let lines = [];
+
+  const parse = (text) => {
+    const raw = text.split("\n");
+    if (raw.length && raw[raw.length - 1] === "") raw.pop();
+    return raw.map((line) => {
+      const m = LINE.exec(line);
+      return m ? { done: m[1] !== " ", text: m[2] } : { other: line };
+    });
+  };
+  const serialize = () =>
+    lines.map((l) => ("other" in l ? l.other : `[${l.done ? "x" : " "}] ${l.text}`)).join("\n") + "\n";
+
+  const render = () => {
+    const list = $("list");
+    list.textContent = "";
+    lines.forEach((line, index) => {
+      const li = document.createElement("li");
+      if ("other" in line) {
+        li.className = "other";
+        li.textContent = line.other;
+      } else {
+        li.className = line.done ? "done" : "";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = line.done;
+        box.setAttribute("aria-label", line.text);
+        box.addEventListener("change", () => { line.done = box.checked; commit(); });
+        const span = document.createElement("span");
+        span.textContent = line.text;
+        const remove = document.createElement("button");
+        remove.className = "remove secondary";
+        remove.textContent = "Remove";
+        remove.addEventListener("click", () => { lines.splice(index, 1); commit(); });
+        li.append(box, span, remove);
+      }
+      list.append(li);
+    });
+    const items = lines.filter((l) => !("other" in l));
+    $("summary").textContent = `${items.filter((l) => l.done).length} of ${items.length} done`;
+  };
+
+  const commit = async () => {
+    render();
+    try {
+      await doc.setText(serialize());
+    } catch (error) {
+      $("summary").textContent = "Could not edit: " + error.message;
+    }
+  };
+
+  const info = await doc.info();
+  $("title").textContent = info.fileName;
+  $("dirty").hidden = !info.isDirty;
+  lines = parse(await doc.getText());
+  render();
+  $("add").hidden = false;
+
+  doc.onChange((change) => {
+    if (change.text === undefined) return; // too large to show
+    lines = parse(change.text);
+    render();
+  });
+  doc.onDirtyChange((isDirty) => { $("dirty").hidden = !isDirty; });
+
+  $("add").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = $("newItem").value.trim();
+    if (!text) return;
+    lines.push({ done: false, text });
+    $("newItem").value = "";
+    commit();
+  });
+  $("save").addEventListener("click", () => doc.save());
+})();
+</script>
+</body>
+</html>

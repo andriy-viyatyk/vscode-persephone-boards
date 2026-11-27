@@ -1,9 +1,20 @@
+---
+id: US-002
+kind: task
+title: Dev test instance scripts
+status: done
+epic: EPIC-001
+priority: high
+dependsOn: [US-001]
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # US-002: Dev test instance scripts
 
-## Status
+## Context
 
-**Status:** Implemented (unverified by user)
-**Priority:** High
 **Epic:** [EPIC-001](../../epics/EPIC-001.md)
 **Depends on:** US-001 (scaffold: `dist/extension.js`, npm scripts `compile` / `watch`)
 

@@ -1,9 +1,18 @@
+---
+id: EPIC-001
+kind: epic
+title: Skeleton and First Board
+status: done
+phase: 1
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # EPIC-001: Skeleton and First Board
 
-## Status
+## Context
 
-**Status:** Active
-**Created:** 2026-11-27
 **Roadmap phase:** [Phase 1 — Skeleton and first board](../roadmap.md#phase-1--skeleton-and-first-board)
 
 ## Overview
@@ -42,13 +51,13 @@ Task documents are written one at a time, before each task is implemented. IDs b
 
 | ID | Task | Module(s) | Status |
 |----|------|-----------|--------|
-| US-001 | Extension scaffold: TS, esbuild, `vsce`, F5 launch config, `@vscode/test-electron` smoke test | `package.json`, `src/extension.ts`, `.vscode/` | Implemented |
-| US-002 | Dev test instance scripts: launch isolated VS Code with the extension, screenshot, read console/errors, stop | `scripts/dev-instance/` | Implemented |
-| US-003 | Board rules + `BoardRegistry`: manifest parsing, board folder discovery (user folder + workspace `.boards/`), file watching | `src/board/` | Implemented |
-| US-004 | Boards TreeView in its own Activity Bar container, refresh on registry changes | `src/views/` | Implemented |
-| US-005 | `BoardHost`: open a board in a `WebviewPanel` (bootstrap HTML, CSP, `asWebviewUri`, one panel per board) | `src/host/` | Implemented |
-| US-006 | Minimal `BoardBridge`: RPC over `postMessage`, theme info and changes, persisted board state | `src/bridge/` | Implemented |
-| US-007 | Sample static board and exit check | `samples/` | Implemented |
+| US-001 | Extension scaffold: TS, esbuild, `vsce`, F5 launch config, `@vscode/test-electron` smoke test | `package.json`, `src/extension.ts`, `.vscode/` | Completed |
+| US-002 | Dev test instance scripts: launch isolated VS Code with the extension, screenshot, read console/errors, stop | `scripts/dev-instance/` | Completed |
+| US-003 | Board rules + `BoardRegistry`: manifest parsing, board folder discovery (user folder + workspace `.boards/`), file watching | `src/board/` | Completed |
+| US-004 | Boards TreeView in its own Activity Bar container, refresh on registry changes | `src/views/` | Completed |
+| US-005 | `BoardHost`: open a board in a `WebviewPanel` (bootstrap HTML, CSP, `asWebviewUri`, one panel per board) | `src/host/` | Completed |
+| US-006 | Minimal `BoardBridge`: RPC over `postMessage`, theme info and changes, persisted board state | `src/bridge/` | Completed |
+| US-007 | Sample static board and exit check | `samples/` | Completed |
 
 ## Open questions
 
@@ -81,5 +90,5 @@ A static sample board opens from the Boards panel in VS Code:
 Until this passes, tasks under the epic stay `[ ]` on the dashboard.
 
 **2026-11-27:** steps 1–5 passed in the agent run (details in
-[US-007 Notes](../tasks/US-007-sample-board/README.md#notes)); 104 tests pass. Waiting for the user's F5
-confirmation.
+[US-007 Notes](../tasks/US-007-sample-board/README.md#notes)); 104 tests pass. The user confirmed in
+their own F5 session the same day; epic completed.

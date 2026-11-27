@@ -9,14 +9,7 @@ Overview of all active and planned epics and tasks.
 
 ## Active
 
-- **EPIC-001** — [Skeleton and First Board](epics/EPIC-001.md)
-  - [ ] US-001: [Extension scaffold](tasks/US-001-extension-scaffold/README.md) (TS, esbuild, vsce, F5, test-electron) — implemented; F5 to be checked by user
-  - [ ] US-002: [Dev test instance scripts](tasks/US-002-dev-test-instance/README.md) (isolated VS Code, CDP screenshot, logs) — implemented, verified with chrome-devtools MCP
-  - [ ] US-003: [Board rules + BoardRegistry](tasks/US-003-board-registry/README.md) — implemented, 43 tests pass
-  - [ ] US-004: [Boards TreeView](tasks/US-004-boards-tree-view/README.md) — implemented, verified in dev instance
-  - [ ] US-005: [BoardHost (WebviewPanel)](tasks/US-005-board-host/README.md) — implemented, verified in dev instance
-  - [ ] US-006: [Minimal BoardBridge (theme, state)](tasks/US-006-board-bridge/README.md) — implemented, verified in dev instance
-  - [ ] US-007: [Sample board and exit check](tasks/US-007-sample-board/README.md) — exit check passed by agent; user F5 pending
+*(none)*
 
 ## Planned
 

@@ -67,9 +67,9 @@ suite('BoardBridge dispatcher', () => {
 
   test('hello returns version, features and theme kind', async () => {
     bridge();
-    webview.receive(request(1, 'hello', { clientVersion: '0.1.0' }));
+    webview.receive(request(1, 'hello', { clientVersion: '0.2.0' }));
     await webview.settle();
-    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.1.0', features: ['state', 'theme'], themeKind: 'light' } }]);
+    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.2.0', features: ['state', 'theme'], themeKind: 'light' } }]);
   });
 
   test('exactly one response per request, state round trip', async () => {

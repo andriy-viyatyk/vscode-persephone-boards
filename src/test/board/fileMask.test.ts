@@ -3,6 +3,7 @@ import {
   matchesBoardMaskParts,
   matchesContentMasks,
   matchesFileMask,
+  isEditableMask,
   matchesFolderMask,
   normalizeContentMasks,
   normalizeFileMasks,
@@ -75,5 +76,14 @@ suite('fileMask', () => {
     assert.ok(matchesContentMasks('Hello World', ['hello']));
     assert.ok(!matchesContentMasks('', ['hello']));
     assert.ok(!matchesContentMasks('x'.repeat(70 * 1024) + 'needle', ['needle']));
+  });
+
+  test('isEditableMask accepts only masks both matchers read the same way', () => {
+    for (const mask of ['*.todo', '*.t?do', 'readme.md']) {
+      assert.strictEqual(isEditableMask(mask), true, mask);
+    }
+    for (const mask of ['*.{a,b}', '*.[ch]', 'docs/*.md', '**/*.md', '!x', '']) {
+      assert.strictEqual(isEditableMask(mask), false, mask);
+    }
   });
 });

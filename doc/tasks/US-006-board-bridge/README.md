@@ -1,12 +1,20 @@
+---
+id: US-006
+kind: task
+title: Minimal BoardBridge — RPC, theme, persisted state, `window.boardApi`
+status: done
+epic: EPIC-001
+priority: high
+created: 2026-11-27
+updated: 2026-11-27
+completed: 2026-11-27
+---
+
 # US-006: Minimal BoardBridge — RPC, theme, persisted state, `window.boardApi`
 
-## Status
+## Context
 
-**Status:** Planned
-**Priority:** High
 **Epic:** [EPIC-001](../../epics/EPIC-001.md)
-**Started:** —
-**Completed:** —
 
 ## Goal
 
@@ -241,7 +249,7 @@ Tests and docs:
       `await boardApi.state.set("k", 1)` and stores the read-back under `__result`; assert through `BoardStateStore`
       that the store holds both; close and reopen; assert `boardApi.state.get("k")` still returns `1`
       (second fixture write).
-- [ ] Agent check in the isolated test instance: switch `workbench.colorTheme` (settings API) from a dark to a
+- [x] Agent check in the isolated test instance: switch `workbench.colorTheme` (settings API) from a dark to a
       light theme while the board tab is open; the board's `boardApi.theme.onChange` fires with `light` and
       `--vscode-editor-background` changed; repeat with a high-contrast theme to confirm the class names.
 - [x] `doc/` note: the API reference is the JSDoc in `src/bridge/protocol.ts` for now; the agent guide is Phase 5.
@@ -274,27 +282,27 @@ Open:
 
 ## Acceptance criteria
 
-- [ ] `window.boardApi` exists before the first board script, is frozen, and `boardApi.version === "0.1.0"`,
+- [x] `window.boardApi` exists before the first board script, is frozen, and `boardApi.version === "0.1.0"`,
       `boardApi.host === "vscode"`, `boardApi.features` equals `["state", "theme"]`.
-- [ ] `boardApi.has("state")` and `boardApi.has("theme")` are true; `boardApi.has("fs")` is false and `boardApi.fs` is `undefined`.
-- [ ] `boardApi.theme.kind` is correct synchronously on load; switching the VS Code theme while the board is open fires
+- [x] `boardApi.has("state")` and `boardApi.has("theme")` are true; `boardApi.has("fs")` is false and `boardApi.fs` is `undefined`.
+- [x] `boardApi.theme.kind` is correct synchronously on load; switching the VS Code theme while the board is open fires
       `onChange` with the new kind; `onChange` replays the current kind on subscribe; the unsubscribe function works.
-- [ ] A board styled only with `--vscode-*` variables follows theme switches with no code (verified by screenshot).
-- [ ] `boardApi.state.set/get/delete/keys` round-trip; a stored `null` is distinguishable from absence; the state
+- [x] A board styled only with `--vscode-*` variables follows theme switches with no code (verified by screenshot).
+- [x] `boardApi.state.set/get/delete/keys` round-trip; a stored `null` is distinguishable from absence; the state
       survives closing and reopening the panel and "Developer: Reload Window"; two different boards do not see each
       other's state.
-- [ ] Invalid input (non-JSON, key > 256, depth > 32, record > 1 MiB) rejects with `BoardBridgeError` code
+- [x] Invalid input (non-JSON, key > 256, depth > 32, record > 1 MiB) rejects with `BoardBridgeError` code
       `invalid-params` or `limit-exceeded` and nothing is stored.
-- [ ] Unknown method yields `unknown-method`; a malformed message is ignored without a response or an exception;
+- [x] Unknown method yields `unknown-method`; a malformed message is ignored without a response or an exception;
       a method flagged with a permission the board lacks yields `permission-denied` (unit test).
-- [ ] The host never trusts the webview: every param is validated host-side (unit tests with hostile payloads).
-- [ ] The bridge is disposed with the panel; no leaked listeners (`dispose` called, checked in an integration test).
-- [ ] Unit and integration tests pass; lint/typecheck clean; `protocol.ts` and `jsonLimits.ts` import nothing from `vscode`.
-- [ ] No `--p-*` variables, no `window.persephone` anywhere.
+- [x] The host never trusts the webview: every param is validated host-side (unit tests with hostile payloads).
+- [x] The bridge is disposed with the panel; no leaked listeners (`dispose` called, checked in an integration test).
+- [x] Unit and integration tests pass; lint/typecheck clean; `protocol.ts` and `jsonLimits.ts` import nothing from `vscode`.
+- [x] No `--p-*` variables, no `window.persephone` anywhere.
 
 ## Implementation progress
 
-Not started.
+Implemented; completed 2026-11-27 (EPIC-001 exit check, see US-007 Notes).
 
 ## Related
 
