@@ -48,7 +48,8 @@ board, opens it, sees it, fixes it", and that needs the board host and the `call
 | Board as a file editor | `CustomEditorProvider` (`customEditors` contribution) | File patterns are **static** in `package.json` |
 | Runtime file-type binding | Declare one editor `boards.editor` with `filenamePattern: "*"`, `priority: "option"`; then write `workbench.editorAssociations: { "*.foo": "boards.editor" }` via the settings API | Makes the board the default without rebuilding the extension; the provider picks the board that owns `*.foo` |
 | Board bridge | `postMessage` RPC webview ⇄ extension host | All privileged work (fs, process, network) runs in the host, gated by manifest permissions |
-| Agent endpoint | HTTP/SSE MCP server in the extension host (Node), localhost + token | — |
+| Agent endpoint (VS Code chat) | Language model tool: `languageModelTools` + `vscode.lm.registerTool` | VS Code asks the user to confirm extension tools (Allow for session / workspace / always); VS Code chat needs Copilot |
+| Agent endpoint (external agents) | HTTP MCP server in the extension host, localhost + token | One extension host per window; VS Code has no API that hands MCP servers to CLI agents |
 | VS Code surface | `commands.getCommands/executeCommand`, `workspace.getConfiguration().update`, `window.tabGroups`, terminals, tasks, debug, `languages.getDiagnostics`, extensions | **No access to the workbench DOM** — an extension cannot read, click or screenshot VS Code's own UI |
 | Board DOM/console/input | Own debug channel injected by the board bootstrap (we own the webview HTML) | Covers inspect / click / type / eval / errors / reload, no CDP |
 | Pixel screenshots | CDP on a VS Code started with `--remote-debugging-port` | See "Isolated test instance" |
@@ -81,7 +82,8 @@ code --user-data-dir <scratch>/profile --extensions-dir <scratch>/ext \
 | `BoardBridge` | `postMessage` RPC; implements the board API (own global, versioned); enforces manifest `permissions` |
 | `FileAssociations` | Maps manifest `fileMasks` to `workbench.editorAssociations`; resolves which board opens a file |
 | `BoardDebugChannel` | Console/errors, DOM snapshot, click/type/eval, reload — for the agent |
-| `McpServer` | Localhost HTTP/SSE MCP endpoint, token auth, exposes `call` |
+| `ChatTool` | VS Code language model tool `call` for VS Code's agent chat (no server) |
+| `McpServer` | Localhost HTTP MCP endpoint, token auth, exposes `call` to external agents (Phase 5) |
 | `CallTree` | ai-vision object model: `commands`, `settings`, `editors`, `tabs`, `terminals`, `debug`, `workspace`, `diagnostics`, `extensions`, `boards`, `screen`, `guides` |
 | `TestInstance` | Launches/stops the isolated CDP instance; `screen.*` uses it when present |
 
@@ -138,24 +140,35 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 - **Exit:** an agent-written dev-tool board runs a script through the host and shows its output;
   a board without `execute` is refused.
 
-### Phase 4 — Agent `call` (MCP)
-- `McpServer` (localhost, token, discoverable config for Claude Code / Codex / Copilot).
-- `CallTree` on ai-vision: `commands`, `settings`, `editors`, `tabs`, `terminals`, `workspace`,
-  `diagnostics`, `extensions`, `guides`, each with `$help`.
-- **Exit:** an agent, starting from `call` with no path, changes a setting, opens a split editor and
-  runs a task.
-- **Investigate first (user, 2026-11-27):** make MCP setup as simple as possible. Check what VS Code
-  itself offers for extensions that provide MCP servers, and prefer it if it fits. It would be very
-  useful if the server is available to VS Code's own agent chat automatically, or with one easy
-  switch. This investigation answers the MCP discovery and `call` security open questions below.
+### Phase 4 — Agent `call` in VS Code chat
+**Done:** [EPIC-005](epics/EPIC-005.md) (the `persephone_call` chat tool with ten areas), completed 2026-11-27.
+- `CallTree` on ai-vision: `commands`, `settings`, `editors`, `tabs`, `terminals`, `tasks`,
+  `workspace`, `diagnostics`, `extensions`, `guides`, each with `$help`.
+- `ChatTool`: the tree behind one VS Code **language model tool** (`languageModelTools` contribution
+  + `vscode.lm.registerTool`), so VS Code's own agent chat can use `call` with no server, port,
+  token or config (decided 2026-11-27, see "Agent access" below).
+- **Exit:** an agent in VS Code chat, starting from `call` with no path, changes a setting, opens a
+  split editor and runs a task.
 
-### Phase 5 — Agent board workflow
+### Phase 5 — Agent `call` over MCP (external agents)
+- `McpServer` for agents outside VS Code chat (Claude Code, Codex, Copilot CLI), serving the same
+  `CallTree`. Starting design from the 2026-11-27 investigation: one server per window on
+  127.0.0.1 with a random port and token; the window registers it with VS Code
+  (`registerMcpServerDefinitionProvider`) and puts its URL and token into its own integrated
+  terminals (`environmentVariableCollection`), so one `.mcp.json` entry with `${VAR}` placeholders
+  works for Claude Code (and likely Copilot CLI) and always targets the window the agent runs in; a
+  "Set Up Agent Access" command writes it. Open: Codex (no documented env expansion in `url`; a
+  small stdio bridge script is one option), agents outside VS Code terminals, port/token choices.
+- **Exit:** Claude Code, started in a VS Code terminal, drives the same `call` tree with a config
+  written once.
+
+### Phase 6 — Agent board workflow
 - `boards` node: create from template, open, reload, associate file type, read console/errors,
   DOM snapshot, click/type/eval via `BoardDebugChannel`.
 - Agent-facing guides (how to write a board for VS Code).
 - **Exit:** an agent builds a new board from a prompt and debugs it to working without vision.
 
-### Phase 6 — Vision via isolated test instance
+### Phase 7 — Vision via isolated test instance
 - `TestInstance` launch/stop with user approval; CDP attach including webview child targets.
 - `screen` node: screenshot (whole window / a board), plus click/type at workbench level.
 - **Exit:** an agent screenshots a board in the test instance, finds a layout defect, fixes it, and
@@ -165,11 +178,19 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 - A board catalog of our own (install/update boards from a repo's releases).
 - Marketplace / Open VSX publishing.
 
+## Agent access (decided 2026-11-27)
+
+Investigated before Phase 4 (sources in the epic docs). VS Code's agent chat can use an extension's
+**language model tool** directly; it needs no MCP server, and the tool shows up as soon as the
+extension is installed (the user confirms it once per session, workspace or always). External CLI
+agents cannot run VS Code commands and get a result back, so they need MCP. Decision (user): the
+chat tool first (Phase 4), the MCP server in Phase 5, both serving the same `CallTree`.
+
 ## Open questions
 
 - Board storage: user folder only, workspace `.boards/` too, or both (proposed: both)?
-- MCP discovery: how agents find the port/token (a file in the user dir, a command that prints the
-  config, or VS Code's own MCP registration API)?
+- MCP discovery (Phase 5): proposed design recorded in Phase 5; Codex and agents outside VS Code
+  terminals are still open.
 - Security of `call`: `commands.executeCommand` can do almost anything — allow-list, confirm
   prompts for dangerous commands, or trust the local token?
 - Which bridge APIs (fs, execute, terminals, settings) come first, driven by the boards agents build?

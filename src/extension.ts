@@ -2,6 +2,12 @@ import * as vscode from 'vscode';
 import { registerAssociationCommands } from './associations/associationCommands';
 import { createAssociationsGetter } from './associations/boardAssociationReader';
 import { createVsCodeAssociationStore } from './associations/editorAssociationsSettings';
+import { createAgentTree } from './agent/agentTree';
+import { disposeVsCodeTerminalsPort } from './agent/vscode/terminalsPort';
+import { createCallAdapter } from './agent/callAdapter';
+import { registerDevInvokeHook } from './chatTool/devInvokeHook';
+import { SeenKindsSession } from './agent/seenKindsSession';
+import { registerPersephoneCallTool } from './chatTool/persephoneCallTool';
 import { BoardRegistry } from './board/boardRegistry';
 import { createVsCodeEnvironment } from './board/boardSources';
 import { ProcessRegistry } from './execute/processRegistry';
@@ -118,6 +124,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     workspaceState: context.workspaceState,
   });
   context.subscriptions.push(slots, ...registerSlotCommands(slots, registry), ...registerSettingsPageCommands(settingsPages, registry, slots));
+  const trust = createVsCodeTrustState();
+  const agentRoot = createAgentTree();
+  const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession() });
+  context.subscriptions.push(
+    registerPersephoneCallTool(callAdapter, agentRoot, () => trust.isTrusted()),
+    registerDevInvokeHook(context.extensionMode),
+    { dispose: disposeVsCodeTerminalsPort },
+  );
   log.info('Persephone Boards activated');
   await registry.refresh();
   // Registered after the first scan so the welcome view does not flash while it runs.

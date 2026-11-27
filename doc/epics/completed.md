@@ -4,6 +4,12 @@ Completed epics with their task lists, newest first.
 
 ## 2026-11-27
 
+- **EPIC-005** — [Agent `call` in VS Code Chat](EPIC-005.md)
+  - [x] US-022: [Chat tool and tree skeleton](../tasks/US-022-chat-tool-skeleton/README.md) (`persephone_call` tool, ai-vision adapter, confirmation, Restricted Mode)
+  - [x] US-023: [`commands`, `settings` and `extensions` nodes](../tasks/US-023-commands-settings-extensions/README.md)
+  - [x] US-024: [`editors`, `tabs` and `workspace` nodes](../tasks/US-024-editors-tabs-workspace/README.md)
+  - [x] US-025: [`terminals`, `tasks` and `diagnostics` nodes](../tasks/US-025-terminals-tasks-diagnostics/README.md)
+  - [x] US-026: [Guides, README section and exit check](../tasks/US-026-guides-readme-exit/README.md)
 - **EPIC-004** — [Board Views, Settings and Network](EPIC-004.md)
   - [x] US-017: [Board views](../tasks/US-017-board-views/README.md) (sidebar and panel slots)
   - [x] US-018: [Board settings](../tasks/US-018-board-settings/README.md) (declarations, store, `settings` bridge feature)

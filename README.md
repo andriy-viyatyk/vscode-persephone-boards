@@ -344,13 +344,30 @@ VS Code allows an extension to do. If you like boards here, try them there — t
 
 ## Agent control
 
-The extension runs a local MCP server with a single `call` tool built on
-[ai-vision](https://github.com/andriy-viyatyk/ai-vision). An agent starts with `call` and no path,
-and discovers what it can do from there: run VS Code commands, change settings, open and arrange
-editors, use terminals, read diagnostics, and create, open, inspect and debug boards.
+The extension gives AI agents one language model tool, `persephone_call`, built on
+[ai-vision](https://github.com/andriy-viyatyk/ai-vision). In VS Code agent mode, reference it with `#persephone`.
+The agent starts with the tool and no path, and discovers what it can do from there. Extension tools are visible
+to models only when the setting `chat.extensionTools.enabled` is on.
 
-For pixel screenshots, the agent can start a separate, isolated VS Code instance (with your
-approval) and attach to it over the Chrome DevTools Protocol. Your own VS Code window is never
+What it covers, as areas of the tree:
+
+- `commands`: find and run VS Code commands
+- `settings`: read, search and change settings
+- `extensions`: installed extensions
+- `editors`: read, open and split editors, select ranges
+- `tabs`: editor groups and tabs, close, layout
+- `workspace`: folders, trust, find files
+- `terminals`: run a shell command and read its output
+- `tasks`: list and run VS Code tasks
+- `diagnostics`: errors and warnings from the Problems panel
+- `guides`: short pages on the conventions and worked recipes (`guides["recipes"]`)
+
+Reads and read-only methods need no confirmation. Method calls and assignments ask you to confirm, and are refused
+while the workspace is not trusted (Restricted Mode). Lines and characters are 0-based, file targets are workspace
+paths, absolute paths or uris, and long lists are capped with `total` and `shown`.
+
+Coming next: an MCP server for Claude Code, Codex and Copilot CLI (Phase 5), then board tools and pixel screenshots
+from a separate, isolated VS Code instance that the agent starts with your approval. Your own VS Code window is never
 exposed on a debug port.
 
 ## Development

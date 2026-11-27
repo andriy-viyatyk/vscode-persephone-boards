@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "sample: say hello",
+      "type": "shell",
+      "command": "echo hello from the sample task",
+      "problemMatcher": []
+    },
+    {
+      "label": "sample: fail",
+      "type": "shell",
+      "command": "exit 1",
+      "problemMatcher": []
+    }
+  ]
+}
