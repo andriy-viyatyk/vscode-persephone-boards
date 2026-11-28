@@ -48,19 +48,20 @@ const SUPPORTED = new Set([
   'version', 'view', 'locale', 'i18n', 'storage', 'pageState', 'settings', 'var', 'notify', 'clipboard', 'theme', 'getTheme', 'tokens',
   'getTokens', 'onThemeChange', 'getFilePath', 'host', 'page', 'readFile', 'writeFile', 'trashFile',
   'listFolder', 'watch', 'getFileAccess', 'openFileDialog', 'saveFileDialog', 'openFolderDialog', 'rememberFolder', 'rememberFile',
-  'openRawLink', 'openContent', 'execute', 'executeNode', 'getJobs', 'fetch', 'aiVision',
+  'openRawLink', 'openContent', 'execute', 'executeNode', 'getJobs', 'fetch', 'aiVision', 'call',
 ]);
 
 /** The absent list (section 3): `undefined` here, so a board may use one only after a `?.` / `typeof` check. */
 const ABSENT = new Set([
   'setBoardBusy', 'getBoardBusy', 'setWorking', 'getSourceUrl', 'source', 'getFolderPath', 'setWorkingFolder', 'content', 'state', 'toolbar',
   'statusBar', 'setStatusText', 'setSecondaryViews', 'navigation', 'themes', 'registerTypeScriptProject', 'unregisterTypeScriptProject',
-  'openBoard', 'service', 'services', 'providers', 'intent', 'getCapability', 'capabilities', 'icons', 'call', 'voiceTyping',
+  'openBoard', 'service', 'services', 'providers', 'intent', 'getCapability', 'capabilities', 'icons', 'voiceTyping',
   'onSaveRequest', 'onDiscardRequest',
 ]);
 
 /** The bridge version that introduced a member (section 4.3); every board declares at least the highest one it uses. */
 const MEMBER_VERSION: Record<string, string> = {
+  call: '1.59.0', // documented by 1.59.0 (`$help` / `$describe`); the exact introduction is not recorded, so the conservative one
   'var.delete': '1.67.0',
   'var.keys': '1.67.0',
   page: '1.40.0',

@@ -17,7 +17,7 @@ boards, dev-tool boards that run scripts or shell commands. They are:
 
 **A board runs in Persephone unchanged.** The page API is `window.persephone`, a strict subset of Persephone's board API
 (same names, signatures and error texts), and styling uses Persephone's `--p-*` theme variables, so the same folder works in
-both hosts. Persephone-only members (its browser, content providers, capabilities, app scripting, toolbar and status bar) are
+both hosts. Persephone-only members (its browser, content providers, capabilities, toolbar and status bar) are
 absent here: they are `undefined`, and a board that wants one feature-detects it with `persephone.x?.()`. Persephone-only
 manifest keys are parsed and ignored with a warning. The full list of members, the absent list and the VS Code differences
 are in the agent guide `guides["boards-api"]` and in [doc/persephone-subset.md](doc/persephone-subset.md). Boards from the
@@ -132,6 +132,10 @@ you allow it. Declare `minBridgeVersion` (at least `1.30.0`) next to an object `
 - `network`: `false` (default), `"internet"` (public internet addresses only) or `"full"` (any address, including this
   computer and your local network). See Network.
 - `openExternal`: `true` allows opening links and files in your browser or another app.
+- `appScripting`: `true` allows `persephone.call(path, options?)`, which runs this extension's agent tree from the board: VS Code commands,
+  settings, terminals and tasks. That is full control of VS Code, as strong as `execute`: grant it only to boards you trust, and never ask
+  for it in a board that opens untrusted documents. A board cannot script other boards, the test window or this extension's own settings
+  through it. The paths are specific to VS Code (see `guides["boards-api"]`); `samples/workspace/.boards/app-call-board` shows it.
 
 The gate is not a feature flag: the members always exist, and a call without the permission fails with a
 `permission-denied: "<flag>" ...` message (file and `fetch` promises reject, an `execute` handle fires its `error` event). A

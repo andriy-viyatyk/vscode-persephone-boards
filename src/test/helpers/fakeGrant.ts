@@ -12,11 +12,12 @@ export function fakeGrant(
   execute = false,
   network: false | 'internet' | 'full' = false,
   openExternal = false,
+  appScripting = false,
 ): EffectiveGrant {
-  const effective: PrivilegedRequest = { fileSystem: fileSystem as false | FileSystemScope, execute, network, openExternal };
+  const effective: PrivilegedRequest = { fileSystem: fileSystem as false | FileSystemScope, execute, network, openExternal, appScripting };
   const features = [...(fileSystem === false ? [] : ['fs']), ...(execute ? ['execute'] : []), ...(network !== false ? ['network'] : [])];
   return {
-    state: fileSystem === false && !execute && network === false && !openExternal ? 'none' : 'granted',
+    state: fileSystem === false && !execute && network === false && !openExternal && !appScripting ? 'none' : 'granted',
     request: effective,
     effective,
     folderGrants: [],

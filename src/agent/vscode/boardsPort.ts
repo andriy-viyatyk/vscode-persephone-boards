@@ -50,7 +50,13 @@ export interface VsCodeBoardsPortServices {
 }
 
 function flagsOf(request: PrivilegedRequest): PermissionFlagsRecord {
-  return { fileSystem: request.fileSystem, execute: request.execute, network: request.network, openExternal: request.openExternal };
+  return {
+    fileSystem: request.fileSystem,
+    execute: request.execute,
+    network: request.network,
+    openExternal: request.openExternal,
+    appScripting: request.appScripting,
+  };
 }
 
 function recordOf(entry: BoardEntry, services: VsCodeBoardsPortServices): BoardRecord {

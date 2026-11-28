@@ -97,8 +97,8 @@ suite('boardsNode', () => {
         state: 'ungranted',
         requested: ['Run programs and scripts on this computer.'],
         granted: [],
-        requestedFlags: { fileSystem: false, execute: true, network: false, openExternal: false },
-        grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false },
+        requestedFlags: { fileSystem: false, execute: true, network: false, openExternal: false, appScripting: false },
+        grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false, appScripting: false },
       },
       defaultEditorFor: [{ mask: '*.todo', target: 'workspace' }],
       slot: 'sidebar2',
@@ -120,8 +120,8 @@ suite('boardsNode', () => {
     assert.strictEqual(summary.permissions.state, 'ungranted');
     assert.match(summary.permissions.note, /agent cannot grant permissions/);
     assert.deepStrictEqual(summary.permissions.requested, ['Run programs and scripts on this computer.']);
-    assert.deepStrictEqual(summary.permissions.requestedFlags, { fileSystem: false, execute: true, network: false, openExternal: false });
-    assert.deepStrictEqual(summary.permissions.grantedFlags, { fileSystem: false, execute: false, network: false, openExternal: false });
+    assert.deepStrictEqual(summary.permissions.requestedFlags, { fileSystem: false, execute: true, network: false, openExternal: false, appScripting: false });
+    assert.deepStrictEqual(summary.permissions.grantedFlags, { fileSystem: false, execute: false, network: false, openExternal: false, appScripting: false });
     assert.deepStrictEqual(summary.defaultEditorFor, [{ mask: '*.todo', target: 'workspace' }]);
     assert.strictEqual(summary.slot, 'sidebar2');
     assert.strictEqual(summary.author, 'local');
@@ -252,8 +252,8 @@ suite('boardsNode', () => {
       state: 'ungranted',
       requested: ['Run programs and scripts on this computer.'],
       granted: [],
-      requestedFlags: { fileSystem: false, execute: true, network: false, openExternal: false },
-      grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false },
+      requestedFlags: { fileSystem: false, execute: true, network: false, openExternal: false, appScripting: false },
+      grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false, appScripting: false },
     };
     let answer!: (outcome: { as: 'tab'; pageId: string; loaded: boolean }) => void;
     port.openResult = new Promise((resolve) => {

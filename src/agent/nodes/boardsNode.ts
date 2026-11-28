@@ -26,6 +26,7 @@ export interface PermissionFlagsRecord {
   execute: boolean;
   network: false | 'internet' | 'full';
   openExternal: boolean;
+  appScripting: boolean;
 }
 
 /** A board as plain data, built from a registry entry and the services (synchronously). */
@@ -156,7 +157,7 @@ const HELP = [
 
 const BOARD_HELP = [
   'One board. A plain read returns: { id, name, ref, source, status, folder, description?, version?, author?, opensAs, error?, incompatible?, issues: [{ level, field?, message }], manifest: { minBridgeVersion?, fileMasks, folderMasks, editorPriority, editorName?, editorKind, editorSources, settings }, permissions: { state, requested, granted, requestedFlags, grantedFlags, note }, defaultEditorFor, slot?, pages }.',
-  'status: ok | invalid | incompatible (listed but refused by the Persephone compatibility rules, see incompatible and the error issue) | noEntry. permissions.requested / granted are the prompt lines; requestedFlags / grantedFlags are { fileSystem: false | "board" | "full", execute, network: false | "internet" | "full", openExternal }.',
+  'status: ok | invalid | incompatible (listed but refused by the Persephone compatibility rules, see incompatible and the error issue) | noEntry. permissions.requested / granted are the prompt lines; requestedFlags / grantedFlags are { fileSystem: false | "board" | "full", execute, network: false | "internet" | "full", openExternal, appScripting }.',
   'permissions.state: none | granted | ungranted (the user has not answered the prompt) | denied (this session) | restricted (untrusted workspace). Only the user can grant permissions.',
   '- files(path?, { recursive?, limit? }): read-only listing of the board folder.',
   '- open({ as?, file? }): CONFIRMED. tab (default) | sidebar | panel | editor + file. An editor board needs { file } or { as: "tab" }.',

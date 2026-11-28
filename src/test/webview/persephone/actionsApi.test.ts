@@ -1,11 +1,14 @@
 import * as assert from 'assert';
 import { createActionsApi } from '../../../webview/persephone/actions-api';
+import { BoardBridgeError, HOST_TIMEOUT_MESSAGE } from '../../../webview/bridgeClient';
+import { PERSEPHONE_CALL_GUARD_MS } from '../../../bridge/protocol';
 import { makeDeps } from './helpers';
 
 type Actions = {
   notify(message: unknown, type?: unknown, options?: unknown): unknown;
   openRawLink(href: unknown, options?: unknown): Promise<void>;
   openContent(options: unknown): Promise<string>;
+  call(path: unknown, options?: unknown): Promise<unknown>;
 };
 
 function build() {
@@ -81,5 +84,62 @@ suite('persephone openRawLink and openContent', () => {
     const hostFailure = actions.openContent({ editor: '' });
     transport.fail(transport.posted[2].id, 'io-error', 'openContent() requires an "editor" id, e.g. { editor: "md-view" }.');
     await assert.rejects(hostFailure, (error: Error & { code?: string }) => error.code === undefined);
+  });
+});
+
+suite('persephone call', () => {
+  const plain = (message: string) => (error: Error & { code?: string }) => error.message === message && error.code === undefined;
+
+  test('the page-side checks reject with Persephone texts, in its order, and send nothing', async () => {
+    const { actions, transport } = build();
+    await assert.rejects(actions.call(''), plain('persephone.call() needs a non-empty path.'));
+    await assert.rejects(actions.call(5), plain('persephone.call() needs a non-empty path.'));
+    await assert.rejects(actions.call(undefined), plain('persephone.call() needs a non-empty path.'));
+    await assert.rejects(actions.call('a', { args: 'x' }), plain('persephone.call() options.args must be an array.'));
+    await assert.rejects(actions.call('a', { args: 1, timeoutMs: -1 }), plain('persephone.call() options.args must be an array.'));
+    for (const timeoutMs of [0, -5, 1.5, '3', NaN]) {
+      await assert.rejects(actions.call('a', { timeoutMs }), plain('persephone.call() options.timeoutMs must be a positive integer.'));
+    }
+    assert.strictEqual(transport.posted.length, 0);
+  });
+
+  test('wire shape: only the options given, value only as an own property; the answer is the value itself', async () => {
+    const { actions, transport } = build();
+    const first = actions.call('commands.execute', { args: ['x'], maxLength: 10, timeoutMs: 500, ignored: 1 });
+    assert.strictEqual(transport.posted[0].method, 'persephone.call');
+    assert.deepStrictEqual(transport.posted[0].params, { request: { path: 'commands.execute', args: ['x'], maxLength: 10, timeoutMs: 500 } });
+    transport.respond(transport.posted[0].id, { executed: true });
+    assert.deepStrictEqual(await first, { executed: true });
+    const bare = actions.call('settings["editor.fontSize"]');
+    assert.deepStrictEqual(transport.posted[1].params, { request: { path: 'settings["editor.fontSize"]' } });
+    transport.respond(transport.posted[1].id, 14);
+    assert.strictEqual(await bare, 14);
+    const assign = actions.call('settings["editor.fontSize"]', { value: 16 });
+    assert.deepStrictEqual(transport.posted[2].params, { request: { path: 'settings["editor.fontSize"]', value: 16 } });
+    transport.respond(transport.posted[2].id, null);
+    assert.strictEqual(await assign, null);
+  });
+
+  test('a host failure is a plain Error with the host text (no .code), whatever its bridge code', async () => {
+    const { actions, transport } = build();
+    const denied = actions.call('a');
+    transport.fail(transport.posted[0].id, 'permission-denied', 'permission-denied: "appScripting" is not enabled in board-manifest.json');
+    await assert.rejects(denied, plain('permission-denied: "appScripting" is not enabled in board-manifest.json'));
+    const timedOut = actions.call('a');
+    transport.fail(transport.posted[1].id, 'internal', 'Request timed out.');
+    await assert.rejects(timedOut, plain('Request timed out.'));
+  });
+
+  test('the page deadline is the dead-port guard of Persephone; its expiry reads "persephone.call() timed out."', async () => {
+    const env = makeDeps();
+    const seen: Array<number | undefined> = [];
+    env.deps.client.request = (_method, _params, options) => {
+      seen.push(options?.timeoutMs);
+      return Promise.reject(new BoardBridgeError('internal', HOST_TIMEOUT_MESSAGE));
+    };
+    const actions = createActionsApi(env.deps).api as Actions;
+    await assert.rejects(actions.call('a'), plain('persephone.call() timed out.'));
+    assert.deepStrictEqual(seen, [PERSEPHONE_CALL_GUARD_MS]);
+    assert.strictEqual(PERSEPHONE_CALL_GUARD_MS, 2_147_000_000);
   });
 });

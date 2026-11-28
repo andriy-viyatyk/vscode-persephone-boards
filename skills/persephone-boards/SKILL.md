@@ -20,6 +20,8 @@ extension for this, and do not look for the extension's source code.
    user confirms). Use `"template": "editor"` for a board that edits a file type, `"view"` for a sidebar view.
 4. Edit the board's files with your own file tools. Declare in `permissions` only what the board needs
    (a board without `permissions` gets none). Use `persephone.storage` for data that must survive a restart.
+   `appScripting` (`persephone.call`) is full control of VS Code: ask for it only when the board must drive VS Code itself, never
+   in a board that opens untrusted documents.
 5. `boards.list` again: the board's status must be `ok`; otherwise its issue says what is wrong in the manifest.
 6. `boards["<name>"].open` with `args: []` opens it (the user confirms; the board may ask the user for its
    permissions). `boards["<name>"].pages` gives the page id, such as `"p1"`.

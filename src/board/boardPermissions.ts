@@ -1,7 +1,7 @@
 // Permission flags on persephone's semantics (`src/shared/board/board-permissions.ts`): `fileSystem:
 // false | "board" | "full"` (read and write: there is no read-only level), `execute`, `network: false |
-// "internet" | "full"` and `openExternal` are the four flags the user grants. The other Persephone-only
-// flags are parsed and ignored. One stricter rule than Persephone: there is no legacy/unrestricted
+// "internet" | "full"`, `openExternal` and `appScripting` (`persephone.call`, US-054) are the five flags the
+// user grants. The other Persephone-only flags are parsed and ignored. One stricter rule than Persephone: there is no legacy/unrestricted
 // mode, anything but a permissions object denies everything. Trust (the user's grant) is never read
 // from the manifest.
 // Pure: no `vscode` import.
@@ -50,7 +50,6 @@ const DENY_ALL: BoardPermissionFlags = {
 /** Persephone flags that have no effect in VS Code. */
 const IGNORED_FLAGS = [
   'service',
-  'appScripting',
   'clipboardRead',
   'camera',
   'microphone',
@@ -158,7 +157,7 @@ export function permissionIssues(raw: unknown): { field: string; message: string
 
 // ---- What the user is asked to grant -------------------------------------------------------------
 
-export type PermissionNeed = 'fs.read' | 'fs.write' | 'execute' | 'network' | 'openExternal';
+export type PermissionNeed = 'fs.read' | 'fs.write' | 'execute' | 'network' | 'openExternal' | 'appScripting';
 
 /** The part of the manifest the user grants. */
 export interface PrivilegedRequest {
@@ -166,17 +165,31 @@ export interface PrivilegedRequest {
   execute: boolean;
   network: false | 'internet' | 'full';
   openExternal: boolean;
+  /** `persephone.call`: full control of VS Code through the agent tree (US-054). */
+  appScripting: boolean;
 }
 
-export const NO_REQUEST: PrivilegedRequest = { fileSystem: false, execute: false, network: false, openExternal: false };
+export const NO_REQUEST: PrivilegedRequest = {
+  fileSystem: false,
+  execute: false,
+  network: false,
+  openExternal: false,
+  appScripting: false,
+};
 
 export function requestFromFlags(flags: BoardPermissionFlags): PrivilegedRequest {
-  return { fileSystem: flags.fileSystem, execute: flags.execute, network: flags.network, openExternal: flags.openExternal };
+  return {
+    fileSystem: flags.fileSystem,
+    execute: flags.execute,
+    network: flags.network,
+    openExternal: flags.openExternal,
+    appScripting: flags.appScripting,
+  };
 }
 
-/** True when the request needs a user grant: any of the four flags. */
+/** True when the request needs a user grant: any of the five flags. */
 export function isPrivileged(request: PrivilegedRequest): boolean {
-  return request.execute || request.network !== false || request.openExternal || request.fileSystem !== false;
+  return request.execute || request.network !== false || request.openExternal || request.appScripting || request.fileSystem !== false;
 }
 
 export function requestAllows(request: PrivilegedRequest, need: PermissionNeed): boolean {
@@ -190,6 +203,8 @@ export function requestAllows(request: PrivilegedRequest, need: PermissionNeed):
       return request.network !== false;
     case 'openExternal':
       return request.openExternal;
+    case 'appScripting':
+      return request.appScripting;
   }
 }
 
@@ -210,6 +225,9 @@ export function canonicalRequestKey(request: PrivilegedRequest): string {
   }
   if (request.openExternal) {
     parts.push('ext');
+  }
+  if (request.appScripting) {
+    parts.push('app'); // appended last: the keys, and so the stored grant hashes, of boards without the flag are unchanged
   }
   return parts.length > 0 ? `v2|${parts.join(';')}` : 'none';
 }
@@ -232,6 +250,9 @@ export function describeRequest(request: PrivilegedRequest): string[] {
   }
   if (request.openExternal) {
     lines.push('Open links or files in your browser or another app.');
+  }
+  if (request.appScripting) {
+    lines.push('Control VS Code: run commands, change settings, use terminals and tasks.');
   }
   return lines;
 }

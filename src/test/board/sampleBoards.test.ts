@@ -20,12 +20,13 @@ const MIN_BRIDGE_VERSION: Record<string, string> = {
   'fs-probe': '1.41.0',
   'dev-tool-board': '1.30.0',
   'network-board': '1.67.0',
+  'app-call-board': '1.59.0',
 };
 
 const sampleFolders = fs.readdirSync(BOARDS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
 suite('sample boards (all)', () => {
-  test('the samples are the five expected boards', () => {
+  test('the samples are the six expected boards', () => {
     assert.deepStrictEqual([...sampleFolders].sort(), Object.keys(MIN_BRIDGE_VERSION).sort());
   });
 
@@ -148,5 +149,20 @@ suite('network-board sample', () => {
     assert.ok(html.includes('P.fetch('));
     assert.ok(html.includes('URL.createObjectURL'));
     assert.ok(!/img\.src = parsed/.test(html), 'no remote image source');
+  });
+});
+
+suite('app-call-board sample', () => {
+  const { manifest } = readManifest('app-call-board');
+
+  test('asks appScripting and nothing else; runs a command, reads a setting and shows a blocked path', () => {
+    const flags = manifest.permissions.flags;
+    assert.strictEqual(flags.appScripting, true);
+    assert.deepStrictEqual([flags.fileSystem, flags.execute, flags.network, flags.openExternal], [false, false, false, false]);
+    const html = readHtml('app-call-board');
+    assert.ok(html.includes('commands.execute'));
+    assert.ok(html.includes('workbench.action.toggleSidebarVisibility'));
+    assert.ok(html.includes('settings["editor.fontSize"]'));
+    assert.ok(html.includes('boards.pages'));
   });
 });

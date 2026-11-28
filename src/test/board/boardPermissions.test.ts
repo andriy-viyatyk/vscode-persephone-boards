@@ -75,6 +75,7 @@ suite('boardPermissions', () => {
       [{ fileSystem: 'full' }, true],
       [{ execute: true }, true],
       [{ openExternal: true }, true],
+      [{ appScripting: true }, true],
       [{ network: 'internet' }, true],
       [{ network: 'full' }, true],
       [{ network: 'weird' }, false],
@@ -100,6 +101,28 @@ suite('boardPermissions', () => {
     assert.ok(requestAllows(requestOf({ network: 'full' }), 'network'));
   });
 
+  test('appScripting is acted on: request, allows, key part, prompt line; no "no effect" warning', () => {
+    const request = requestOf({ appScripting: true });
+    assert.strictEqual(request.appScripting, true);
+    assert.ok(requestAllows(request, 'appScripting'));
+    assert.ok(!requestAllows(requestOf({ execute: true }), 'appScripting'));
+    assert.strictEqual(canonicalRequestKey(request), 'v2|app');
+    assert.strictEqual(canonicalRequestKey(requestOf({ execute: true, appScripting: true })), 'v2|exec;app');
+    assert.deepStrictEqual(describeRequest(request), ['Control VS Code: run commands, change settings, use terminals and tasks.']);
+    assert.deepStrictEqual(permissionIssues({ appScripting: true }), []);
+  });
+
+  test('keys of boards without appScripting are byte-identical to before US-054 (stored grants stay valid)', () => {
+    for (const [raw, key] of [
+      [{ execute: true }, 'v2|exec'],
+      [{ fileSystem: 'board' }, 'v2|fs=board'],
+      [{ openExternal: true, network: 'full' }, 'v2|net=full;ext'],
+      [{ appScripting: false, fileSystem: 'full' }, 'v2|fs=full'],
+    ] as const) {
+      assert.strictEqual(canonicalRequestKey(requestOf(raw)), key);
+    }
+  });
+
   test('canonicalRequestKey: v2 prefix, stable, distinguishes every flag', () => {
     assert.strictEqual(canonicalRequestKey(requestOf({})), 'none');
     assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'board' })), 'v2|fs=board');
@@ -109,7 +132,7 @@ suite('boardPermissions', () => {
       canonicalRequestKey(requestOf({ execute: true, fileSystem: 'full' })),
       canonicalRequestKey(requestOf({ fileSystem: 'full', execute: true })),
     );
-    const keys = [{ network: 'internet' }, { network: 'full' }, { fileSystem: 'board' }, { fileSystem: 'full' }, { execute: true }, { openExternal: true }].map((raw) =>
+    const keys = [{ network: 'internet' }, { network: 'full' }, { fileSystem: 'board' }, { fileSystem: 'full' }, { execute: true }, { openExternal: true }, { appScripting: true }].map((raw) =>
       canonicalRequestKey(requestOf(raw)),
     );
     assert.strictEqual(new Set(keys).size, keys.length);
@@ -147,7 +170,7 @@ suite('boardPermissions', () => {
       ['permissions.camera', '"camera" has no effect in VS Code.'],
       ['permissions.themes', '"themes" has no effect in VS Code.'],
     ]);
-    assert.deepStrictEqual(issue({ fileSystem: false, network: false, execute: true, openExternal: true, fileSystem2: 'x' }), []);
+    assert.deepStrictEqual(issue({ fileSystem: false, network: false, execute: true, openExternal: true, appScripting: true, fileSystem2: 'x' }), []);
     assert.deepStrictEqual(permissionIssues(undefined), []);
     assert.deepStrictEqual(permissionIssues([]), []);
   });

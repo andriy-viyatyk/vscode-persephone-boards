@@ -113,7 +113,7 @@ suite('window.persephone core in a real webview', () => {
     assert.strictEqual(report.failure, undefined, String(report.failure));
     assert.strictEqual(report.type, 'object');
     assert.deepStrictEqual(report.keys, [
-      'aiVision', 'clipboard', 'execute', 'executeNode', 'fetch', 'getFileAccess', 'getFilePath', 'getJobs', 'getTheme', 'getTokens', 'host', 'i18n', 'listFolder', 'locale', 'notify', 'onThemeChange', 'openContent', 'openFileDialog',
+      'aiVision', 'call', 'clipboard', 'execute', 'executeNode', 'fetch', 'getFileAccess', 'getFilePath', 'getJobs', 'getTheme', 'getTokens', 'host', 'i18n', 'listFolder', 'locale', 'notify', 'onThemeChange', 'openContent', 'openFileDialog',
       'openFolderDialog', 'openRawLink', 'page', 'pageState', 'readFile', 'rememberFile', 'rememberFolder', 'saveFileDialog', 'settings', 'storage', 'theme', 'tokens',
       'trashFile', 'var', 'version', 'view', 'watch', 'writeFile',
     ]);

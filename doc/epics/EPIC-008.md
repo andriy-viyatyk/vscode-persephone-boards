@@ -55,6 +55,7 @@ Verified facts (2026-11-28):
   style the same way in both hosts.
 - Board AI vision: `persephone.aiVision.expose(...)` makes a board's own model drivable by the
   agent through our `call` tree.
+  (`persephone.call` itself was kept absent here; US-054 reversed that decision and provides it, gated by `appScripting`: see doc/persephone-subset.md section 2.7.)
 - Samples, the Tasks board, templates and guides migrated. Our own `boardApi` is removed.
 - **Exit:** the sample boards and the Tasks board work in the VS Code test instance **and**, copied
   unchanged, in Persephone.

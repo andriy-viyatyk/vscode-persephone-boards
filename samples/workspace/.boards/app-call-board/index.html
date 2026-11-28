@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>App Call Board</title>
+<link rel="stylesheet" href="board-base.css">
+<style>
+  body { padding: var(--p-space-xl) var(--p-space-xxl); }
+  h1 { font-weight: 600; margin: 0 0 4px; }
+  .meta { color: var(--p-text-muted); margin-bottom: 20px; max-width: 640px; }
+  section { margin-bottom: 20px; }
+  h2 { font-size: 1.1em; font-weight: 600; margin: 0 0 8px; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  pre { margin: 8px 0 0; padding: 8px; max-width: 640px; min-height: 1.4em; white-space: pre-wrap; word-break: break-word; color: var(--p-text); background: var(--p-panel); border: 1px solid var(--p-border); border-radius: var(--p-radius-md); }
+  pre.error { border-color: var(--p-error); color: var(--p-error); }
+</style>
+</head>
+<body>
+<h1>App Call Board</h1>
+<div class="meta">
+  persephone.call(path, options?) resolves a path against this host's agent tree and returns the value.
+  The paths below are specific to VS Code; <code>commands</code> and <code>settings</code> do not exist in Persephone.
+  This board asks for <code>appScripting</code>, which is full control of VS Code: only grant it to boards you trust.
+</div>
+
+<section>
+  <h2>Host</h2>
+  <div class="row"><span>Root kind: <strong id="kind">...</strong></span></div>
+</section>
+
+<section>
+  <h2>Run a command</h2>
+  <div class="row"><button id="toggle" class="p-btn primary">Toggle sidebar</button></div>
+  <pre id="toggleOut"></pre>
+</section>
+
+<section>
+  <h2>Read a setting</h2>
+  <div class="row"><button id="size" class="p-btn">Read editor.fontSize</button></div>
+  <pre id="sizeOut"></pre>
+</section>
+
+<section>
+  <h2>A blocked path</h2>
+  <div class="row"><button id="blocked" class="p-btn">Call boards.pages</button></div>
+  <pre id="blockedOut"></pre>
+</section>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const show = (id, run) => {
+    const out = $(id);
+    out.className = "";
+    run().then(
+      (value) => { out.textContent = JSON.stringify(value, null, 2) ?? "undefined"; },
+      (e) => { out.className = "error"; out.textContent = e.message; },
+    );
+  };
+
+  if (typeof persephone.call !== "function") {
+    $("kind").textContent = "persephone.call is not available";
+    return;
+  }
+
+  persephone.call("$describe").then(
+    (root) => { $("kind").textContent = root.kind; },
+    (e) => { $("kind").textContent = e.message; },
+  );
+
+  $("toggle").addEventListener("click", () =>
+    show("toggleOut", () => persephone.call("commands.execute", { args: ["workbench.action.toggleSidebarVisibility"] })));
+  $("size").addEventListener("click", () =>
+    show("sizeOut", () => persephone.call('settings["editor.fontSize"]')));
+  $("blocked").addEventListener("click", () =>
+    show("blockedOut", () => persephone.call("boards.pages")));
+})();
+</script>
+</body>
+</html>

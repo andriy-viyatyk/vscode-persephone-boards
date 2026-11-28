@@ -89,6 +89,7 @@ export function computeEffectiveGrant(
       if (granted.network !== false) {
         names.push('network');
       }
+      // `appScripting` has no bridge feature to register: its handler checks the live grant itself.
       return names;
     },
     explainDenial: (need) => {

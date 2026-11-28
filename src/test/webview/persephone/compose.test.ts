@@ -5,7 +5,7 @@ import { makeDeps } from './helpers';
 
 /** Sections 2.1 and 2.2 of doc/persephone-subset.md: exactly these top-level members belong to US-039 and US-040. */
 const OWN_KEYS = [
-  'aiVision', 'clipboard', 'execute', 'executeNode', 'fetch', 'getFileAccess', 'getFilePath', 'getJobs', 'getTheme', 'getTokens', 'host', 'i18n', 'listFolder', 'locale', 'notify', 'onThemeChange', 'openContent', 'openFileDialog',
+  'aiVision', 'call', 'clipboard', 'execute', 'executeNode', 'fetch', 'getFileAccess', 'getFilePath', 'getJobs', 'getTheme', 'getTokens', 'host', 'i18n', 'listFolder', 'locale', 'notify', 'onThemeChange', 'openContent', 'openFileDialog',
   'openFolderDialog', 'openRawLink', 'page', 'pageState', 'readFile', 'rememberFile', 'rememberFolder', 'saveFileDialog', 'settings', 'storage', 'theme', 'tokens',
   'trashFile', 'var', 'version', 'view', 'watch', 'writeFile',
 ];
@@ -24,7 +24,7 @@ suite('createPersephoneApi', () => {
     assert.deepStrictEqual(Object.keys(api.pageState ?? {}).sort(), ['get', 'remove', 'set']);
     assert.deepStrictEqual(Object.keys(api.settings ?? {}).sort(), ['get', 'onChange']);
     assert.deepStrictEqual(Object.keys(api.i18n ?? {}).sort(), ['has', 't']);
-    for (const absent of ['state', 'themes', 'call', 'toolbar', 'statusBar', 'service', 'onSaveRequest', 'onDiscardRequest', 'setBoardBusy', 'setWorking', 'getFolderPath', 'getSourceUrl', 'source', 'content']) {
+    for (const absent of ['state', 'themes', 'toolbar', 'statusBar', 'service', 'onSaveRequest', 'onDiscardRequest', 'setBoardBusy', 'setWorking', 'getFolderPath', 'getSourceUrl', 'source', 'content']) {
       assert.strictEqual((api as Record<string, unknown>)[absent], undefined, absent);
     }
   });

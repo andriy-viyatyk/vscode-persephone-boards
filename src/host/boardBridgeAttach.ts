@@ -14,6 +14,8 @@ import { createAppMethods } from '../bridge/appMethods';
 import { createPersephoneSettingsMethods } from '../bridge/persephoneSettingsMethods';
 import { createVarsMethods } from '../bridge/varsMethods';
 import { createPersephoneExecuteMethods, type BoardJobsPort } from '../bridge/persephoneExecuteMethods';
+import { createPersephoneCallMethods } from '../bridge/persephoneCallMethods';
+import type { BoardCallPort } from '../agent/boardCall';
 import { createPersephoneFetchMethods, type BoardFetchPort } from '../bridge/persephoneFetchMethods';
 import { boardDataPath } from '../execute/boardDataPath';
 import { JobSession } from '../execute/jobSession';
@@ -71,6 +73,8 @@ export interface AttachOptions {
     watcherSource?: WatcherSource;
     platform?: NodeJS.Platform;
   };
+  /** `persephone.call` (US-054): read per call, because the agent tree is built after the panels' bridges. No port answers `Persephone host is unavailable.` */
+  boardCall?: () => BoardCallPort | undefined;
   /** Receives every failed bridge call of this page (the debug buffer; `extension.ts` passes it). */
   onBridgeError?: (info: BridgeErrorInfo) => void;
 }
@@ -244,6 +248,7 @@ export function attachBoardBridge(
     ...openMethods,
     ...createPersephoneExecuteMethods(jobsPort),
     ...createPersephoneFetchMethods(persephoneFetchPort),
+    ...createPersephoneCallMethods(options.boardCall ?? (() => undefined)),
   ];
   // `persephone.page.visible` follows the host's panel or view; the subscription lives and dies with this panel.
   const visibility = panel.visibility;

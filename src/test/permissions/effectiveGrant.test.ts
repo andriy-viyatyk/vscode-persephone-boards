@@ -38,6 +38,23 @@ suite('effectiveGrant', () => {
     assert.strictEqual(computeEffectiveGrant(entry, grantFor({}), true, undefined).state, 'ungranted');
   });
 
+  test('appScripting is part of the request: asked alone is ungranted; a grant of it allows it; a grant without it does not', () => {
+    const entry = makeBoardEntry('a', { appScripting: true });
+    const asked = computeEffectiveGrant(entry, undefined, true, undefined);
+    assert.strictEqual(asked.state, 'ungranted');
+    assert.ok(asked.request.appScripting);
+    assert.ok(!asked.effective.appScripting);
+    const granted = computeEffectiveGrant(entry, grantFor({ appScripting: true }), true, undefined);
+    assert.strictEqual(granted.state, 'granted');
+    assert.ok(granted.allows('appScripting'));
+    assert.strictEqual(computeEffectiveGrant(entry, grantFor({}), true, undefined).state, 'ungranted');
+    assert.strictEqual(computeEffectiveGrant(entry, grantFor({ execute: true }), true, undefined).state, 'ungranted');
+    // a grant stored for the same board before the flag existed (no appScripting) still matches a board that does not ask it
+    const plain = makeBoardEntry('b', { execute: true });
+    assert.strictEqual(computeEffectiveGrant(plain, grantFor({ execute: true, appScripting: false }), true, undefined).state, 'granted');
+    assert.strictEqual(computeEffectiveGrant(plain, undefined, true, 'x').state, 'ungranted');
+  });
+
   test('an old (pre-v2) stored grant never matches', () => {
     const entry = makeBoardEntry('a', { fileSystem: 'full' });
     const old: StoredGrant = { ...grantFor({ fileSystem: 'full' }), hash: createHash('sha256').update('fs=full').digest('hex') };

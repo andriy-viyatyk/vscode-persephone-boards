@@ -9,6 +9,7 @@ import { createVsCodePagesPort } from './agent/vscode/pagesPort';
 import { disposeVsCodeTerminalsPort } from './agent/vscode/terminalsPort';
 import { createVsCodeScreenPort } from './agent/vscode/screenPort';
 import { createVsCodeTestInstancePort, disposeVsCodeTestInstancePort } from './agent/vscode/testInstancePort';
+import { createBoardCallPort, type BoardCallPort } from './agent/boardCall';
 import { createCallAdapter } from './agent/callAdapter';
 import { classifyCall } from './agent/callClassifier';
 import { registerForwardHook } from './vision/forwardHook';
@@ -95,6 +96,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     persephone: createVsCodePersephoneServices(context.secrets),
   };
   const persephoneBoot = createPersephoneBootFragment({ language: () => vscode.env.language, themeKind: () => services.themeKind(), log });
+  // `persephone.call` of a board (US-054): the agent tree below is built after the panels' bridges, so the port is assigned later.
+  // eslint-disable-next-line prefer-const
+  let boardCall: BoardCallPort | undefined;
   const hooks: BoardPanelHooks = {
     beforeLoad: (entry, host) => permissions.ensure(entry, host.mode ?? 'ask'),
     themeKind: () => services.themeKind(),
@@ -105,6 +109,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         files: { dialogs: fileDialogs, link: linkOpener },
         extensionVersion: String(context.extension.packageJSON.version),
         boardDataRoot: context.globalStorageUri.fsPath,
+        boardCall: () => boardCall,
         onBridgeError: page ? (info) => page.recordBridgeError(info) : undefined,
       }),
   };
@@ -186,6 +191,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     testInstance: testInstance.port,
     screen: createVsCodeScreenPort({ launcher: testInstance.launcher, testInstance: testInstance.port }),
   });
+  boardCall = createBoardCallPort({ root: agentRoot, isTrusted: () => trust.isTrusted() });
   // `pageLookup` names the board in the untrusted envelope around results under `pages["pN"].app`.
   const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
   // Only a window the launcher started (token in its environment) gets the hook; it has its own seen-kinds session.

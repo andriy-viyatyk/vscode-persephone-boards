@@ -21,7 +21,7 @@ export function boardRecord(ref: string, extra: Partial<BoardRecord> = {}): Boar
     editorSources: 'local',
     settings: [],
     issues: [],
-    permissions: { state: 'none', requested: [], granted: [], requestedFlags: { fileSystem: false, execute: false, network: false, openExternal: false }, grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false } },
+    permissions: { state: 'none', requested: [], granted: [], requestedFlags: { fileSystem: false, execute: false, network: false, openExternal: false, appScripting: false }, grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false, appScripting: false } },
     defaultEditorFor: [],
     pageIds: [],
     ...extra,

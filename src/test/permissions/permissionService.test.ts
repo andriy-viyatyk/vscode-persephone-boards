@@ -130,7 +130,9 @@ suite('PermissionService', () => {
     assert.strictEqual(t.toasts.length, 0);
     await t.service.ensure(makeBoardEntry('b', { fileSystem: 'board' }), 'ask');
     await t.service.ensure(makeBoardEntry('c', { openExternal: true }), 'ask');
-    assert.strictEqual(t.prompts.length, 2);
+    await t.service.ensure(makeBoardEntry('d', { appScripting: true }), 'ask');
+    assert.strictEqual(t.prompts.length, 3);
+    assert.strictEqual(t.prompts[2].request.appScripting, true);
     assert.strictEqual(t.prompts[0].request.fileSystem, 'board');
     assert.strictEqual(t.prompts[1].request.openExternal, true);
   });

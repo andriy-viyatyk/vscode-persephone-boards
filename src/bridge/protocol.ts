@@ -51,7 +51,12 @@ export const PERSEPHONE_METHODS = {
   executeJobs: 'persephone.execute.jobs',
   fetch: 'persephone.fetch',
   fetchAbort: 'persephone.fetch.abort',
+  /** `persephone.call(path, options?)` over the agent call tree (US-054). */
+  call: 'persephone.call',
 } as const;
+
+/** Persephone's dead-port guard for `persephone.call` (`BOARD_CALL_DEAD_PORT_GUARD_MS`): the page's own deadline; the real one is the host's. */
+export const PERSEPHONE_CALL_GUARD_MS = 2_147_000_000;
 
 /**
  * Host -> webview event of `persephone.execute`: output as `{ jobId, kind: 'stdout' | 'stderr', chunk }` and the end as

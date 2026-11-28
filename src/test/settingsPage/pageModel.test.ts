@@ -77,6 +77,7 @@ suite('settings page model', () => {
     assert.deepStrictEqual(build({ network: 'internet' }).requested, ['Connect to public internet services; local and private network addresses are blocked.']);
     assert.deepStrictEqual(build({ network: 'full' }).requested, ['Connect to the internet, this computer, and your local network.']);
     assert.deepStrictEqual(build({ openExternal: true }).requested, ['Open links or files in your browser or another app.']);
+    assert.deepStrictEqual(build({ appScripting: true }).requested, ['Control VS Code: run commands, change settings, use terminals and tasks.']);
     assert.strictEqual(build({ network: 'internet' }).state, 'ungranted');
   });
 

@@ -949,7 +949,7 @@ Transport in Persephone: the board frame <-> the host renderer over the frame ch
   max 120 s, strings clamped, every method caution prefixed with "Board-defined action (the description below was written by the board): ".
 - `view` (change 6): `view` (secondary views) is not supported; a declared element `view` other than `"main"` (or `request.view`) is answered
   `Unknown board view '<id>'.`
-- No permission flag gates `aiVision` (Persephone gates only by trust); `call` is the agent's, not the board's.
+- No permission flag gates `aiVision` (Persephone gates only by trust). `call` is section 2.7.
 
 ### 2.6 Frame behaviours Persephone installs (not `persephone.*` members)
 
@@ -965,6 +965,48 @@ Boards may rely on the visible effect, so each one is decided here:
 | `window.alert/confirm/prompt` | replaced with **synchronous XHR** dialogs; `confirm` returns a boolean, `prompt` a string or `null` | **not provided**: VS Code webviews have no modal. The standard functions stay as the sandbox leaves them; a board must not depend on them (guide rule) |
 | first pointer interaction | posts `interact` | not needed |
 | `console.error/warn`, uncaught errors, CSP violations | mirrored to the board's `ui.log` (`board-console-mirror.ts`) | keep our debug channel (`V:webview/debugPage.ts`, `V:debug/*`) |
+
+### 2.7 US-054: `P.call(path, options?)` over the agent call tree
+
+Reverses the EPIC-008 "absent" decision for `call`: Persephone has the member, so providing it breaks no rule. The tree behind it is this
+extension's, so a path is portable only when both hosts define it (below).
+
+`call(path: string, options?: { args?: unknown[]; value?: unknown; maxLength?: number; timeoutMs?: number }): Promise<unknown>`
+(`shim/bridge-actions-api.ts:36-38`, `shim/main-port-channel.ts:54-73`). Resolves with the value itself (not text blocks).
+
+- **Page-side checks** (plain `Error`, rejected promise, nothing is sent; Persephone's texts and order): non-empty string path
+  (`persephone.call() needs a non-empty path.`), `args` an array (`persephone.call() options.args must be an array.`), `timeoutMs` a positive integer
+  (`persephone.call() options.timeoutMs must be a positive integer.`). `value` is forwarded only as an own property. The page's own deadline is
+  Persephone's dead-port guard, 2,147,000,000 ms (expiry: `persephone.call() timed out.`); the real deadline is the host's.
+- **Host validation** (re-checked, the webview is untrusted): `Invalid board call request.`; a path of at most 4,096 characters; `args` and `value` at most 256 KiB
+  of JSON each; `args` and `value` together are refused with the resolver's text; `maxLength` a positive safe integer (stricter than Persephone, which
+  does not validate it); `timeoutMs` (`Board call timeoutMs must be a positive integer.`). Failures are plain `Error`s: no `.code`.
+- **Gate:** `permissions.appScripting: true` plus the user's grant through the existing trust prompt (line: "Control VS Code: run commands, change settings,
+  use terminals and tasks."). The grant is read on **every call**, so a Reset, a deny or a revoked Workspace Trust applies to the next call of an open board
+  (a call already running finishes, as in Persephone). No per-call confirmation. Restricted Mode: the agent's rule is reused (reads work; method calls and
+  assignments are refused with the agent's refusal text) for every board source. `appScripting` together with `execute` is the user's full rights: a board that
+  opens untrusted documents must never ask for it. Stored grants of boards that do not ask for it stay valid (the canonical request key only gains an `app` part when the flag is set).
+- **Root and host detection.** The root is this extension's agent tree (`commands`, `settings`, `editors`, `tabs`, `terminals`, `tasks`, `diagnostics`, `workspace`,
+  `extensions`, `boards`, `guides`), not Persephone's page-scoped tree: there is **no `page` node** (debugging a board's page is `boards[x].pages[pN]`, which a board
+  may not reach). `persephone.call("$describe")` answers `kind: "VsCode"` here and `kind: "Persephone"` in Persephone (`renderer/scripting/ai-vision/root.ts`): a
+  portable board detects the host first and wraps host-specific paths in try/catch. `$help` and `$describe` work on every node.
+- **Blocked branches** (`persephone.call() cannot reach "<branch>" from a board.`, decided on the parsed path before anything runs, `$help` and `$describe` included):
+  `testInstance`, `screen`; `boards.pages` and `boards[...].pages` (script another board); `boards.create`, `associate`, `dissociate` (write board files and
+  editor associations); `settings.update` / `settings.reset` / assignment of a key starting `persephoneBoards.` or `security.workspace.trust.` (self-escalation). The two
+  window-driving nodes are also absent from the root a board resolves against.
+- **Bounds** (Persephone's board calls are unbounded): `maxLength` defaults to and is capped at 1,000,000 characters; the serialized value is capped at 1 MiB
+  (`Board call result is too large; narrow the path or lower maxLength.`); an image rejects (`Board call returned an image; not supported.`); `undefined` or a value JSON
+  cannot hold rejects (`Board call returned a non-serializable value.`); the value is cloned through JSON. Warnings, hints, events and attention are dropped. A result that
+  says it is still waiting for a dialog (`pending: true`) rejects (`persephone.call() is still waiting for a dialog; it was not cancelled.`).
+- **Timeout:** `timeoutMs`, else 30 s (Persephone: `boards.callTimeoutMs`, else 30 s); expiry rejects `Request timed out.` (the same text reaches the board in Persephone,
+  verified in `main/renderer-rpc.ts` and `board-host/rpc/context.ts`). The VS Code work is **not** cancelled: a command that raised a dialog cannot be. At most 8 calls
+  are in flight per board (`Too many persephone.call() requests in flight.`; a slot frees when the work settles).
+- **Bridge version.** `call` is documented from 1.59.0 (`guides/bridge-versions.md`: `$help` / `$describe` through `persephone.call()`); Persephone's git history does not give
+  a clearer introduction, so samples declare `minBridgeVersion: "1.59.0"`.
+- Results can hold file text or terminal output: data the board asked for, never code to `eval`.
+- Not reproduced (Persephone-tree-only): the per-frame `events.wait()` cursor, `themes.*` routing to `boardThemes`, `page.*` and `tools.*`.
+- Sample: `samples/workspace/.boards/app-call-board`. Host code: `V:agent/boardCall.ts`, `V:agent/boardCallFilter.ts`, `V:agent/callResolve.ts`, `V:bridge/persephoneCallMethods.ts`,
+  `V:webview/persephone/actions-api.ts`.
 
 ## 3. The absent list
 
@@ -996,7 +1038,6 @@ with `persephone.x?.()` / `typeof persephone.x?.y === "function"`. Nothing is st
 | `icons.forFiles` | `shim/icons-api.ts:43` | Persephone's file icon set |
 | `clipboard.writeImage` | `shim/storage-api.ts:33` | no VS Code image clipboard API |
 | `openTree`, `refreshTree` | `shim/bridge-actions-api.ts:28-29` | Persephone Explorer trees |
-| `call` | `shim/bridge-actions-api.ts:36-38` | Persephone app scripting (`appScripting`); our `call` tree is for the **agent**, not for boards |
 | `window.alert/confirm/prompt` replacement | `shim/dialogs.ts:23-28` | synchronous modal XHR; VS Code webviews have no modal (section 2.6) |
 
 `getTokens` is **provided** (section 2.1). `persephone.page` exists but holds only `visible`
@@ -1085,7 +1126,7 @@ paged `listFolder`, `rememberFolder`/`rememberFile`, `getFileAccess` 1.38.0 (`:1
 ### 4.4 Permissions, trust and the one stricter rule
 
 - **Acted-on flags:** `fileSystem` (`false` | `"board"` | `"full"`), `execute`, `network` (`false` | `"internet"` | `"full"`),
-  `openExternal`. Parsed and ignored: `service`, `appScripting`, `clipboardRead`, `camera`, `microphone`, `computerAudio`,
+  `openExternal` and (since US-054) `appScripting`, which gates `call` (section 2.7). Parsed and ignored: `service`, `clipboardRead`, `camera`, `microphone`, `computerAudio`,
   `geolocation`, `notifications`, `themes` (their members/permissions are absent or Chromium-level).
 - **Semantics changes from our current model (US-038 must apply them):**
   - `fileSystem: "board"` is **read and write** inside the board folder (including the board's own code), plus
@@ -1156,6 +1197,7 @@ paged `listFolder`, `rememberFolder`/`rememberFile`, `getFileAccess` 1.38.0 (`:1
 | `execute`, `executeNode`, handle writes/kill | `execute` | handle `error` event `{ message: 'permission-denied: "execute" is not enabled in board-manifest.json' }` |
 | `fetch` | `network` | plain `Error` `permission-denied: "network" is not enabled in board-manifest.json`; `"internet"` also refuses private addresses with the same message |
 | `openRawLink` (`mailto`, other external; `http(s)` opens Simple Browser instead) | `openExternal` | coded `permission-denied` (`permission-denied: "openExternal" is not enabled in board-manifest.json`) |
+| `call` | `appScripting` | plain `Error`: `permission-denied: "appScripting" is not enabled in board-manifest.json` (flag not in the manifest); `This Board is not permitted to use persephone.call().` (requested but not granted, denied this session, Restricted Mode, grant reset) |
 | everything else in section 2 | none | n/a |
 
 ## 5. Theme (input of US-039)
