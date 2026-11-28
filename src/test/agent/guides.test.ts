@@ -37,7 +37,7 @@ suite('guides', () => {
       assert.ok(text.trim().length > 0, key);
     }
     const listing = (await adapter().invoke({ path: 'guides' })).blocks.join('\n');
-    for (const key of ['overview', 'conventions', 'recipes', 'boards', 'vision']) {
+    for (const key of ['overview', 'conventions', 'recipes', 'boards', 'boards-api', 'vision']) {
       assert.ok(listing.includes(key), key);
     }
   });
@@ -79,7 +79,7 @@ suite('guides', () => {
         assert.ok(match[1] in GUIDE_PAGES, `unknown guide page ${match[1]}`);
       }
     }
-    const paths = [...GUIDE_PAGES.boards.matchAll(/`(boards\.[A-Za-z$]+(?:\.[A-Za-z$]+)*)`/g)].map((match) => match[1]);
+    const paths = [...(GUIDE_PAGES.boards + GUIDE_PAGES['boards-api']).matchAll(/`(boards\.[A-Za-z$]+(?:\.[A-Za-z$]+)*)`/g)].map((match) => match[1]);
     assert.ok(paths.length >= 3, `found ${paths.length} boards paths`);
     for (const path of new Set(paths)) {
       const text = (await call.invoke({ path })).blocks.join('\n');
@@ -87,9 +87,21 @@ suite('guides', () => {
     }
   });
 
-  test('the boards guide names only manifest fields and boardApi members that exist', () => {
-    for (const word of ['permissions', 'fileMasks', 'editorPriority', 'settings', 'boardApi.has', 'persephoneBoards.boardFolders', '--vscode-']) {
+  test('the boards guide names the manifest fields, the portability rules and the persephone entry points', () => {
+    for (const word of [
+      'permissions', 'fileMasks', 'editorPriority', 'editorKind', 'settings', 'minBridgeVersion', 'board-base.css', '--p-*',
+      'persephone.storage', 'persephone.version', 'persephone.fetch', 'persephoneBoards.boardFolders',
+    ]) {
       assert.ok(GUIDE_PAGES.boards.includes(word), word);
     }
+    assert.ok(!GUIDE_PAGES.boards.includes('--vscode-'), 'the boards guide must not teach the VS Code theme variables');
+    assert.ok(!GUIDE_PAGES.boards.includes(['board', 'Api'].join('')));
+  });
+
+  test('the boards-api guide has the absent list, the version table and the VS Code limits', () => {
+    for (const word of ['absent', 'persephone.x?.()', 'minBridgeVersion', 'var.delete', 'ENOENT', 'content-host', 'persephone.fetch', 'Simple Browser', '64 MiB', 'node:sqlite', 'persephone.aiVision.expose']) {
+      assert.ok(GUIDE_PAGES['boards-api'].includes(word), word);
+    }
+    assert.ok(!GUIDE_PAGES['boards-api'].includes(['board', 'Api'].join('')));
   });
 });

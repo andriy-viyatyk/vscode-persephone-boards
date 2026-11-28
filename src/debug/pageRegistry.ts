@@ -2,10 +2,15 @@
 import * as vscode from 'vscode';
 import type { RequestTimers } from './debugRequests';
 import { LivePage, type PageRegistration } from './livePage';
+import type { PageAppLib } from './pageApp';
 
 export interface PageRegistryOptions {
   timers?: RequestTimers;
   now?: () => number;
+  /** Loads `ai-vision` for board models (`extension.ts` passes `loadAiVision`, so `src/debug` never imports `src/agent`). */
+  aiVision?: () => Promise<PageAppLib>;
+  /** Workspace trust; absent means untrusted (model methods and assignments are refused). */
+  isTrusted?: () => boolean;
 }
 
 const REMEMBERED_CLOSED = 20;
@@ -25,6 +30,8 @@ export class PageRegistry implements vscode.Disposable {
     const page = new LivePage(`p${++this.counter}`, registration, {
       timers: this.options.timers,
       now: this.options.now,
+      aiVision: this.options.aiVision,
+      isTrusted: this.options.isTrusted,
       onDispose: (done) => this.remove(done),
     });
     this.pages.set(page.id, page);

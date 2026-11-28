@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "Fixture Persephone Core",
+  "author": "test",
+  "minBridgeVersion": "1.30.0",
+  "permissions": {},
+  "languages": {},
+  "settings": [{ "id": "mode", "type": "enum", "default": "fast", "options": ["fast", "slow"], "label": "Mode" }]
+}

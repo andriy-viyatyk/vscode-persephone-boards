@@ -91,8 +91,8 @@ suite('pagesNode', () => {
     port.entries = [
       consoleEntry(1, { level: 'warn' }),
       consoleEntry(2, { kind: 'error', level: 'error', text: 'boom' }),
-      consoleEntry(3, { kind: 'bridge', level: 'warn', text: 'boardApi fs.read: not-found' }),
-      consoleEntry(4, { kind: 'bridge', level: 'error', text: 'boardApi execute.run: permission-denied' }),
+      consoleEntry(3, { kind: 'bridge', level: 'warn', text: 'persephone readFile: not-found' }),
+      consoleEntry(4, { kind: 'bridge', level: 'error', text: 'persephone execute.start: permission-denied' }),
       consoleEntry(5, { kind: 'marker', level: 'info', text: 'page reloaded' }),
     ];
     const errors = page('p1').errors;

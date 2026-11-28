@@ -80,3 +80,50 @@ export function buildChildEnv(
   }
   return env;
 }
+
+/**
+ * The environment of a `persephone.execute` job (Persephone's `board-process-environment.ts`): inherited minus the
+ * `VSCODE_*` / `ELECTRON_*` families, then the board's `env` verbatim (no name refusal: Persephone has none), then
+ * the node-job flags, then `PERSEPHONE_BOARD_DATA` last (a caller value is dropped first).
+ */
+export function buildJobEnv(
+  base: EnvMap,
+  overrides: Record<string, string>,
+  options: { kind: 'program' | 'node'; platform: NodeJS.Platform; boardDataPath?: string },
+): Record<string, string> {
+  const caseInsensitive = options.platform === 'win32';
+  const env: Record<string, string> = {};
+  const keyOf = new Map<string, string>();
+  const fold = (name: string): string => (caseInsensitive ? name.toUpperCase() : name);
+  const set = (name: string, value: string): void => {
+    const existing = keyOf.get(fold(name));
+    if (existing !== undefined && existing !== name) {
+      delete env[existing];
+    }
+    keyOf.set(fold(name), name);
+    env[name] = value;
+  };
+  for (const [name, value] of Object.entries(base)) {
+    if (value === undefined || startsWithAny(name, INTERNAL_PREFIXES, caseInsensitive)) {
+      continue;
+    }
+    set(name, value);
+  }
+  for (const [name, value] of Object.entries(overrides)) {
+    set(name, value);
+  }
+  if (options.kind === 'node') {
+    set('ELECTRON_RUN_AS_NODE', '1');
+    set('NODE_NO_WARNINGS', '1');
+  }
+  const dataName = 'PERSEPHONE_BOARD_DATA';
+  const existing = keyOf.get(fold(dataName));
+  if (existing !== undefined) {
+    delete env[existing];
+    keyOf.delete(fold(dataName));
+  }
+  if (options.boardDataPath !== undefined) {
+    set(dataName, options.boardDataPath);
+  }
+  return env;
+}

@@ -3,12 +3,12 @@
 <body>
 <script>
 (async () => {
-  const prior = await boardApi.state.get("k");
+  const prior = await persephone.storage.get("k");
   if (prior === undefined) {
-    await boardApi.state.set("k", 1);
-    await boardApi.state.set("__result", await boardApi.state.get("k"));
+    await persephone.storage.set("k", 1);
+    await persephone.storage.set("__result", await persephone.storage.get("k"));
   } else {
-    await boardApi.state.set("__second", prior);
+    await persephone.storage.set("__second", prior);
   }
 })();
 </script>

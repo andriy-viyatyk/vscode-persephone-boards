@@ -72,6 +72,20 @@ suite('boardTreeModel', () => {
     assert.strictEqual(invalid.contextValue, 'board.invalid');
   });
 
+  test('an incompatible board: error state, reason as tooltip error, no open command context, error-prefixed issues', () => {
+    const reason = 'Requires bridge 9.0.0 or newer (current 1.67.0).';
+    const issues = [{ level: 'error' as const, field: 'minBridgeVersion', message: reason }, { level: 'warning' as const, message: 'odd' }];
+    const item = buildBoardItem(entry('inc', 'folders', { incompatible: reason, issues, manifest: parseBoardManifest({ schemaVersion: 1, name: 'inc', minBridgeVersion: '9.0.0', permissions: {} }) }), options);
+    assert.strictEqual(item.state, 'incompatible');
+    assert.strictEqual(item.description, 'needs bridge 9.0.0');
+    assert.deepStrictEqual(item.icon, { kind: 'codicon', id: 'error', color: 'list.errorForeground' });
+    assert.strictEqual(item.tooltip.error, reason);
+    assert.strictEqual(item.contextValue, 'board.incompatible');
+    assert.deepStrictEqual(item.tooltip.issues, [`Error: minBridgeVersion: ${reason}`, 'odd']);
+    const rule1 = 'Object-form board permissions require minBridgeVersion 1.30.0 or newer.';
+    assert.strictEqual(buildBoardItem(entry('inc2', 'folders', { incompatible: rule1 }), options).description, 'incompatible');
+  });
+
   test('permission lines appear in the tooltip only when given', () => {
     assert.strictEqual(buildBoardItem(entry('p', 'folders'), options).tooltip.permissions, undefined);
     assert.strictEqual(buildBoardItem(entry('p', 'folders'), options, {}, []).tooltip.permissions, undefined);
@@ -116,6 +130,12 @@ suite('boardTreeModel', () => {
     const item = buildBoardItem(withMask(['*.todo']), options, { '*.todo': 't/m', '*.other': 't/x' });
     assert.deepStrictEqual(item.tooltip.defaultFor, ['*.todo']);
     assert.strictEqual(buildBoardItem(withMask(['*.todo']), options).tooltip.defaultFor, undefined);
+    // The description marks a default editor; without an association it is the plain description.
+    const plain = buildBoardItem(withMask(['*.todo']), options).description;
+    assert.strictEqual(item.description, `default editor · ${plain}`);
+    assert.ok(!plain.includes('default editor'));
+    assert.strictEqual(item.defaultEditor, true);
+    assert.strictEqual(buildBoardItem(withMask(['*.todo']), options).defaultEditor, undefined);
   });
 
   test('escapeMarkdown neutralises markup', () => {

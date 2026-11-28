@@ -12,7 +12,7 @@ export const GROUP_LABELS: Record<BoardSourceKind, string> = {
 };
 const GROUP_ORDER: BoardSourceKind[] = ['workspace', 'folders', 'global'];
 
-export type BoardTreeState = 'ok' | 'noEntry' | 'invalid';
+export type BoardTreeState = 'ok' | 'noEntry' | 'invalid' | 'incompatible';
 
 export type BoardTreeIcon =
   | { kind: 'file'; uri: vscode.Uri }
@@ -53,7 +53,9 @@ export interface BoardTreeItem {
   description: string;
   icon: BoardTreeIcon;
   tooltip: BoardTooltip;
-  contextValue: 'board.ok' | 'board.ok.editor' | 'board.noEntry' | 'board.invalid';
+  contextValue: 'board.ok' | 'board.ok.editor' | 'board.noEntry' | 'board.invalid' | 'board.incompatible';
+  /** The board is the default editor for at least one file mask (the row gets an accent badge). */
+  defaultEditor?: boolean;
 }
 
 export type BoardTreeNode = BoardTreeGroup | BoardTreeItem;
@@ -122,7 +124,10 @@ export function buildBoardItem(
   permissionLines: readonly string[] = [],
 ): BoardTreeItem {
   const folder = entry.folder.fsPath;
-  const issues = entry.issues.map((issue) => (issue.field ? `${issue.field}: ${issue.message}` : issue.message));
+  const issues = entry.issues.map((issue) => {
+    const text = issue.field ? `${issue.field}: ${issue.message}` : issue.message;
+    return issue.level === 'error' ? `Error: ${text}` : text;
+  });
   const base = { kind: 'board' as const, id: entry.key, key: entry.key, source: entry.source, label: entry.name };
 
   if (entry.status === 'invalid') {
@@ -136,6 +141,17 @@ export function buildBoardItem(
     };
   }
   const description = entry.manifest?.manifest.description?.trim() || undefined;
+  if (entry.incompatible) {
+    const min = entry.manifest?.manifest.minBridgeVersion;
+    return {
+      ...base,
+      state: 'incompatible',
+      description: min && entry.incompatible.startsWith('Requires bridge') ? `needs bridge ${min}` : 'incompatible',
+      icon: { kind: 'codicon', id: 'error', color: 'list.errorForeground' },
+      tooltip: { name: entry.name, description, folder, error: entry.incompatible, issues },
+      contextValue: 'board.incompatible',
+    };
+  }
   if (!entry.hasEntryHtml) {
     return {
       ...base,
@@ -153,7 +169,8 @@ export function buildBoardItem(
   return {
     ...base,
     state: 'ok',
-    description: describeOk(entry, options),
+    // A visible marker when the board is the default editor for some file type (the masks are in the tooltip).
+    description: defaultFor.length > 0 ? `default editor · ${describeOk(entry, options)}` : describeOk(entry, options),
     icon: entry.iconUri && isListableIcon(entry.iconUri) ? { kind: 'file', uri: entry.iconUri } : { kind: 'codicon', id: 'layout' },
     tooltip: {
       name: entry.name,
@@ -164,6 +181,7 @@ export function buildBoardItem(
       ...(permissionLines.length > 0 ? { permissions: [...permissionLines] } : {}),
     },
     contextValue: masks.length > 0 ? 'board.ok.editor' : 'board.ok',
+    ...(defaultFor.length > 0 ? { defaultEditor: true } : {}),
   };
 }
 

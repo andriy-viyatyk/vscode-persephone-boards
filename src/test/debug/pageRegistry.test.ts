@@ -105,8 +105,8 @@ suite('PageRegistry', () => {
     assert.strictEqual(result.loaded, true);
     assert.deepStrictEqual(result.entries.map((e) => [e.kind, e.level, e.text]), [
       ['console', 'log', 'hi'],
-      ['bridge', 'error', 'boardApi fs.readText: permission-denied: not granted'],
-      ['bridge', 'warn', 'boardApi fs.readText: not-found: gone'],
+      ['bridge', 'error', 'persephone fs.readText: permission-denied: not granted'],
+      ['bridge', 'warn', 'persephone fs.readText: not-found: gone'],
     ]);
     registry.dispose();
   });

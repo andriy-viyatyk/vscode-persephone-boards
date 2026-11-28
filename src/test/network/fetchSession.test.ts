@@ -7,7 +7,7 @@ import type { FetchResult, RunnerDeps } from '../../network/fetchRunner';
 import { FetchSession, PROXY_HINT } from '../../network/fetchSession';
 import { MAX_CONCURRENT_PER_PANEL } from '../../network/networkLimits';
 
-const RESULT: FetchResult = { status: 200, statusText: 'OK', headers: { a: 'b' }, url: 'https://e.test/x', redirected: false, body: 'hi', bytes: 2, hops: 0 };
+const RESULT: FetchResult = { status: 200, statusText: 'OK', headers: { a: 'b' }, url: 'https://e.test/x', redirected: false, body: 'hi', raw: Buffer.from('hi'), bytes: 2, hops: 0 };
 
 interface Pending {
   request: FetchRequest;
@@ -39,26 +39,26 @@ function setup(options: { allowed?: () => boolean; proxyHint?: () => boolean } =
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 suite('FetchSession', () => {
-  test('returns the host response fields and passes mode, user agent and a signal to the runner', async () => {
+  test('returns the status, headers and raw body and passes mode, user agent and a signal to the runner', async () => {
     const { session, pending, request } = setup();
-    const answer = session.fetch(request('a'), 'internet');
+    const answer = session.fetchBinary(request('a'), 'internet');
     assert.strictEqual(pending[0].deps.mode, 'internet');
     assert.strictEqual(pending[0].deps.userAgent, 'PersephoneBoards/test');
     pending[0].resolve(RESULT);
-    assert.deepStrictEqual(await answer, { status: 200, statusText: 'OK', headers: { a: 'b' }, url: 'https://e.test/x', redirected: false, body: 'hi' });
+    assert.deepStrictEqual(await answer, { status: 200, statusText: 'OK', headers: { a: 'b' }, body: Buffer.from('hi') });
   });
 
   test('concurrency cap and duplicate id; a finished request frees its slot', async () => {
     const { session, pending, request } = setup();
     const answers: Promise<unknown>[] = [];
     for (let i = 0; i < MAX_CONCURRENT_PER_PANEL; i++) {
-      answers.push(session.fetch(request(`r${i}`), 'full'));
+      answers.push(session.fetchBinary(request(`r${i}`), 'full'));
     }
-    await assert.rejects(session.fetch(request('extra'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'limit-exceeded');
-    await assert.rejects(session.fetch(request('r0'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'invalid-params');
+    await assert.rejects(session.fetchBinary(request('extra'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'limit-exceeded');
+    await assert.rejects(session.fetchBinary(request('r0'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'invalid-params');
     pending[0].resolve(RESULT);
     await answers[0];
-    const again = session.fetch(request('extra'), 'full');
+    const again = session.fetchBinary(request('extra'), 'full');
     pending[MAX_CONCURRENT_PER_PANEL].resolve(RESULT);
     await again;
     for (let i = 1; i < MAX_CONCURRENT_PER_PANEL; i++) {
@@ -69,7 +69,7 @@ suite('FetchSession', () => {
 
   test('cancel(id) aborts the request: io-error cancelled; unknown id is false', async () => {
     const { session, request } = setup();
-    const answer = session.fetch(request('a'), 'full');
+    const answer = session.fetchBinary(request('a'), 'full');
     assert.strictEqual(session.cancel('nope'), false);
     assert.strictEqual(session.cancel('a'), true);
     await assert.rejects(answer, (e: unknown) => e instanceof BridgeFailure && e.code === 'io-error' && e.message === 'cancelled');
@@ -79,7 +79,7 @@ suite('FetchSession', () => {
   test('silent killAll (page reload): no answer, the slot and the id are free again', async () => {
     const { session, pending, request } = setup();
     let settled = false;
-    void session.fetch(request('a'), 'full').then(
+    void session.fetchBinary(request('a'), 'full').then(
       () => (settled = true),
       () => (settled = true),
     );
@@ -88,40 +88,40 @@ suite('FetchSession', () => {
     await tick();
     assert.strictEqual(pending[0].deps.signal?.aborted, true);
     assert.strictEqual(settled, false);
-    const next = session.fetch(request('a'), 'full'); // same id on the new page
+    const next = session.fetchBinary(request('a'), 'full'); // same id on the new page
     pending[1].resolve(RESULT);
     assert.strictEqual((await next).status, 200);
   });
 
   test('non-silent killAll answers cancelled', async () => {
     const { session, request } = setup();
-    const answer = session.fetch(request('a'), 'full');
+    const answer = session.fetchBinary(request('a'), 'full');
     session.killAll('test');
     await assert.rejects(answer, (e: unknown) => e instanceof BridgeFailure && e.message === 'cancelled');
   });
 
   test('dispose aborts in-flight requests and refuses new ones', async () => {
     const { session, pending, request } = setup();
-    void session.fetch(request('a'), 'full').catch(() => undefined);
+    void session.fetchBinary(request('a'), 'full').catch(() => undefined);
     session.dispose();
     assert.strictEqual(pending[0].deps.signal?.aborted, true);
-    await assert.rejects(session.fetch(request('b'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'io-error');
+    await assert.rejects(session.fetchBinary(request('b'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'io-error');
   });
 
   test('grant checked before the request and again before the answer', async () => {
     let allowed = true;
     const { session, pending, request } = setup({ allowed: () => allowed });
-    const answer = session.fetch(request('a'), 'full');
+    const answer = session.fetchBinary(request('a'), 'full');
     allowed = false; // revoked mid-flight
     pending[0].resolve(RESULT);
     await assert.rejects(answer, (e: unknown) => e instanceof BridgeFailure && e.code === 'permission-denied');
-    await assert.rejects(session.fetch(request('b'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'permission-denied');
+    await assert.rejects(session.fetchBinary(request('b'), 'full'), (e: unknown) => e instanceof BridgeFailure && e.code === 'permission-denied');
     assert.strictEqual(pending.length, 1, 'no request without the grant');
   });
 
   test('log lines contain no query, header values, body or credentials', async () => {
     const { session, pending, messages, request } = setup();
-    const answer = session.fetch(
+    const answer = session.fetchBinary(
       request('a', 'https://e.test/path?apikey=SECRETKEY', { method: 'POST', body: 'BODYSECRET', headers: { authorization: 'Bearer HEADERSECRET' } }),
       'full',
     );
@@ -135,7 +135,7 @@ suite('FetchSession', () => {
 
   test('a refusal is logged with the reason class and reaches the board without it', async () => {
     const { session, pending, messages, request } = setup();
-    const answer = session.fetch(request('a'), 'internet');
+    const answer = session.fetchBinary(request('a'), 'internet');
     pending[0].reject(refusalFailure('shared'));
     const error = await answer.then(
       () => undefined,
@@ -152,36 +152,23 @@ suite('FetchSession', () => {
       [false, false],
     ] as const) {
       const { session, pending, request } = setup({ proxyHint: () => hint });
-      const answer = session.fetch(request('a'), 'full');
+      const answer = session.fetchBinary(request('a'), 'full');
       pending[0].reject(new FetchFailure('io-error', 'connection refused', 'connection refused'));
       const error = (await answer.then(() => undefined, (e: unknown) => e)) as BridgeFailure;
       assert.strictEqual(error.message.includes(PROXY_HINT), expectHint);
       assert.ok(error.message.startsWith('connection refused'));
     }
     const { session, pending, request } = setup({ proxyHint: () => true });
-    const answer = session.fetch(request('a'), 'full');
+    const answer = session.fetchBinary(request('a'), 'full');
     pending[0].reject(new FetchFailure('io-error', 'too many redirects', 'too many redirects'));
     assert.ok(!((await answer.then(() => undefined, (e: unknown) => e)) as BridgeFailure).message.includes(PROXY_HINT));
   });
 
   test('an unexpected error is logged at warn and passed on', async () => {
     const { session, pending, messages, request } = setup();
-    const answer = session.fetch(request('a'), 'full');
+    const answer = session.fetchBinary(request('a'), 'full');
     pending[0].reject(new Error('kaboom'));
     await assert.rejects(answer, /kaboom/);
     assert.ok(messages.some((line) => line.startsWith('WARN') && line.includes('kaboom')));
-  });
-
-  test('info reports mode and the caps', () => {
-    const { session } = setup();
-    assert.deepStrictEqual(session.info('internet'), {
-      mode: 'internet',
-      defaultTimeoutMs: 30_000,
-      maxTimeoutMs: 120_000,
-      maxResponseBytes: 4 * 1024 * 1024,
-      maxRequestBodyBytes: 1024 * 1024,
-      maxRedirects: 5,
-      maxConcurrent: MAX_CONCURRENT_PER_PANEL,
-    });
   });
 });

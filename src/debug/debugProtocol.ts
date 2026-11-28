@@ -55,7 +55,12 @@ export type PageMessage =
   | (Envelope & { type: 'hello'; load: string })
   | (Envelope & { type: 'entries'; load: string; entries: WireEntry[]; suppressed?: number })
   | (Envelope & { type: 'answer'; load: string; id: number; ok: true; result: unknown })
-  | (Envelope & { type: 'answer'; load: string; id: number; ok: false; error: DebugErrorInfo });
+  | (Envelope & { type: 'answer'; load: string; id: number; ok: false; error: DebugErrorInfo })
+  | (Envelope & { type: 'app'; load: string; event: AppEvent; data: unknown });
+
+/** What a page says about its exposed model (`persephone.aiVision`, US-043): a registration or a note for the agent. */
+export const APP_EVENTS = ['register', 'notify'] as const;
+export type AppEvent = (typeof APP_EVENTS)[number];
 
 export interface HostCommand extends Envelope {
   type: 'command';
@@ -187,6 +192,13 @@ export function parsePageMessage(raw: unknown): PageMessage | undefined {
         }
       }
       return undefined;
+    }
+    case 'app': {
+      const event = (APP_EVENTS as readonly unknown[]).includes(raw.event) ? (raw.event as AppEvent) : undefined;
+      if (event === undefined) {
+        return undefined;
+      }
+      return { ...base, type: 'app', load, event, data: raw.data };
     }
     default:
       return undefined;

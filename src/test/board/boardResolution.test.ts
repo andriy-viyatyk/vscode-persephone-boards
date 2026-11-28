@@ -1,7 +1,10 @@
 import * as assert from 'assert';
 import type { BoardEntry } from '../../board/boardEntry';
 import type { BoardManifest } from '../../board/boardManifest';
-import { resolveBoardForFile } from '../../board/boardResolution';
+import { resolveBoardForFile as resolve, type ResolveInput } from '../../board/boardResolution';
+
+/** A local file by default (the tests below are about masks); `isLocalFile: false` is set by the scheme tests. */
+const resolveBoardForFile = (input: Omit<ResolveInput, 'isLocalFile'> & { isLocalFile?: boolean }) => resolve({ isLocalFile: true, ...input });
 
 interface Spec {
   id: string;
@@ -10,6 +13,9 @@ interface Spec {
   priority?: number;
   status?: 'ok' | 'invalid';
   hasEntryHtml?: boolean;
+  editorKind?: string;
+  editorSources?: string;
+  incompatible?: string;
 }
 
 function entry(spec: Spec): BoardEntry {
@@ -19,6 +25,8 @@ function entry(spec: Spec): BoardEntry {
     folderMasks: spec.folderMasks ?? [],
     contentMasks: [],
     editorPriority: spec.priority ?? 0,
+    editorKind: spec.editorKind ?? 'simple',
+    editorSources: spec.editorSources ?? 'local',
   } as unknown as BoardManifest;
   return {
     key: spec.id,
@@ -29,6 +37,7 @@ function entry(spec: Spec): BoardEntry {
     name: spec.id,
     manifest: status === 'ok' ? { manifest, issues: [], raw: {}, wantsDefault: (spec.priority ?? 0) > 0 } : undefined,
     issues: [],
+    ...(spec.incompatible ? { incompatible: spec.incompatible } : {}),
     hasEntryHtml: spec.hasEntryHtml ?? true,
   } as unknown as BoardEntry;
 }
@@ -109,5 +118,43 @@ suite('resolveBoardForFile', () => {
 
   test('no entries gives none', () => {
     assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', entries: [] }), { kind: 'none' });
+  });
+
+  test('editorSources local is not offered for a non-file document; any is', () => {
+    const local = entry({ id: 'local', fileMasks: ['*.todo'] });
+    const any = entry({ id: 'any', fileMasks: ['*.todo'], editorSources: 'any' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [local] }), { kind: 'none' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [local, any] }), { kind: 'board', entry: any, via: 'match' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: true, entries: [local] }), { kind: 'board', entry: local, via: 'match' });
+    // an association to a local-only board does not apply to a non-file document either
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [local], associations: { '*.todo': 'local' } }), { kind: 'none' });
+    assert.strictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [any], associations: { '*.todo': 'any' } }).kind, 'board');
+  });
+
+  test('a content-host board ignores editorSources: offered for a non-file document, a simple board still is not', () => {
+    const content = entry({ id: 'content', fileMasks: ['*.todo'], editorKind: 'content-host' });
+    const simple = entry({ id: 'simple', fileMasks: ['*.todo'] });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [simple, content] }), { kind: 'board', entry: content, via: 'match' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [simple] }), { kind: 'none' });
+    assert.strictEqual(
+      resolveBoardForFile({ fileName: 'x.todo', isLocalFile: false, entries: [content], associations: { '*.todo': 'content' } }).kind,
+      'board',
+    );
+  });
+
+  test('stream-host is never offered, by association or by mask', () => {
+    const stream = entry({ id: 'stream', fileMasks: ['*.todo'], editorKind: 'stream-host', editorSources: 'any' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', entries: [stream] }), { kind: 'none' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', entries: [stream], associations: { '*.todo': 'stream' } }), { kind: 'none' });
+    for (const editorKind of ['simple', 'content-host']) {
+      assert.strictEqual(resolveBoardForFile({ fileName: 'x.todo', entries: [entry({ id: 'k', fileMasks: ['*.todo'], editorKind })] }).kind, 'board', editorKind);
+    }
+  });
+
+  test('an incompatible board is never offered', () => {
+    const incompatible = entry({ id: 'bad', fileMasks: ['*.todo'], incompatible: 'Requires bridge 9.0.0 or newer (current 1.67.0).' });
+    const good = entry({ id: 'good', fileMasks: ['*.todo'] });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', entries: [incompatible] }), { kind: 'none' });
+    assert.deepStrictEqual(resolveBoardForFile({ fileName: 'x.todo', entries: [incompatible, good], associations: { '*.todo': 'bad' } }), { kind: 'board', entry: good, via: 'match' });
   });
 });

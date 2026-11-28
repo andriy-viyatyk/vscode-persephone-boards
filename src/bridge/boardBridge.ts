@@ -106,7 +106,9 @@ export class BoardBridge implements vscode.Disposable {
 
   private toBridgeError(request: BridgeRequest, error: unknown): BridgeError {
     if (error instanceof BridgeFailure) {
-      return { code: error.code, message: error.message };
+      return error.boardCode === undefined
+        ? { code: error.code, message: error.message }
+        : { code: error.code, message: error.message, boardCode: error.boardCode };
     }
     this.log.warn(
       `Bridge method "${request.method}" failed for ${this.entry.name}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,

@@ -1,10 +1,11 @@
-// The Tasks board: reads doc/tasks/*/README.md and doc/epics/*.md through boardApi.fs and shows them as a grid.
+// The Tasks board: reads doc/tasks/*/README.md and doc/epics/*.md through window.persephone (files API) and shows them as a grid.
 // Untrusted text (file contents) only ever reaches the page through textContent / createTextNode.
 (function () {
   'use strict';
 
   var M = window.TasksModel;
-  var api = boardApi;
+  var P = window.persephone;
+  var DOC_FOLDER_KEY = 'docFolder';
   var VIEW_KEY = 'view';
   var BODY_LIMIT = 200000;
   var READ_CONCURRENCY = 6;
@@ -58,7 +59,7 @@
 
   function openPath(path) {
     try {
-      api.fs.openInEditor(path, { beside: true }).then(undefined, function () { /* no-op */ });
+      P.openRawLink(absPath(path)).then(undefined, function () { /* no-op */ });
     } catch {
       /* no-op */
     }
@@ -74,7 +75,7 @@
       } else if (token.type === 'italic') {
         parent.appendChild(el('em', { text: token.text }));
       } else if (token.type === 'link') {
-        var canOpen = dir !== null && dir !== undefined && api.fs && typeof api.fs.openInEditor === 'function';
+        var canOpen = dir !== null && dir !== undefined && typeof P.openRawLink === 'function';
         var path = canOpen ? M.resolveDocLink(dir, token.target) : null;
         var label = token.text.replace(/`/g, ''); // inline-code markers inside link text are not rendered
         if (path === null) {
@@ -102,7 +103,7 @@
   }
 
   // Headings, fenced code, flat lists, blockquotes, tables as preformatted text, paragraphs, inline code.
-  // Inline: code, bold, italic, links (relative .md targets open beside); raw HTML stays literal text.
+  // Inline: code, bold, italic, links (relative .md targets open in a new tab); raw HTML stays literal text.
   function renderMarkdown(text, container, dir) {
     container.replaceChildren();
     var shown = text;
@@ -227,9 +228,6 @@
   }
 
   function saveViewSoon() {
-    if (!api.has('state')) {
-      return;
-    }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       var value = {
@@ -237,7 +235,7 @@
         text: view.text, sort: { col: view.sort.col, dir: view.sort.dir }, group: groupByEpic,
       };
       try {
-        api.state.set(VIEW_KEY, value).then(undefined, function () { /* not remembered */ });
+        P.storage.set(VIEW_KEY, value).then(undefined, function () { /* not remembered */ });
       } catch { /* not remembered */ }
     }, 300);
   }
@@ -272,26 +270,71 @@
     return results;
   }
 
-  function findOptions() {
-    return base === '' ? undefined : { base: base };
+  // Items carry paths relative to the doc folder (`tasks/US-1-x/README.md`, `/` separators); the host path is joined on use.
+  function absPath(rel) {
+    return M.joinPath(base, rel);
   }
 
-  function relativePath(path) {
-    return base !== '' && path.indexOf(base + '/') === 0 ? path.slice(base.length + 1) : path;
+  // Lists a folder through the cursor pages (a cursor is single use); returns { files, truncated } with host paths.
+  async function listAll(folder, options) {
+    var files = [];
+    var truncated = false;
+    var cursor;
+    do {
+      var page = await P.listFolder(folder, Object.assign({}, options, cursor ? { cursor: cursor } : {}));
+      page.entries.forEach(function (entry) {
+        if (!entry.isDirectory) {
+          files.push(entry.path);
+        }
+      });
+      truncated = truncated || page.truncated === true;
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { files: files, truncated: truncated };
+  }
+
+  // The relative paths of the documents under one sub folder; a missing sub folder is not an error here.
+  async function listDocs(sub, options) {
+    var folder = M.joinPath(base, sub);
+    try {
+      var found = await listAll(folder, options);
+      var rels = [];
+      found.files.forEach(function (path) {
+        var rel = M.toRelative(base, path);
+        if (rel !== null) {
+          rels.push(rel);
+        }
+      });
+      return { rels: rels, truncated: found.truncated, missing: false };
+    } catch (error) {
+      if (error && error.code === 'not-found') {
+        return { rels: [], truncated: false, missing: true };
+      }
+      throw error;
+    }
   }
 
   async function scanOnce() {
     try {
       var found = await Promise.all([
-        api.fs.findFiles('tasks/*/README.md', findOptions()),
-        api.fs.findFiles('epics/*.md', findOptions()),
+        listDocs('tasks', { recursive: true, masks: ['README.md'] }),
+        listDocs('epics', { masks: ['*.md'] }),
       ]);
+      if (found[0].missing && found[1].missing) {
+        showMessage('No tasks folder found in ' + base + '.');
+        model = M.buildModel([]);
+        renderAll();
+        return;
+      }
       var truncated = found[0].truncated || found[1].truncated;
-      var paths = found[0].files.concat(found[1].files).filter(function (p) { return M.isDocumentPath(relativePath(p)); });
+      // tasks/<id>/README.md and epics/*.md only: the masks match any depth and any name, the layout is checked here.
+      var paths = found[0].rels.filter(function (rel) { return /^tasks\/[^/]+\/README\.md$/i.test(rel); })
+        .concat(found[1].rels.filter(function (rel) { return /^epics\/[^/]+\.md$/i.test(rel); }))
+        .filter(function (rel) { return M.isDocumentPath(rel); });
       paths.sort();
       var docs = await pool(paths, async function (path) {
         try {
-          return { path: path, text: await api.fs.readText(path) };
+          return { path: path, text: await P.readFile(absPath(path)) };
         } catch (error) {
           return { path: path, error: errorText(error) };
         }
@@ -301,14 +344,10 @@
       setBanner(truncated ? 'More task documents exist than were listed; the list is incomplete.' : '');
       showMessage('');
       if (docs.length === 0) {
-        showMessage('No task documents found: expected ' + (base === '' ? '' : base + '/') + 'tasks/*/README.md and epics/*.md.');
+        showMessage('No task documents found: expected tasks/*/README.md and epics/*.md in ' + base + '.');
       }
     } catch (error) {
-      if (error && error.code === 'not-found') {
-        showMessage('No tasks folder found next to ' + (base === '' ? 'the workspace root' : base) + '.');
-      } else {
-        showMessage('Could not read the task documents: ' + errorText(error));
-      }
+      showMessage('Could not read the task documents: ' + errorText(error));
       model = M.buildModel([]);
     }
     renderAll();
@@ -462,10 +501,13 @@
     row.appendChild(el('td', { class: 'col-deps', text: item.dependsOn.join(', ') }));
     row.appendChild(el('td', { class: 'col-updated', text: item.updated }));
     row.addEventListener('click', function () {
-      selectItem(item.id, { focus: false, details: true });
+      selectItem(item.id, { focus: false, details: false });
     });
     row.addEventListener('dblclick', function () {
-      openDocument(item);
+      showDetails(item.id);
+    });
+    row.addEventListener('contextmenu', function (event) {
+      showRowMenu(event, item);
     });
     return row;
   }
@@ -568,19 +610,102 @@
   }
 
   async function openDocument(item) {
-    if (!api.fs || typeof api.fs.openInEditor !== 'function') {
+    if (typeof P.openRawLink !== 'function') {
       return;
     }
     openError = '';
     try {
-      await api.fs.openInEditor(item.path, { beside: true });
+      await P.openRawLink(absPath(item.path));
     } catch (error) {
       openError = errorText(error);
     }
-    var note = $('openError');
+    var note = detailsOpen ? $('openError') : null;
     if (note) {
       note.textContent = openError;
+    } else if (openError !== '') {
+      showMessage('Could not open ' + item.path + ': ' + openError);
     }
+  }
+
+  function showDetails(id) {
+    hideRowMenu();
+    selectItem(id, { focus: false, details: true });
+  }
+
+  // ---------------------------------------------------------------- row context menu
+
+  var menuItem = null;
+
+  function showRowMenu(event, item) {
+    event.preventDefault();
+    selectItem(item.id, { focus: false, details: false });
+    menuItem = item;
+    var menu = $('rowMenu');
+    menu.hidden = false;
+    var x = event.clientX;
+    var y = event.clientY;
+    if (x === 0 && y === 0) {
+      // Opened from the keyboard (context-menu key or Shift+F10): place it under the row.
+      var rect = event.currentTarget.getBoundingClientRect();
+      x = rect.left + 24;
+      y = rect.bottom;
+    }
+    menu.style.left = Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth - 4)) + 'px';
+    menu.style.top = Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight - 4)) + 'px';
+    menu.querySelector('button').focus();
+  }
+
+  function hideRowMenu(refocus) {
+    var menu = $('rowMenu');
+    if (menu.hidden) {
+      return;
+    }
+    menu.hidden = true;
+    menuItem = null;
+    var row = rowFor(selectedId);
+    if (refocus && row) {
+      row.focus();
+    }
+  }
+
+  function wireRowMenu() {
+    var menu = $('rowMenu');
+    $('menuDetails').addEventListener('click', function () {
+      var item = menuItem;
+      hideRowMenu(false);
+      if (item) {
+        showDetails(item.id);
+      }
+    });
+    $('menuOpen').addEventListener('click', function () {
+      var item = menuItem;
+      hideRowMenu(true);
+      if (item) {
+        openDocument(item);
+      }
+    });
+    menu.addEventListener('keydown', function (event) {
+      var buttons = Array.prototype.slice.call(menu.querySelectorAll('button'));
+      var index = buttons.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        var step = event.key === 'ArrowDown' ? 1 : -1;
+        buttons[(index + step + buttons.length) % buttons.length].focus();
+      } else if (event.key === 'Escape' || event.key === 'Tab') {
+        hideRowMenu(true);
+      } else {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    document.addEventListener('mousedown', function (event) {
+      if (!menu.contains(event.target)) {
+        hideRowMenu(false);
+      }
+    });
+    window.addEventListener('blur', function () { hideRowMenu(false); });
+    window.addEventListener('resize', function () { hideRowMenu(false); });
+    $('rows').closest('.grid-wrap').addEventListener('scroll', function () { hideRowMenu(false); });
   }
 
   function idButton(id) {
@@ -604,26 +729,65 @@
     return rows;
   }
 
+  // Static icon geometry (16x16, stroked with currentColor so it follows the theme).
+  var ICON_OPEN = 'M9 2.5h4.5V7M13.5 2.5 7.5 8.5M12 9.5v3.5a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-8a.5.5 0 0 1 .5-.5H7';
+  var ICON_CLOSE = 'M3.5 3.5l9 9M12.5 3.5l-9 9';
+
+  function iconButton(pathData, label, onclick) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', pathData);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.3');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    var button = el('button', { type: 'button', class: 'icon-btn', title: label, 'aria-label': label, onclick: onclick });
+    button.appendChild(svg);
+    return button;
+  }
+
   function renderDetails() {
     var pane = $('details');
     var item = selectedItem();
     if (!detailsOpen || !item) {
-      pane.hidden = true;
+      if (pane.open) {
+        pane.close();
+      }
       pane.replaceChildren();
       return;
     }
-    pane.hidden = false;
     pane.replaceChildren();
-    var token = ++detailsToken;
-    var title = el('h2', null, item.id + ': ' + item.title + ' ', statusChip(item.status, item.kind));
-    pane.appendChild(title);
-    var actions = el('div', { class: 'details-actions' });
-    if (api.fs && typeof api.fs.openInEditor === 'function') {
-      actions.appendChild(el('button', { type: 'button', class: 'primary', onclick: function () { openDocument(item); }, text: 'Open' }));
+    if (!pane.open) {
+      pane.showModal();
     }
-    actions.appendChild(el('button', { type: 'button', id: 'detailsClose', onclick: closeDetails, text: 'Close' }));
-    actions.appendChild(el('span', { id: 'openError', class: 'error', role: 'status', text: openError }));
-    pane.appendChild(actions);
+    var token = ++detailsToken;
+    // Fixed header (title, open error, icon buttons); everything after it goes into the scrolling body.
+    var header = el('div', { class: 'details-header' });
+    header.appendChild(el('h2', null, item.id + ': ' + item.title + ' ', statusChip(item.status, item.kind)));
+    header.appendChild(el('span', { id: 'openError', class: 'error', role: 'status', text: openError }));
+    if (typeof P.openRawLink === 'function') {
+      header.appendChild(iconButton(ICON_OPEN, 'Open in new tab', function () {
+        openDocument(item).then(function () {
+          if (openError === '') {
+            closeDetails();
+          }
+        });
+      }));
+    }
+    var closeButton = iconButton(ICON_CLOSE, 'Close (Escape)', closeDetails);
+    closeButton.id = 'detailsClose';
+    header.appendChild(closeButton);
+    pane.appendChild(header);
+    var scroller = el('div', { class: 'details-body' });
+    pane.appendChild(scroller);
+    pane = scroller;
     pane.appendChild(el('div', { class: 'path', text: item.path }));
     if (item.warnings.length > 0) {
       var warnList = el('ul', { class: 'warnings' });
@@ -660,7 +824,7 @@
     }
     var body = el('div', { class: 'md' }, el('span', { class: 'muted', text: 'Loading...' }));
     pane.appendChild(body);
-    api.fs.readText(item.path).then(function (text) {
+    P.readFile(absPath(item.path)).then(function (text) {
       if (token !== detailsToken) {
         return;
       }
@@ -677,10 +841,31 @@
   function closeDetails() {
     detailsOpen = false;
     renderDetails();
-    var row = rowFor(selectedId);
-    if (row) {
-      row.focus();
-    }
+  }
+
+  function wireDetails() {
+    var pane = $('details');
+    // Escape (native dialog cancel), the Close button and a click outside all end here.
+    pane.addEventListener('close', function () {
+      if (detailsOpen) {
+        detailsOpen = false;
+        pane.replaceChildren();
+      }
+      var row = rowFor(selectedId);
+      if (row) {
+        row.focus();
+      }
+    });
+    pane.addEventListener('click', function (event) {
+      if (event.target !== pane) {
+        return;
+      }
+      var rect = pane.getBoundingClientRect();
+      var inside = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+      if (!inside) {
+        closeDetails();
+      }
+    });
   }
 
   // ---------------------------------------------------------------- actions
@@ -721,6 +906,8 @@
   }
 
   function wire() {
+    wireDetails();
+    wireRowMenu();
     $('scopeActive').addEventListener('click', function () { setScope('active'); });
     $('scopeAll').addEventListener('click', function () { setScope('all'); });
     $('rescan').addEventListener('click', function () { scan(); });
@@ -765,13 +952,8 @@
         moveSelection('first');
       } else if (event.key === 'End') {
         moveSelection('last');
-      } else if (event.key === 'Enter' && item) {
-        openDocument(item);
-      } else if (event.key === ' ' && item) {
-        detailsOpen = true;
-        renderDetails();
-      } else if (event.key === 'Escape' && detailsOpen) {
-        closeDetails();
+      } else if ((event.key === 'Enter' || event.key === ' ') && item && !event.ctrlKey && !event.metaKey) {
+        showDetails(item.id);
       } else {
         return;
       }
@@ -784,8 +966,8 @@
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && selectedItem()) {
         openDocument(selectedItem());
         event.preventDefault();
-      } else if (event.key === 'Escape' && detailsOpen && !isTyping(event.target)) {
-        closeDetails();
+      } else if (detailsOpen) {
+        return; // the modal dialog owns the keyboard
       } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
         if (event.key === '/') {
           $('search').focus();
@@ -809,7 +991,7 @@
     currentTab = tab;
     $('tabGrid').setAttribute('aria-selected', String(tab === 'grid'));
     $('tabDash').setAttribute('aria-selected', String(tab === 'dash'));
-    $('gridView').hidden = tab !== 'grid';
+    $('gridView').hidden = tab !== 'grid' || !$('pickPanel').hidden;
     $('dashView').hidden = tab !== 'dash';
   }
 
@@ -817,96 +999,136 @@
 
   async function startDashboard() {
     var body = $('dashBody');
-    if (!api.has('document')) {
+    var show = function (text) { renderMarkdown(text, body, ''); };
+    var content;
+    try {
+      content = await P.host.getContent();
+    } catch {
+      // Not the editor of a document (a plain tab): there is no dashboard text.
       body.appendChild(el('p', { class: 'muted', text: 'The dashboard text is available when this board is opened as the editor of doc/active-work.md (Open With... > Persephone Board).' }));
       return;
     }
-    var show = function (text) { renderMarkdown(text, body, base); };
-    var reload = async function () {
-      try {
-        show(await api.document.getText());
-      } catch (error) {
-        body.replaceChildren(el('p', { class: 'error', text: 'Could not read the dashboard: ' + errorText(error) }));
-      }
-    };
-    await reload();
-    api.document.onChange(function (change) {
-      if (typeof change.text === 'string') {
-        show(change.text);
-      } else {
-        reload();
-      }
-    });
-    api.document.onDirtyChange(function (dirty) { $('dashDirty').hidden = !dirty; });
-    try {
-      $('dashDirty').hidden = !(await api.document.info()).isDirty;
-    } catch { /* marker stays hidden */ }
+    show(content);
+    // Not called for this board's own writes (it makes none): a change comes from the host (the user edits the file).
+    P.host.onContentChange(function (next) { show(next); });
   }
 
   // ---------------------------------------------------------------- bootstrap
 
-  async function resolveBase() {
-    var info = await api.fs.info();
-    if (info.scope === 'board') {
-      showMessage('This board needs the workspace file scope, but only its own folder is available.');
+  // The doc folder is the folder of the hosted active-work.md, else the folder saved from an earlier pick. Access to it is
+  // checked without prompting; when it is missing the user is asked once to choose the repository folder.
+  async function candidateFolder() {
+    var hosted;
+    try {
+      hosted = await P.getFilePath();
+    } catch { /* not a file editor */ }
+    if (typeof hosted === 'string' && hosted !== '') {
+      return M.normalizeSeparators(hosted).split('/').slice(0, -1).join('/');
+    }
+    try {
+      var saved = await P.storage.get(DOC_FOLDER_KEY);
+      return typeof saved === 'string' ? saved : '';
+    } catch {
+      return '';
+    }
+  }
+
+  async function hasReadAccess(folder) {
+    if (folder === '') {
       return false;
     }
-    if (api.has('document')) {
-      var doc = await api.document.info();
-      if (typeof doc.path === 'string' && doc.path !== '') {
-        base = doc.path.split('/').slice(0, -1).join('/');
-        return true;
+    try {
+      return (await P.getFileAccess(folder)).read === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function showPicker(candidate, problem) {
+    $('pickPanel').hidden = false;
+    $('gridView').hidden = true;
+    $('pickError').textContent = problem || '';
+    $('pickText').textContent = candidate === ''
+      ? 'This board reads the task documents (doc/tasks, doc/epics) of a repository. Choose the repository folder; the board asks once and remembers it.'
+      : 'This board needs read access to ' + candidate + '. Choose the repository folder; the board asks once and remembers it.';
+  }
+
+  async function pickFolder(candidate) {
+    $('pickError').textContent = '';
+    try {
+      var picked = await P.openFolderDialog({ title: 'Choose the repository folder', defaultPath: candidate === '' ? undefined : candidate.replace(/[\\/]doc$/i, '') });
+      var folder = picked && picked[0];
+      if (!folder) {
+        return;
       }
-      showMessage('Open the file doc/active-work.md of a workspace folder with Open With... > Persephone Board.');
+      // A repository folder holds doc/; a folder that is already the doc folder is accepted as it is.
+      var docFolder = /(^|[\\/])doc$/i.test(folder) ? folder : M.joinPath(folder, 'doc');
+      if (!(await P.rememberFolder(folder))) {
+        $('pickError').textContent = 'Access to that folder was not granted.';
+        return;
+      }
+      await P.storage.set(DOC_FOLDER_KEY, docFolder).then(undefined, function () { /* asked again next time */ });
+      $('pickPanel').hidden = true;
+      $('gridView').hidden = false;
+      await beginScan(docFolder);
+    } catch (error) {
+      $('pickError').textContent = 'Could not use that folder: ' + errorText(error);
+    }
+  }
+
+  var unwatch = null;
+
+  function relevantChange(path) {
+    var rel = M.toRelative(base, path);
+    if (rel === null) {
       return false;
     }
-    if (info.folders.length === 1 && !info.multiRoot) {
-      base = 'doc';
-      return true;
+    return /^tasks\/.+\/README\.md$/i.test(rel) || /^epics\/[^/]+\.md$/i.test(rel);
+  }
+
+  async function beginScan(folder) {
+    base = M.normalizeSeparators(folder);
+    baseKnown = true;
+    await scan();
+    if (unwatch) {
+      unwatch();
+      unwatch = null;
     }
-    showMessage('Open the file doc/active-work.md of a workspace folder with Open With... > Persephone Board.');
-    return false;
+    try {
+      unwatch = await P.watch(base, function (batch) {
+        if (batch.ended) {
+          $('liveNote').hidden = false;
+        } else if (batch.rescan === true || batch.changes.some(function (change) { return relevantChange(change.path); })) {
+          scan();
+        }
+      }, { recursive: true });
+    } catch {
+      $('liveNote').hidden = false;
+    }
   }
 
   async function start() {
     wire();
     renderHead();
-    if (api.has('state')) {
-      try {
-        loadView(await api.state.get(VIEW_KEY));
-      } catch { /* view not remembered */ }
-    }
+    try {
+      loadView(await P.storage.get(VIEW_KEY));
+    } catch { /* view not remembered */ }
     $('search').value = view.text;
-    if (!api.has('fs')) {
-      startDashboard();
-      showMessage('This board needs read access to the workspace. Allow it in the permission prompt, or run "Persephone Boards: Reset Board Permissions..." and reopen. In Restricted Mode (untrusted workspace) workspace boards get no file access: trust the workspace.');
-      $('gridView').hidden = true;
-      if (api.has('document')) {
-        setTab('dash');
-      } else {
-        $('tabGrid').disabled = true;
-      }
-      renderHeader();
-      return;
-    }
-    try {
-      baseKnown = await resolveBase();
-    } catch (error) {
-      showMessage('Could not locate the task documents: ' + errorText(error));
-    }
-    // After resolveBase: dashboard links resolve against the document's folder.
+    $('pickBtn').addEventListener('click', function () { pickFolder(pickCandidate); });
+    pickCandidate = await candidateFolder();
+    // The dashboard links resolve against the doc folder; the dashboard text needs no folder access.
     startDashboard();
-    if (!baseKnown) {
-      renderAll();
+    var docFolder = pickCandidate;
+    if (docFolder !== '' && await hasReadAccess(docFolder)) {
+      await beginScan(docFolder);
       return;
     }
-    await scan();
-    try {
-      await api.fs.watch('{tasks/*/README.md,epics/*.md}', function () { scan(); }, findOptions());
-    } catch {
-      $('liveNote').hidden = false;
-    }
+    // Tab mode (no hosted file, nothing saved), a revoked grant, or a first run.
+    showPicker(pickCandidate, '');
+    renderAll();
   }
+
+  var pickCandidate = '';
 
   start().catch(function (error) {
     showMessage('The board failed to start: ' + errorText(error));

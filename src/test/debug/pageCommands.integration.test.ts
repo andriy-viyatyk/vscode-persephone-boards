@@ -6,7 +6,6 @@ import * as vscode from 'vscode';
 import { BoardRegistry } from '../../board/boardRegistry';
 import { BoardBridge } from '../../bridge/boardBridge';
 import { BoardStateStore } from '../../bridge/boardStateStore';
-import { buildBootMeta } from '../../bridge/bootContext';
 import { BRIDGE_METHODS, type BridgeServices } from '../../bridge/bridgeMethods';
 import type { LivePage } from '../../debug/livePage';
 import { PageCommandError } from '../../debug/pageCommandProtocol';
@@ -69,8 +68,7 @@ suite('Page commands integration (real webview)', () => {
       extension.extensionUri,
       log,
       {
-        headFragments: () => [buildBootMeta({ themeKind: services.themeKind() })],
-        attach: (panel, entry, _host, livePage) => {
+                attach: (panel, entry, _host, livePage) => {
           const bridge = new BoardBridge(panel.webview, entry, BRIDGE_METHODS, services, log, {
             onError: livePage ? (info) => livePage.recordBridgeError(info) : undefined,
           });

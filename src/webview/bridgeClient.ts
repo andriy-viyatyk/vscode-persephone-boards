@@ -8,6 +8,8 @@ import {
 } from '../bridge/protocol';
 
 export const REQUEST_TIMEOUT_MS = 30_000;
+/** The message of the `internal` error a timed-out request rejects with (the `persephone` shim tells a timeout from a host failure by it). */
+export const HOST_TIMEOUT_MESSAGE = 'host did not answer';
 
 export interface MessageSink {
   postMessage(message: unknown): void;
@@ -17,6 +19,8 @@ export class BoardBridgeError extends Error {
   constructor(
     readonly code: BridgeErrorCode,
     message: string,
+    /** The Persephone `.code` of a coded host failure, when there is one. */
+    readonly boardCode?: string,
   ) {
     super(message);
     this.name = 'BoardBridgeError';
@@ -45,11 +49,17 @@ export class BridgeClient {
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new BoardBridgeError('internal', 'host did not answer'));
+        reject(new BoardBridgeError('internal', HOST_TIMEOUT_MESSAGE));
       }, options?.timeoutMs ?? this.timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       this.sink.postMessage({ channel: BRIDGE_CHANNEL, v: BRIDGE_PROTOCOL_VERSION, id, method, params });
     });
+  }
+
+  /** Fire-and-forget: a normal request envelope with no pending entry and no timer; the host's answer is dropped. */
+  fire(method: string, params?: unknown): void {
+    const id = this.nextId++;
+    this.sink.postMessage({ channel: BRIDGE_CHANNEL, v: BRIDGE_PROTOCOL_VERSION, id, method, params });
   }
 
   onEvent(name: string, callback: (data: unknown) => void): () => void {
@@ -72,7 +82,7 @@ export class BridgeClient {
       this.pending.delete(data.id);
       clearTimeout(pending.timer);
       if (data.error) {
-        pending.reject(new BoardBridgeError(data.error.code, data.error.message));
+        pending.reject(new BoardBridgeError(data.error.code, data.error.message, data.error.boardCode));
       } else {
         pending.resolve(data.result);
       }

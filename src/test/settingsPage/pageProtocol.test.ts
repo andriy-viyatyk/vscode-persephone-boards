@@ -7,6 +7,9 @@ suite('settings page protocol', () => {
       assert.deepStrictEqual(parsePageCommand({ type }), { type });
     }
     assert.deepStrictEqual(parsePageCommand({ type: 'resetSetting', id: 'a.b' }), { type: 'resetSetting', id: 'a.b' });
+    assert.deepStrictEqual(parsePageCommand({ type: 'pickFolder', id: 'dir', path: '/x' }), { type: 'pickFolder', id: 'dir' });
+    assert.strictEqual(parsePageCommand({ type: 'pickFolder' }), undefined);
+    assert.strictEqual(parsePageCommand({ type: 'pickFolder', id: '../x' }), undefined);
     for (const value of [true, 'text', '', 3.5, 0]) {
       assert.deepStrictEqual(parsePageCommand({ type: 'setSetting', id: 'a', value }), { type: 'setSetting', id: 'a', value });
     }
@@ -64,6 +67,9 @@ suite('settings page protocol', () => {
     assert.ok(parseHostMessage({ type: 'state', state: { kind: 'missing' } }));
     assert.ok(parseHostMessage({ type: 'state', state: { kind: 'board', details } }));
     assert.ok(parseHostMessage({ type: 'state', state: { kind: 'board', details, sections: { settings: [row], permissions } } }));
+    const enumRow = { id: 'e', label: 'E', type: 'enum', value: 'a', isDefault: true, options: [{ value: 'a' }, { value: 'b', label: 'B' }] };
+    const multiRow = { id: 'm', label: 'M', type: 'string', format: 'multiselect', value: 'a,b', isDefault: false, options: [{ value: 'a' }, { value: 'b' }] };
+    assert.ok(parseHostMessage({ type: 'state', state: { kind: 'board', details, sections: { settings: [enumRow, multiRow], permissions } } }));
     assert.ok(parseHostMessage({ type: 'settingError', id: 'a', message: 'm' }));
     assert.ok(parseHostMessage({ type: 'pageError', message: 'm' }));
   });
@@ -78,6 +84,10 @@ suite('settings page protocol', () => {
       { type: 'state', state: { kind: 'board', details, sections: { settings: [{ ...row, type: 'object' }], permissions } } },
       { type: 'state', state: { kind: 'board', details, sections: { settings: [{ ...row, value: {} }], permissions } } },
       { type: 'state', state: { kind: 'board', details, sections: { settings: [row], permissions: { ...permissions, state: 'x' } } } },
+      { type: 'state', state: { kind: 'board', details, sections: { settings: [{ ...row, options: ['a'] }], permissions } } },
+      { type: 'state', state: { kind: 'board', details, sections: { settings: [{ ...row, options: [{ value: 1 }] }], permissions } } },
+      { type: 'state', state: { kind: 'board', details, sections: { settings: [{ ...row, format: 5 }], permissions } } },
+      { type: 'state', state: { kind: 'board', details, sections: { settings: [row], permissions: { ...permissions, state: 'unprivileged' } } } },
       { type: 'settingError', id: 1, message: 'm' },
       { type: 'other' },
     ];

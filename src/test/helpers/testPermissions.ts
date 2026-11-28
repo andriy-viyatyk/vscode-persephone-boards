@@ -21,7 +21,7 @@ export function makeBoardEntry(
     source: options.source ?? 'folders',
     status: 'ok',
     name: options.name ?? id,
-    manifest: parseBoardManifest({ schemaVersion: 1, name: id, permissions, ...(options.settings === undefined ? {} : { settings: options.settings }) }),
+    manifest: parseBoardManifest({ schemaVersion: 1, name: id, author: 'test', minBridgeVersion: '1.30.0', permissions, ...(options.settings === undefined ? {} : { settings: options.settings }) }),
     issues: [],
     hasEntryHtml: true,
   };

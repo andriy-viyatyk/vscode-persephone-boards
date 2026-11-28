@@ -1,8 +1,9 @@
 {
   "schemaVersion": 1,
   "name": "{{name}}",
-  "description": "A board with a saved counter and the current theme kind.",
+  "description": "A board with a saved counter and the current theme.",
   "author": "local",
   "version": "0.1.0",
+  "minBridgeVersion": "1.30.0",
   "permissions": {}
 }

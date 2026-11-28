@@ -10,6 +10,7 @@ import { errorPage } from './boardHtml';
 import { boardWebviewOptions, loadBoardHtml, type BoardPanelContext } from './boardLoader';
 import type { BoardPanelHooks } from './boardPanelHooks';
 import type { LivePanelRegistry } from './livePanelRegistry';
+import { fromPanel } from './pageVisibilitySource';
 import { REOPEN_AS_TEXT_COMMAND } from './reopenAsTextCommand';
 
 export const EDITOR_VIEW_TYPE = 'persephoneBoards.editor';
@@ -67,6 +68,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     const resolution = resolveBoardForFile({
       fileName,
       folder,
+      isLocalFile: document.uri.scheme === 'file',
       entries: registry.list(),
       associations: this.options.associations?.() ?? {},
     });
@@ -92,15 +94,16 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       return;
     }
     panel.webview.options = boardWebviewOptions(entry, this.context.extensionUri);
+    const visibility = fromPanel(panel);
     const page = this.context.pages?.register({
       entry,
       kind: 'editor',
       file: document.uri,
       webview: panel.webview,
-      visibility: panel,
+      visibility,
       reload: (mode) => loadInto(mode ?? 'ask'),
     });
-    const attached = this.context.hooks?.attach?.(panel, entry, { kind: 'editor', document }, page);
+    const attached = this.context.hooks?.attach?.({ webview: panel.webview, visibility }, entry, { kind: 'editor', document }, page);
     const loadInto = async (mode: EnsureMode): Promise<void> => {
       const { html, build } = await loadBoardHtml(panel.webview, entry, this.context, { kind: 'editor', document, mode });
       if (!disposed) {

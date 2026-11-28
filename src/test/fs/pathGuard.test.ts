@@ -149,8 +149,10 @@ suite('PathGuard', () => {
     const probe = new FakeProbe(['/ws/.git/hooks', '/ws/ok'], { '/ws/docs': '/ws/.git/hooks' });
     const g = guard(probe);
     assert.strictEqual(await code(g.resolve('.git/config', write)), 'permission-denied');
-    assert.strictEqual(await code(g.resolve('a/.vscode/x', write)), 'permission-denied');
-    assert.strictEqual(await code(g.resolve('board-manifest.json', write)), 'permission-denied');
+    assert.strictEqual(await code(g.resolve('a/.git/x', write)), 'permission-denied');
+    // only `.git` is protected now (decision 6)
+    assert.strictEqual(await code(g.resolve('a/.vscode/x', write)), 'ok');
+    assert.strictEqual(await code(g.resolve('board-manifest.json', write)), 'ok');
     assert.strictEqual(await code(g.resolve('docs/pre-commit', write)), 'permission-denied');
     assert.strictEqual(await code(g.resolve('docs/pre-commit', read)), 'ok');
     assert.strictEqual(await code(g.resolve('ok/file.txt', write)), 'ok');

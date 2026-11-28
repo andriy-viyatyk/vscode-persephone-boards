@@ -6,6 +6,7 @@ import { BOARD_VIEW_TYPE, BoardPanel, showBoardNotFound } from './boardPanel';
 import type { BoardPanelHooks } from './boardPanelHooks';
 import type { PageRegistry } from '../debug/pageRegistry';
 import type { LivePanelRegistry } from './livePanelRegistry';
+import { boardOpenBlocker, isOpenable } from '../board/boardOpenability';
 
 function readState(state: unknown): { boardKey?: string; boardId?: string } {
   if (!state || typeof state !== 'object') {
@@ -49,9 +50,9 @@ export class BoardHost implements vscode.Disposable {
       void vscode.window.showErrorMessage(`Board not found: ${String(entryOrKey)}`);
       return undefined;
     }
-    if (entry.status !== 'ok' || !entry.hasEntryHtml) {
-      const reason = entry.status !== 'ok' ? (entry.error ?? 'invalid manifest') : 'index.html is missing';
-      void vscode.window.showErrorMessage(`Cannot open board "${entry.name}": ${reason}`);
+    const blocker = boardOpenBlocker(entry);
+    if (blocker) {
+      void vscode.window.showErrorMessage(`Cannot open board "${entry.name}": ${blocker}`);
       return undefined;
     }
     const existing = this.panels.get(entry.key);
@@ -109,7 +110,7 @@ export class BoardHost implements vscode.Disposable {
     const entry =
       (boardKey ? this.registry.get(boardKey) : undefined) ??
       (boardId ? this.registry.list().find((candidate) => candidate.id === boardId) : undefined);
-    if (!entry || entry.status !== 'ok' || !entry.hasEntryHtml || this.panels.has(entry.key)) {
+    if (!entry || !isOpenable(entry) || this.panels.has(entry.key)) {
       this.log.warn(`Restored board panel has no matching board (${boardKey ?? boardId ?? 'no state'}).`);
       showBoardNotFound(panel, state);
       return;

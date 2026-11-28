@@ -5,10 +5,11 @@ A VS Code extension with two halves in one package:
 1. **Boards**: HTML/JS mini-apps in VS Code. They show in a Boards panel, open as editor tabs or
    sidebar views, and can be bound to file types as the default editor. Typical boards are simple
    tools an agent writes: file viewers, report boards, dev-tool boards that run scripts or shell
-   commands through the host. The folder and `board-manifest.json` shape is borrowed from
-   [persephone-boards](https://github.com/andriy-viyatyk/persephone-boards), but these are **VS Code
-   boards, not Persephone-compatible**: Persephone-only features (its browser, providers,
-   capabilities, services, app scripting) are out of scope.
+   commands through the host. The folder and `board-manifest.json` shape come from
+   [persephone-boards](https://github.com/andriy-viyatyk/persephone-boards), and boards run in Persephone unchanged:
+   `window.persephone` is a strict subset of Persephone's board API (see [doc/persephone-subset.md](doc/persephone-subset.md)
+   and EPIC-008). Persephone-only members are absent (`undefined`) and Persephone-only manifest keys are parsed and
+   ignored with a warning.
 2. **Agent control**: one VS Code chat tool (`persephone_call`, `#persephone`) built on
    [ai-vision](https://github.com/andriy-viyatyk/ai-vision). It covers VS Code commands, settings,
    editors, terminals and diagnostics, plus board create/inspect/debug and CDP screenshots from an
@@ -126,7 +127,12 @@ Attribute every agent that produced any part of the work:
   extra tools. No MCP server (decided 2026-11-27): agents reach the extension through VS Code chat.
 - **Vision never uses the user's own VS Code.** CDP only attaches to the isolated test instance
   (own `--user-data-dir`, random localhost port, user-approved launch).
-- **TypeScript**, direct imports (no barrels), descriptive names; use the VS Code theme CSS variables
-  (`--vscode-*`) in webviews, never hardcoded colors.
+- **Board API = Persephone's names and signatures.** Never add a board-facing member Persephone does not have;
+  absent members are `undefined`, and the host differences are documented in `guides["boards-api"]`.
+- **Board styling.** Boards use the Persephone `--p-*` variables and link `board-base.css` (master in
+  `templates/_shared`, copied into every board; a test fails on drift); see
+  [doc/persephone-subset.md](doc/persephone-subset.md) section 5. The extension's own webviews (such as the Board
+  Settings page) keep the VS Code `--vscode-*` variables. Never hardcode colors in either.
+- **TypeScript**, direct imports (no barrels), descriptive names.
 - **Layout.** `src/extension.ts` only wires modules; webview code goes in `src/webview/`; tests in
   `src/test/`.

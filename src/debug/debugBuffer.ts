@@ -1,7 +1,7 @@
 // One job: a bounded ring of one page's debug entries, with filtered reads. Pure.
 import { LEVEL_RANK, type DebugLevel, type WireEntryKind, type WireSource } from './debugProtocol';
 
-export type HostEntryKind = WireEntryKind | 'bridge' | 'marker';
+export type HostEntryKind = WireEntryKind | 'bridge' | 'marker' | 'app';
 
 export interface HostEntry {
   /** Per-page counter; keeps counting across reloads, so `sinceSeq` never repeats or skips. */

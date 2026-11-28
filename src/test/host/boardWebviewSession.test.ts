@@ -17,8 +17,8 @@ suite('BoardWebviewSession', () => {
     const webview = new FakeWebview();
     const livePanels = new LivePanelRegistry();
     const pages = new PageRegistry();
-    const visibility = { visible: true };
-    const seen = { attachPages: [] as unknown[], attachHosts: [] as BoardHostContext[], beforeLoad: [] as BoardHostContext[], heads: [] as BoardHostContext[], attachDisposed: 0 };
+    const visibility = { visible: true, onDidChange: () => ({ dispose: () => undefined }) };
+    const seen = { attachTargets: [] as { visibility?: unknown }[], attachPages: [] as unknown[], attachHosts: [] as BoardHostContext[], beforeLoad: [] as BoardHostContext[], heads: [] as BoardHostContext[], attachDisposed: 0 };
     const hooks: BoardPanelHooks = {
       beforeLoad: async (_entry, host) => {
         seen.beforeLoad.push(host);
@@ -28,7 +28,8 @@ suite('BoardWebviewSession', () => {
         seen.heads.push(host);
         return [];
       },
-      attach: (_target, _entry, host, page) => {
+      attach: (target, _entry, host, page) => {
+        seen.attachTargets.push(target);
         seen.attachPages.push(page);
         seen.attachHosts.push(host);
         return { dispose: () => void seen.attachDisposed++ };
@@ -119,6 +120,7 @@ suite('BoardWebviewSession', () => {
     visibility.visible = false;
     assert.strictEqual(page.visible, false);
     assert.strictEqual(seen.attachPages[0], page as LivePage);
+    assert.strictEqual(seen.attachTargets[0]?.visibility, visibility, 'attach receives the visibility source');
     session.dispose();
   });
 

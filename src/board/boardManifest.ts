@@ -1,11 +1,13 @@
-// Manifest shape and normalization rules adapted from persephone `src/shared/board/`
-// (board-manifest-schema, board-stable-identity, board-manifest-queries) @ 7a20ab7d; may diverge.
-// This extension does not aim for Persephone board compatibility: unknown and Persephone-only keys
-// are simply left untouched in `raw`.
+// Manifest shape and normalization rules follow persephone `src/shared/board/` (board-manifest-schema,
+// board-stable-identity, board-manifest-queries; field table in doc/persephone-subset.md 4.2): a
+// manifest valid here is valid there. Persephone-only declarations are ignored with a warning that
+// names the feature; unknown keys stay untouched in `raw`.
 // Pure: no `vscode` import.
 import type { BoardIssue } from './boardEntry';
 import { normalizeContentMasks, normalizeFileMasks, normalizeFolderMasks } from './fileMask';
 import { normalizeBoardSettings, type BoardSettingDeclaration } from './boardSettings';
+import { getBoardCompatibility, type BoardCompatibility } from './boardCompatibility';
+import { normalizeVersionRequirement } from '../bridge/persephoneVersion';
 import { normalizePermissions, permissionIssues, type NormalizedBoardPermissions } from './boardPermissions';
 
 export const BOARD_MANIFEST_FILE = 'board-manifest.json';
@@ -14,11 +16,19 @@ export const BOARD_MANIFEST_SCHEMA_VERSION = 1;
 export const BOARD_EDITOR_KINDS = ['simple', 'content-host', 'stream-host'] as const;
 export type BoardEditorKind = (typeof BOARD_EDITOR_KINDS)[number];
 
-export interface SecondaryViewDecl {
-  id: string;
-  html?: string;
-  title?: string;
-}
+/** Persephone-only declarations: ignored with a warning (once per field, only when the key is present). */
+const PERSEPHONE_ONLY_FIELDS: readonly (readonly [string, string])[] = [
+  ['service', 'service declaration'],
+  ['serviceInterfaces', 'service interface declaration'],
+  ['uses', 'service consumer declaration'],
+  ['contentProviders', 'content provider declaration'],
+  ['capabilities', 'capability declaration'],
+  ['browserUrlMasks', 'browser feature'],
+  ['folderEditorMasks', 'folder editor feature'],
+  ['folderEditorPriority', 'folder editor feature'],
+  ['secondaryViews', 'secondary view feature'],
+  ['guides', 'guide folder feature'],
+];
 
 export interface BoardManifest {
   /** Copied unvalidated (any value); a warning is issued when it is not 1. */
@@ -30,6 +40,7 @@ export interface BoardManifest {
   version?: string;
   standalone?: boolean;
   minAppVersion?: string;
+  /** The trimmed requirement when usable (like `1.30.0`), else undefined. */
   minBridgeVersion?: string;
   /** Carried untyped; validated when i18n needs it. */
   languages?: unknown;
@@ -46,7 +57,6 @@ export interface BoardManifest {
   editorName?: string;
   editorKind: BoardEditorKind;
   editorSources: 'local' | 'any';
-  secondaryViews: SecondaryViewDecl[];
 }
 
 export interface ParsedManifest {
@@ -60,33 +70,6 @@ export interface ParsedManifest {
 
 export function isBoardEditorKind(value: unknown): value is BoardEditorKind {
   return typeof value === 'string' && (BOARD_EDITOR_KINDS as readonly string[]).includes(value);
-}
-
-/**
- * Forgiving secondary-view normalization: drops non-object entries, empty ids, ids containing `::`
- * and duplicate ids (first wins); trims `html` / `title`.
- */
-export function normalizeSecondaryViews(raw: unknown): SecondaryViewDecl[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const out: SecondaryViewDecl[] = [];
-  const seen = new Set<string>();
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') {
-      continue;
-    }
-    const decl = entry as Record<string, unknown>;
-    const id = typeof decl.id === 'string' ? decl.id.trim() : '';
-    if (!id || id.includes('::') || seen.has(id)) {
-      continue;
-    }
-    seen.add(id);
-    const html = typeof decl.html === 'string' && decl.html.trim() ? decl.html.trim() : undefined;
-    const title = typeof decl.title === 'string' && decl.title.trim() ? decl.title.trim() : undefined;
-    out.push({ id, html, title });
-  }
-  return out;
 }
 
 /**
@@ -115,7 +98,6 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
     editorPriority: 0,
     editorKind: 'simple',
     editorSources: 'local',
-    secondaryViews: [],
   };
 
   if (isObject && source.schemaVersion !== BOARD_MANIFEST_SCHEMA_VERSION) {
@@ -125,7 +107,7 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
     );
   }
 
-  for (const key of ['name', 'description', 'author', 'repository', 'version', 'minAppVersion', 'minBridgeVersion'] as const) {
+  for (const key of ['name', 'description', 'author', 'repository', 'version', 'minAppVersion'] as const) {
     const value = source[key];
     if (typeof value === 'string') {
       manifest[key] = value;
@@ -133,11 +115,21 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
       warn(key, `"${key}" should be a string; ignored.`);
     }
   }
+  if (has('minBridgeVersion')) {
+    manifest.minBridgeVersion = normalizeVersionRequirement(source.minBridgeVersion);
+    if (manifest.minBridgeVersion === undefined) {
+      warn('minBridgeVersion', '"minBridgeVersion" is not a usable version (expected like "1.30.0"); ignored.');
+    }
+  }
   if (has('languages')) {
     manifest.languages = source.languages;
   }
   if (has('settings')) {
-    const normalized = normalizeBoardSettings(source.settings);
+    const normalized = normalizeBoardSettings(source.settings, {
+      author: manifest.author,
+      name: manifest.name,
+      minBridgeVersion: manifest.minBridgeVersion,
+    });
     manifest.settings = normalized.declarations;
     for (const issue of normalized.issues) {
       warn(issue.field, issue.message);
@@ -185,6 +177,12 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
   }
   if (isBoardEditorKind(source.editorKind)) {
     manifest.editorKind = source.editorKind;
+    if (manifest.editorKind === 'stream-host') {
+      warn(
+        'editorKind',
+        'stream-host boards are not supported in VS Code; this board is not offered as a file editor.',
+      );
+    }
   } else if (has('editorKind')) {
     warn('editorKind', `Unknown editorKind ${JSON.stringify(source.editorKind)}; treated as "simple".`);
   }
@@ -193,13 +191,10 @@ export function parseBoardManifest(rawInput: unknown): ParsedManifest {
   } else if (has('editorSources')) {
     warn('editorSources', 'Unknown editorSources; treated as "local".');
   }
-  if (Array.isArray(source.secondaryViews)) {
-    manifest.secondaryViews = normalizeSecondaryViews(source.secondaryViews);
-    if (manifest.secondaryViews.length !== source.secondaryViews.length) {
-      warn('secondaryViews', 'Some "secondaryViews" entries were dropped (missing id, "::" in id or duplicate).');
+  for (const [field, feature] of PERSEPHONE_ONLY_FIELDS) {
+    if (has(field)) {
+      warn(field, `"${field}" is a Persephone ${feature}; it has no effect in VS Code.`);
     }
-  } else if (has('secondaryViews')) {
-    warn('secondaryViews', '"secondaryViews" should be an array; ignored.');
   }
 
   if (isObject && !manifest.permissions.declared) {
@@ -229,4 +224,12 @@ export function boardStableIdentity(manifest: Pick<BoardManifest, 'author' | 'na
 /** Explicit `standalone`, else true when the board declares no file masks. */
 export function isBoardStandalone(manifest: Pick<BoardManifest, 'standalone' | 'fileMasks'>): boolean {
   return manifest.standalone ?? manifest.fileMasks.length === 0;
+}
+
+/** Persephone's compatibility verdict for a parsed manifest (the one place the two rules meet the manifest). */
+export function boardManifestCompatibility(manifest: Pick<BoardManifest, 'minBridgeVersion' | 'permissions'>): BoardCompatibility {
+  return getBoardCompatibility({
+    minBridgeVersion: manifest.minBridgeVersion,
+    requiresMinBridgeVersion: manifest.permissions.declared,
+  });
 }

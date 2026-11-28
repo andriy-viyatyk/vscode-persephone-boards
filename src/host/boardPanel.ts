@@ -4,6 +4,7 @@ import { errorPage } from './boardHtml';
 import { RETAIN_CONTEXT_WHEN_HIDDEN, boardIconFor, boardWebviewOptions, type BoardPanelContext } from './boardLoader';
 import type { EnsureMode } from '../permissions/permissionService';
 import { BoardWebviewSession } from './boardWebviewSession';
+import { fromPanel } from './pageVisibilitySource';
 
 export const BOARD_VIEW_TYPE = 'persephoneBoards.board';
 
@@ -28,8 +29,7 @@ export class BoardPanel implements vscode.Disposable {
       entry,
       context,
       host: (mode) => ({ kind: 'tab', mode }),
-      attachTarget: panel,
-      visibility: panel,
+      visibility: fromPanel(panel),
       initialMode,
     });
     panel.onDidDispose(() => this.dispose());

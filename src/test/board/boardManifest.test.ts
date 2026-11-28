@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   boardDisplayName,
+  boardManifestCompatibility,
   boardStableIdentity,
   isBoardStandalone,
   parseBoardManifest,
@@ -19,7 +20,7 @@ function loadFixture(name: string): unknown {
 
 suite('boardManifest', () => {
   test('pure files do not import vscode', () => {
-    for (const file of ['stringList.ts', 'fileMask.ts', 'boardPermissions.ts', 'boardManifest.ts']) {
+    for (const file of ['stringList.ts', 'fileMask.ts', 'boardPermissions.ts', 'boardManifest.ts', 'boardCompatibility.ts', 'boardOpenability.ts', 'boardSettings.ts']) {
       const source = fs.readFileSync(path.join(BOARD_SOURCES, file), 'utf8');
       assert.ok(!/from\s+['"]vscode['"]|require\(\s*['"]vscode['"]/.test(source), `${file} imports vscode`);
     }
@@ -50,19 +51,20 @@ suite('boardManifest', () => {
     assert.strictEqual(isBoardStandalone(manifest), false);
   });
 
-  test('todo has a secondary view', () => {
-    const { manifest } = parseBoardManifest(loadFixture('todo'));
+  test('todo: secondaryViews is ignored with a warning', () => {
+    const { manifest, issues, raw } = parseBoardManifest(loadFixture('todo'));
     assert.deepStrictEqual(manifest.fileMasks, ['*.todo.json']);
     assert.strictEqual(manifest.editorPriority, 200);
-    assert.strictEqual(manifest.secondaryViews[0].id, 'lists');
+    assert.ok(!('secondaryViews' in manifest));
+    assert.ok('secondaryViews' in raw);
+    assert.ok(issues.some((issue) => issue.field === 'secondaryViews' && /Persephone/.test(issue.message) && /no effect/.test(issue.message)));
     assert.strictEqual(boardStableIdentity(manifest), 'Persephone/Todo');
   });
 
-  test('sqlite-viewer: execute and secondary view html', () => {
+  test('sqlite-viewer: execute permission, masks', () => {
     const { manifest } = parseBoardManifest(loadFixture('sqlite-viewer'));
     assert.ok(manifest.fileMasks.length >= 2);
     assert.ok(manifest.permissions.flags.execute);
-    assert.ok(manifest.secondaryViews.some((view) => view.html === 'tables.html'));
   });
 
   test('chess is a standalone tool', () => {
@@ -72,20 +74,75 @@ suite('boardManifest', () => {
     assert.strictEqual(isBoardStandalone({ ...manifest, standalone: false }), false);
   });
 
-  test('claude-agent: Persephone-only fields stay untouched in raw, no issues', () => {
+  test('claude-agent: Persephone-only fields stay in raw, each ignored once with a warning; enum settings are kept', () => {
     const parsed = parseBoardManifest(loadFixture('claude-agent'));
     for (const key of ['service', 'serviceInterfaces', 'uses']) {
       assert.ok(key in parsed.raw, key);
+      assert.strictEqual(parsed.issues.filter((issue) => issue.field === key).length, 1, key);
     }
-    assert.strictEqual(parsed.manifest.settings.length, 6);
-    // Persephone's `enum` setting type is not supported: that one entry is dropped with a warning, nothing else.
-    assert.deepStrictEqual(parsed.issues.map((issue) => issue.field), ['settings.cross-board-permission-ceiling']);
+    assert.strictEqual(parsed.manifest.settings.length, 7);
+    assert.ok(parsed.manifest.settings.some((setting) => setting.type === 'enum'));
+    assert.ok(!parsed.issues.some((issue) => issue.field?.startsWith('settings')));
+    assert.ok(parsed.issues.some((issue) => issue.field === 'permissions.service'));
   });
 
-  test('theme-editor: capabilities in raw and themes permission', () => {
+  test('theme-editor: capabilities warns, themes permission is parsed and warned as ignored', () => {
     const parsed = parseBoardManifest(loadFixture('theme-editor'));
     assert.ok('capabilities' in parsed.raw);
     assert.ok(parsed.manifest.permissions.flags.themes);
+    assert.deepStrictEqual(parsed.issues.map((issue) => issue.field).sort(), ['capabilities', 'permissions.themes']);
+  });
+
+  test('every Persephone-only declaration warns once, only when present', () => {
+    const fields = ['service', 'serviceInterfaces', 'uses', 'contentProviders', 'capabilities', 'browserUrlMasks', 'folderEditorMasks', 'folderEditorPriority', 'secondaryViews', 'guides'];
+    assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {} }).issues, []);
+    const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, ...Object.fromEntries(fields.map((field) => [field, 'x'])) });
+    assert.deepStrictEqual(parsed.issues.map((issue) => issue.field), fields);
+    assert.ok(parsed.issues.every((issue) => issue.level === 'warning'));
+  });
+
+  test('singleInstance, singleInstanceMasks and minAppVersion are parsed and kept, no behaviour, no warning', () => {
+    const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, singleInstance: true, singleInstanceMasks: ['*.A'], minAppVersion: '1.2.3' });
+    assert.strictEqual(parsed.manifest.singleInstance, true);
+    assert.deepStrictEqual(parsed.manifest.singleInstanceMasks, ['*.a']);
+    assert.strictEqual(parsed.manifest.minAppVersion, '1.2.3');
+    assert.deepStrictEqual(parsed.issues, []);
+  });
+
+  test('minBridgeVersion: trimmed when usable, else undefined with a warning', () => {
+    assert.strictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {}, minBridgeVersion: ' 1.30.0 ' }).manifest.minBridgeVersion, '1.30.0');
+    assert.strictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {}, minBridgeVersion: 'v1.30' }).manifest.minBridgeVersion, 'v1.30');
+    for (const bad of ['1.2.x', 'latest', 5, '']) {
+      const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, minBridgeVersion: bad });
+      assert.strictEqual(parsed.manifest.minBridgeVersion, undefined, String(bad));
+      assert.deepStrictEqual(parsed.issues.map((issue) => [issue.field, issue.message]), [
+        ['minBridgeVersion', '"minBridgeVersion" is not a usable version (expected like "1.30.0"); ignored.'],
+      ]);
+    }
+    assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {} }).issues, []);
+  });
+
+  test('boardManifestCompatibility: object permissions need minBridgeVersion >= 1.30.0; the gate is 1.67.0', () => {
+    const verdict = (raw: Record<string, unknown>) => boardManifestCompatibility(parseBoardManifest({ schemaVersion: 1, ...raw }).manifest);
+    assert.deepStrictEqual(verdict({ permissions: {} }), { compatible: false, reason: 'Object-form board permissions require minBridgeVersion 1.30.0 or newer.' });
+    assert.deepStrictEqual(verdict({ permissions: {}, minBridgeVersion: '1.30.0' }), { compatible: true });
+    assert.deepStrictEqual(verdict({ permissions: {}, minBridgeVersion: '1.67.1' }), { compatible: false, reason: 'Requires bridge 1.67.1 or newer (current 1.67.0).' });
+    assert.deepStrictEqual(verdict({}), { compatible: true }, 'no permissions object: rule 1 does not apply');
+    assert.deepStrictEqual(verdict({ minBridgeVersion: '2' }), { compatible: false, reason: 'Requires bridge 2 or newer (current 1.67.0).' });
+  });
+
+  test('editorKind stream-host warns that it is not offered as a file editor; simple and content-host do not', () => {
+    const streamHost = parseBoardManifest({ schemaVersion: 1, permissions: {}, editorKind: 'stream-host' });
+    assert.strictEqual(streamHost.manifest.editorKind, 'stream-host');
+    assert.deepStrictEqual(streamHost.issues.map((issue) => [issue.level, issue.field, issue.message]), [
+      ['warning', 'editorKind', 'stream-host boards are not supported in VS Code; this board is not offered as a file editor.'],
+    ]);
+    for (const kind of ['simple', 'content-host']) {
+      assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {}, editorKind: kind }).issues, [], kind);
+    }
+    const odd = parseBoardManifest({ schemaVersion: 1, permissions: {}, editorKind: 'weird' });
+    assert.strictEqual(odd.manifest.editorKind, 'simple');
+    assert.ok(odd.issues.some((issue) => issue.field === 'editorKind'));
   });
 
   test('missing permissions warns and denies', () => {
@@ -94,14 +151,16 @@ suite('boardManifest', () => {
     assert.ok(parsed.issues.some((issue) => issue.field === 'permissions'));
   });
 
-  test('invalid fileSystem and write without scope warn', () => {
+  test('invalid fileSystem, "workspace" and fileSystemWrite warn and grant nothing', () => {
     const unknown = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystem: 'everything' } });
     assert.ok(unknown.issues.some((issue) => issue.field === 'permissions.fileSystem'));
     assert.strictEqual(unknown.manifest.permissions.flags.fileSystem, false);
     const write = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystemWrite: true } });
     assert.ok(write.issues.some((issue) => issue.field === 'permissions.fileSystemWrite'));
-    const fine = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystem: 'workspace', fileSystemWrite: true } });
-    assert.strictEqual(fine.issues.length, 0);
+    const workspace = parseBoardManifest({ schemaVersion: 1, permissions: { fileSystem: 'workspace', fileSystemWrite: true } });
+    assert.strictEqual(workspace.manifest.permissions.flags.fileSystem, false);
+    assert.deepStrictEqual(workspace.issues.map((issue) => issue.field), ['permissions.fileSystem', 'permissions.fileSystemWrite']);
+    assert.strictEqual(parseBoardManifest({ schemaVersion: 1, permissions: { fileSystem: 'board', execute: true } }).issues.length, 0);
   });
 
   test('dashboard-mask-test: folder masks and empty strings', () => {
@@ -140,17 +199,6 @@ suite('boardManifest', () => {
     assert.deepStrictEqual(input.fileMasks, ['DRAWIO']);
   });
 
-  test('secondary views drop empty, "::" and duplicate ids', () => {
-    const { manifest } = parseBoardManifest({
-      schemaVersion: 1,
-      secondaryViews: [{ id: 'a' }, { id: 'a', title: 'dup' }, { id: '' }, { id: 'x::y' }, 5, { id: ' b ', html: ' b.html ' }],
-    });
-    assert.deepStrictEqual(manifest.secondaryViews, [
-      { id: 'a', html: undefined, title: undefined },
-      { id: 'b', html: 'b.html', title: undefined },
-    ]);
-  });
-
   test('display name and identity', () => {
     assert.strictEqual(boardDisplayName({ name: '  Todo ' }, 'folder'), 'Todo');
     assert.strictEqual(boardDisplayName({ name: ' ' }, 'folder'), 'folder');
@@ -162,10 +210,22 @@ suite('boardManifest', () => {
   test('settings: [] when absent, typed declarations when valid, warnings forwarded, raw untouched', () => {
     assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {} }).manifest.settings, []);
     const input = [{ id: 'a', type: 'boolean', default: true }, { id: 'a', type: 'boolean', default: false }, 7];
-    const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, settings: input });
+    const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, author: 'me', name: 'n', settings: input });
     assert.deepStrictEqual(parsed.manifest.settings, [{ id: 'a', type: 'boolean', default: true, label: 'a' }]);
     assert.deepStrictEqual(parsed.issues.map((issue) => issue.field).sort(), ['settings', 'settings.a']);
     assert.strictEqual(parsed.raw.settings, input);
-    assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {}, settings: 'x' }).manifest.settings, []);
+    assert.deepStrictEqual(parseBoardManifest({ schemaVersion: 1, permissions: {}, author: 'me', name: 'n', settings: 'x' }).manifest.settings, []);
+  });
+
+  test('settings go through the identity precondition', () => {
+    const settings = [{ id: 'a', type: 'boolean', default: true }];
+    const identityIssue = (raw: Record<string, unknown>) => {
+      const parsed = parseBoardManifest({ schemaVersion: 1, permissions: {}, settings, ...raw });
+      return { count: parsed.manifest.settings.length, messages: parsed.issues.filter((issue) => issue.field === 'settings').map((issue) => issue.message) };
+    };
+    assert.deepStrictEqual(identityIssue({}), { count: 0, messages: ['Board settings require a stable board identity; missing author and name.'] });
+    assert.deepStrictEqual(identityIssue({ name: 'n' }), { count: 0, messages: ['Board settings require a stable board identity; missing author.'] });
+    assert.deepStrictEqual(identityIssue({ author: ' a ', name: ' ' }), { count: 0, messages: ['Board settings require a stable board identity; missing name.'] });
+    assert.deepStrictEqual(identityIssue({ author: 'a', name: 'n' }), { count: 1, messages: [] });
   });
 });

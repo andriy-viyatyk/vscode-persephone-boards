@@ -10,6 +10,7 @@ import {
   type AssociationTarget,
   type OwnedAssociation,
 } from './editorAssociationsSettings';
+import { isOpenable } from '../board/boardOpenability';
 
 export const USE_AS_DEFAULT_COMMAND = 'persephoneBoards.useAsDefaultEditor';
 export const STOP_USING_COMMAND = 'persephoneBoards.stopUsingAsDefaultEditor';
@@ -84,7 +85,7 @@ function keyOf(argument: unknown): string | undefined {
 const editableMasksOf = (entry: BoardEntry): string[] => (entry.manifest?.manifest.fileMasks ?? []).filter(isEditableMask);
 
 const isCandidate = (entry: BoardEntry): boolean =>
-  entry.status === 'ok' && entry.hasEntryHtml && editableMasksOf(entry).length > 0;
+  isOpenable(entry) && editableMasksOf(entry).length > 0;
 
 const targetLabel = (target: AssociationTarget): string => (target === 'user' ? 'user settings' : 'workspace settings');
 

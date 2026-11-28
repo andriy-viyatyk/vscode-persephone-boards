@@ -12,7 +12,7 @@ suite('boardHtml', () => {
     assert.ok(csp.includes('worker-src blob:'));
   });
 
-  test("CSP without network is exactly today's string", () => {
+  test('CSP is one fixed string; there is no network argument', () => {
     const expected = [
       "default-src 'none'",
       "script-src S 'unsafe-inline' 'wasm-unsafe-eval'",
@@ -24,44 +24,20 @@ suite('boardHtml', () => {
       'worker-src blob:',
     ].join('; ');
     assert.strictEqual(buildBoardCsp('S'), expected);
-    assert.strictEqual(buildBoardCsp('S', false), expected);
   });
 
-  function directives(csp: string): Record<string, string[]> {
-    return Object.fromEntries(csp.split('; ').map((part) => [part.split(' ')[0], part.split(' ').slice(1)]));
-  }
-
-  test('CSP internet: only img, media and font widen with https:; connect-src, script-src and style-src unchanged', () => {
-    const base = directives(buildBoardCsp('S'));
-    const internet = directives(buildBoardCsp('S', 'internet'));
-    assert.deepStrictEqual(internet['img-src'], [...base['img-src'], 'https:']);
-    assert.deepStrictEqual(internet['media-src'], [...base['media-src'], 'https:']);
-    assert.deepStrictEqual(internet['font-src'], [...base['font-src'], 'https:']);
-    for (const name of ['connect-src', 'script-src', 'style-src', 'default-src', 'worker-src']) {
-      assert.deepStrictEqual(internet[name], base[name], name);
-    }
-    assert.deepStrictEqual(internet['connect-src'], ['S']);
-    assert.ok(!buildBoardCsp('S', 'internet').includes('http:'));
+  test('CSP never widens: no https, http, ws or frame sources; worker-src blob: stays', () => {
+    const csp = buildBoardCsp('S');
+    assert.ok(!/https?:|wss?:/.test(csp));
+    assert.ok(!csp.includes('frame-src') && !csp.includes('child-src'));
+    assert.ok(csp.includes('worker-src blob:'));
   });
 
-  test('CSP full: the table, with script-src and style-src unchanged and no frame sources', () => {
-    const base = directives(buildBoardCsp('S'));
-    const full = directives(buildBoardCsp('S', 'full'));
-    assert.deepStrictEqual(full['connect-src'], ['S', 'https:', 'http:', 'wss:', 'ws:']);
-    for (const name of ['img-src', 'media-src', 'font-src']) {
-      assert.deepStrictEqual(full[name], [...base[name], 'https:', 'http:'], name);
-    }
-    for (const name of ['script-src', 'style-src', 'default-src', 'worker-src']) {
-      assert.deepStrictEqual(full[name], base[name], name);
-    }
-    assert.ok(!('frame-src' in full) && !('child-src' in full));
-  });
-
-  test('buildBoardDocument passes the network mode into the one attribute-escaped CSP meta', () => {
-    const html = buildBoardDocument({ html: '<html><head></head></html>', cspSource: 'S', baseHref: 'b', bootstrapSrc: 'x.js', network: 'full' });
+  test('buildBoardDocument has exactly one attribute-escaped CSP meta with the fixed policy', () => {
+    const html = buildBoardDocument({ html: '<html><head></head></html>', cspSource: 'S', baseHref: 'b', bootstrapSrc: 'x.js' });
     assert.strictEqual(html.match(/Content-Security-Policy/g)?.length, 1);
-    assert.ok(html.includes('connect-src S https: http: wss: ws:'));
-    assert.ok(!buildBoardDocument({ html: '<html><head></head></html>', cspSource: 'S', baseHref: 'b', bootstrapSrc: 'x.js' }).includes('https:'));
+    assert.ok(html.includes('connect-src S;'));
+    assert.ok(!html.includes('https:'));
   });
 
   test('injectHead: after <head>, after <html>, or prepended', () => {
@@ -70,7 +46,7 @@ suite('boardHtml', () => {
     assert.strictEqual(injectHead('<p>x</p>', 'F'), 'F<p>x</p>');
   });
 
-  test('buildBoardDocument orders CSP, base, extra, bootstrap and fixes base slash', () => {
+  test('buildBoardDocument orders CSP, base, theme style, extra, bootstrap and fixes base slash', () => {
     const doc = buildBoardDocument({
       html: '﻿<html><head></head><body></body></html>',
       cspSource: 'S',
@@ -79,7 +55,7 @@ suite('boardHtml', () => {
       extra: ['<meta name="e">'],
     });
     assert.ok(!doc.includes('﻿'));
-    const order = ['Content-Security-Policy', '<base href="https://h/board/">', '<meta name="e">', '<script src="https://h/b.js"></script>'].map((s) => doc.indexOf(s));
+    const order = ['Content-Security-Policy', '<base href="https://h/board/">', '<style id="persephone-theme-init">:root{', '<meta name="e">', '<script src="https://h/b.js"></script>'].map((s) => doc.indexOf(s));
     assert.ok(order.every((i) => i >= 0));
     assert.deepStrictEqual([...order].sort((a, b) => a - b), order);
   });
@@ -107,8 +83,9 @@ suite('waitingPage', () => {
     assert.ok(html.includes("default-src 'none'"));
     assert.ok(!/connect-src|img-src|unsafe-eval/.test(html));
     assert.strictEqual((html.match(/<script/g) ?? []).length, 1);
-    const call = /setState\((.*)\);<\/script>/.exec(html);
+    const call = /getState\(\),(.*)\)\);<\/script>/.exec(html);
     assert.ok(call);
+    assert.ok(html.includes('Object.assign({},vscode.getState(),'), 'the state is merged, never replaced');
     assert.deepStrictEqual(JSON.parse(call[1]), { boardKey: '/b/"x"</script>', boardId: 'a/b' });
   });
 });

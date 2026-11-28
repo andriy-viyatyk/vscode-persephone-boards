@@ -1,0 +1,1 @@
+{ "messages": { "hello": "Hello {name}", "items": { "one": "{count} item", "other": "{count} items" }, "only": "only in English" } }

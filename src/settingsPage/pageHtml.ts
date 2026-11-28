@@ -43,8 +43,12 @@ const STYLE = `
   .row-error { margin: 4px 0 0; color: var(--vscode-errorForeground); }
   .row-error:not(:empty) { border-left: 3px solid var(--vscode-inputValidation-errorBorder); padding-left: 6px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-  input[type="text"], input[type="number"], input[type="password"], select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); padding: 4px 6px; font-family: inherit; font-size: inherit; min-width: 200px; }
-  input:focus, select:focus, button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  input[type="text"], input[type="number"], select, textarea { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); padding: 4px 6px; font-family: inherit; font-size: inherit; min-width: 200px; }
+  textarea { min-width: 320px; resize: vertical; }
+  fieldset.row-multiselect { margin: 0; padding: 0; border: 0; }
+  fieldset.row-multiselect legend { padding: 0; margin-bottom: 4px; }
+  .row-option { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
   button { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; font-family: inherit; font-size: inherit; cursor: pointer; }
   button:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
   button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }

@@ -8,6 +8,7 @@ import type { PageReloadOutcome } from '../nodes/pagesNode';
 import { pollUntil } from '../pollUntil';
 import { UI_TIMEOUT_MS } from '../withTimeout';
 import { REAL_TIMERS, waitWithTimeout, type Timers } from '../waitFor';
+import { isOpenable } from '../../board/boardOpenability';
 
 /** How long to wait for a page to say hello after a reload or open. */
 export const LOADED_WAIT_MS = 3000;
@@ -38,7 +39,7 @@ export function createPageReloader(deps: PageReloaderDeps): PageReloader {
       const key = page.entry.key;
       const fresh = deps.registry.get(key);
       const manifestChanged = fresh !== undefined && manifestSignature(fresh) !== manifestSignature(page.entry);
-      if (manifestChanged && page.kind === 'tab' && fresh.status === 'ok' && fresh.hasEntryHtml) {
+      if (manifestChanged && page.kind === 'tab' && isOpenable(fresh)) {
         const before = new Set(deps.pages.forBoard(key).map((candidate) => candidate.id));
         deps.host.get(key)?.dispose();
         await waitWithTimeout(deps.host.open(fresh), UI_TIMEOUT_MS, timers);

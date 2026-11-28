@@ -3,26 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <title>{{name}}</title>
+<link rel="stylesheet" href="board-base.css">
 <style>
-  /* Edit the markup here and the behaviour in app.js. Colors come only from var(--vscode-*). */
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
+  /* Edit the markup here and the behaviour in app.js. Colors come only from var(--p-*). */
+  body { padding: var(--p-space-xl, 16px) var(--p-space-xxl, 24px); }
   h1 { font-weight: 600; margin: 0 0 12px; }
   [hidden] { display: none !important; }
   #count { font-size: 1.6em; margin-right: 12px; }
-  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
-  button:hover { background: var(--vscode-button-hoverBackground); }
-  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-  .meta { color: var(--vscode-descriptionForeground); margin-top: 16px; }
-  .error { color: var(--vscode-errorForeground); }
+  .meta { color: var(--p-text-muted); margin-top: 16px; }
 </style>
 </head>
 <body>
 <h1>{{name}}</h1>
-<p id="missing" class="error" hidden>This host does not provide the "state" feature, so the counter cannot be saved.</p>
 <div id="counter">
   <span id="count" aria-label="Count">0</span>
-  <button id="inc" type="button" aria-label="Increment">Increment</button>
-  <button id="reset" type="button" class="secondary" aria-label="Reset">Reset</button>
+  <button id="inc" type="button" class="p-btn primary" aria-label="Increment">Increment</button>
+  <button id="reset" type="button" class="p-btn" aria-label="Reset">Reset</button>
 </div>
 <p class="meta">Theme: <span id="theme">unknown</span></p>
 <script src="app.js"></script>

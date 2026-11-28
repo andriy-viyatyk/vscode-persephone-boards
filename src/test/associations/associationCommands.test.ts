@@ -93,6 +93,17 @@ suite('associationCommands', () => {
     assert.deepStrictEqual(h.store.values.persephoneBoards.user, { '*.bb': 't/multi' });
   });
 
+  test('an incompatible board is not a candidate for the palette flow', async () => {
+    const incompatible = entry('late', ['*.late'], { incompatible: 'Requires bridge 9.0.0 or newer (current 1.67.0).' });
+    const h = harness([incompatible]);
+    await useAsDefaultEditor(h.deps);
+    assert.strictEqual(h.store.writes.length, 0);
+    assert.ok(h.messages[0].includes('No board with an editable file mask'));
+    const both = harness([incompatible, todo]);
+    await useAsDefaultEditor(both.deps);
+    assert.deepStrictEqual(both.store.values.persephoneBoards.user, { '*.todo': 't/todo' });
+  });
+
   test('a workspace asks for the target', async () => {
     const h = harness([todo], { pickTarget: () => Promise.resolve('workspace' as const) });
     h.store.workspace = true;

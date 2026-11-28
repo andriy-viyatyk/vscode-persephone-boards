@@ -2,20 +2,28 @@
 import type { BoardEntry } from '../board/boardEntry';
 import type { PermissionNeed } from '../board/boardPermissions';
 import type { EffectiveGrant } from '../permissions/effectiveGrant';
+import type { SessionPicks } from '../permissions/sessionPicks';
 import type { BoardSettingsService } from '../settings/boardSettingsService';
+import type { PersephoneServices } from '../host/persephonePorts';
 import type { BoardStateStore } from './boardStateStore';
-import { BASE_FEATURES, BRIDGE_API_VERSION, BridgeFailure, type BoardFeature, type ThemeKind } from './protocol';
+import { BridgeFailure, type ThemeKind } from './protocol';
 
 export interface BridgeServices {
   state: BoardStateStore;
   settings: BoardSettingsService;
-  /** The Board Settings page (US-019 sets it); until then `settings.openPage` rejects with `not-found`. */
-  settingsPage?: { open(entry: BoardEntry): void | Promise<void> };
   themeKind(): ThemeKind;
   /** The one permission check: what the board may use right now (grant, trust, session deny). */
-  permissions: { effective(entry: BoardEntry): EffectiveGrant };
-  /** Features of this panel's bridge, evaluated per `hello` (default: the base set). */
-  features?: () => readonly BoardFeature[];
+  permissions: {
+    effective(entry: BoardEntry): EffectiveGrant;
+    /** The files and folders this board picked in dialogs this session. */
+    picks(entry: BoardEntry): SessionPicks;
+    /** Stores a remembered folder or file grant (US-041); false when it could not be stored. */
+    rememberPath(entry: BoardEntry, kind: 'folder' | 'file', canonicalPath: string): Promise<boolean>;
+    /** Permission changes (a watch re-checks its target on one). */
+    onDidChange?(listener: (change: { matches(entry: BoardEntry): boolean }) => unknown): { dispose(): unknown };
+  };
+  /** The host ports behind `window.persephone` (vars, clipboard, notifications); without them those methods are not offered. */
+  persephone?: PersephoneServices;
 }
 
 export interface MethodContext {
@@ -45,14 +53,9 @@ function paramsObject(params: unknown): Record<string, unknown> {
 
 export const BRIDGE_METHODS: readonly BridgeMethod[] = [
   {
+    // The page-start signal: the host drops the previous page's watches and jobs (`hooks.onPageStart`). The answer is empty.
     name: 'hello',
-    handler: ({ params, services }) => {
-      const { clientVersion } = paramsObject(params);
-      if (clientVersion !== undefined && typeof clientVersion !== 'string') {
-        throw new BridgeFailure('invalid-params', 'clientVersion must be a string');
-      }
-      return { version: BRIDGE_API_VERSION, features: [...(services.features?.() ?? BASE_FEATURES)], themeKind: services.themeKind() };
-    },
+    handler: () => ({}),
   },
   {
     name: 'state.get',

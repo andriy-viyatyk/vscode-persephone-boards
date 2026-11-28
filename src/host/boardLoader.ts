@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { PageRegistry } from '../debug/pageRegistry';
 import type { LivePanelRegistry } from './livePanelRegistry';
+import { boardOpenBlocker } from '../board/boardOpenability';
 import { buildBoardDocument, errorPage, escapeHtml } from './boardHtml';
 import type { BoardHostContext, BoardPanelHooks } from './boardPanelHooks';
 
@@ -42,6 +43,10 @@ export async function loadBoardHtml(
   context: BoardPanelContext,
   host: BoardHostContext,
 ): Promise<{ html: string; ok: boolean; build: string }> {
+  const blocker = boardOpenBlocker(entry);
+  if (blocker) {
+    return { html: errorPage('Cannot open board', blocker), ok: false, build: '' };
+  }
   try {
     await context.hooks?.beforeLoad?.(entry, host);
   } catch (error) {
@@ -62,13 +67,13 @@ export async function loadBoardHtml(
     cspSource: webview.cspSource,
     baseHref: webview.asWebviewUri(entry.folder).toString(),
     bootstrapSrc: webview.asWebviewUri(bootstrap).toString(),
-    network: context.hooks?.networkAccess?.(entry, host) ?? false,
+    themeKind: context.hooks?.themeKind?.(),
     extra: [
       `<meta name="board-key" content="${escapeHtml(entry.key)}">`,
       `<meta name="board-id" content="${escapeHtml(entry.id)}">`,
       // Unique per build: VS Code ignores an assignment of identical html, and every build must restart the page.
       `<meta name="board-load" content="${build}">`,
-      ...(context.hooks?.headFragments?.(entry, host) ?? []),
+      ...((await context.hooks?.headFragments?.(entry, host)) ?? []),
     ],
   });
   return { html, ok: true, build };

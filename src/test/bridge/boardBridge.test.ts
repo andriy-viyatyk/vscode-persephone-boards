@@ -4,7 +4,7 @@ import type { BoardEntry } from '../../board/boardEntry';
 import { BoardBridge, type BridgeWebview } from '../../bridge/boardBridge';
 import { BoardStateStore } from '../../bridge/boardStateStore';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../../bridge/bridgeMethods';
-import type { BridgeResponse } from '../../bridge/protocol';
+import { BridgeFailure, type BridgeResponse } from '../../bridge/protocol';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { createTestPermissions, makeBoardEntry, type TestPermissions } from '../helpers/testPermissions';
 import { createFakeSettings } from '../helpers/fakeSettings';
@@ -56,11 +56,11 @@ suite('BoardBridge dispatcher', () => {
   const bridge = (methods: readonly BridgeMethod[] = BRIDGE_METHODS, entry = makeEntry('b')) =>
     new BoardBridge(webview, entry, methods, services, log);
 
-  test('hello returns version, features and theme kind', async () => {
+  test('hello answers an empty object (the page-start signal)', async () => {
     bridge();
-    webview.receive(request(1, 'hello', { clientVersion: '0.3.0' }));
+    webview.receive(request(1, 'hello', {}));
     await webview.settle();
-    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: { version: '0.4.0', features: ['state', 'theme'], themeKind: 'light' } }]);
+    assert.deepStrictEqual(webview.sent, [{ channel: 'board', v: 1, id: 1, result: {} }]);
   });
 
   test('exactly one response per request, state round trip', async () => {
@@ -87,13 +87,24 @@ suite('BoardBridge dispatcher', () => {
     assert.deepStrictEqual(webview.sent.map((r) => r.error?.code), ['unknown-method', 'unknown-method']);
   });
 
+  test('a failure with a Persephone boardCode passes it through; a plain failure has no boardCode field', async () => {
+    const coded: BridgeMethod = { name: 'x.coded', handler: () => { throw new BridgeFailure('io-error', 'locked', 'board-vars-unavailable'); } };
+    const plain: BridgeMethod = { name: 'x.plain', handler: () => { throw new BridgeFailure('invalid-params', 'bad'); } };
+    bridge([coded, plain]);
+    webview.receive(request(1, 'x.coded'));
+    webview.receive(request(2, 'x.plain'));
+    await webview.settle();
+    const byId = new Map(webview.sent.map((response) => [response.id, response]));
+    assert.deepStrictEqual(byId.get(1)?.error, { code: 'io-error', message: 'locked', boardCode: 'board-vars-unavailable' });
+    assert.deepStrictEqual(byId.get(2)?.error, { code: 'invalid-params', message: 'bad' });
+  });
+
   test('hostile params are rejected host-side', async () => {
     bridge();
     const hostile: unknown[] = [null, 5, 'x', [], { key: 5 }, { key: '' }, { key: 'a'.repeat(300) }, { key: 'k' }];
     hostile.forEach((params, i) => webview.receive(request(i + 1, 'state.set', params)));
-    webview.receive(request(100, 'hello', { clientVersion: 5 }));
     await webview.settle();
-    assert.strictEqual(webview.sent.length, hostile.length + 1);
+    assert.strictEqual(webview.sent.length, hostile.length);
     assert.ok(webview.sent.every((r) => r.error && ['invalid-params', 'limit-exceeded'].includes(r.error.code)));
   });
 
@@ -164,19 +175,6 @@ suite('BoardBridge dispatcher', () => {
       await target.settle();
       assert.strictEqual(target.sent[1].error?.code, 'permission-denied');
     });
-  });
-
-  test('hello reports the features callback result, evaluated per call', async () => {
-    let features: BridgeServices['features'] = () => ['state', 'theme'];
-    services = { ...services, features: () => features?.() ?? [] };
-    bridge();
-    webview.receive(request(1, 'hello'));
-    features = () => ['state', 'theme', 'document'];
-    webview.receive(request(2, 'hello'));
-    await webview.settle();
-    const [first, second] = webview.sent.map((r) => (r.result as { features: string[] }).features);
-    assert.deepStrictEqual(first, ['state', 'theme']);
-    assert.deepStrictEqual(second, ['state', 'theme', 'document']);
   });
 
   test('thrown errors map to internal with a sanitised message', async () => {

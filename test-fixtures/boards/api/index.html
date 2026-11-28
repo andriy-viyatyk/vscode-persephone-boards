@@ -1,26 +1,26 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>api</title>
-<style>body{background:var(--vscode-editor-background);color:var(--vscode-foreground)}</style></head>
+<style>body{background:var(--p-bg);color:var(--p-text)}</style></head>
 <body>
 <script>
 (async () => {
   let violations = 0;
   document.addEventListener("securitypolicyviolation", () => { violations++; });
-  const early = { version: boardApi.version, host: boardApi.host, features: [...boardApi.features], themeKind: boardApi.theme.kind };
   let acquire;
   try { acquireVsCodeApi(); acquire = "no error"; } catch (e) { acquire = e.message; }
   let fetched = null;
   try { fetched = await (await fetch("./data.json")).json(); } catch (e) { fetched = "fetch failed: " + e.message; }
   const report = {
-    early,
-    hasFs: boardApi.has("fs"),
-    fsUndefined: boardApi.fs === undefined,
-    frozen: Object.isFrozen(boardApi),
+    persephone: typeof window.persephone,
+    legacyGlobal: typeof window['board' + 'Api'],
+    version: persephone.version,
+    hasStorage: typeof persephone.storage,
+    hasFileApi: typeof persephone.readFile,
     acquire,
     fetched,
     violations,
   };
-  await boardApi.state.set("__report", report);
+  await persephone.storage.set("__report", report);
 })();
 </script>
 </body></html>

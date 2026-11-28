@@ -10,7 +10,7 @@ export interface AcquireHost {
   acquireVsCodeApi?: () => VsCodeApi;
 }
 
-export const ACQUIRE_RESERVED_MESSAGE = 'boards use window.boardApi; acquireVsCodeApi is reserved by the host';
+export const ACQUIRE_RESERVED_MESSAGE = 'acquireVsCodeApi is reserved by the host; use window.persephone';
 
 /** Acquire the API from `host` (callable once per document) and lock `host.acquireVsCodeApi` to a throwing stub. */
 export function acquireAndLock(host: AcquireHost): VsCodeApi {

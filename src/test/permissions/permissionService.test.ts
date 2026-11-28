@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { buildResetItems } from '../../permissions/resetPermissionsCommand';
 import { createTestPermissions, makeBoardEntry } from '../helpers/testPermissions';
 
-const asks = { execute: true, fileSystem: 'workspace' };
+const asks = { execute: true, fileSystem: 'full' };
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 suite('PermissionService', () => {
@@ -67,7 +67,7 @@ suite('PermissionService', () => {
     await t.service.ensure(entry, 'ask');
     const items = buildResetItems(t.service.listGrants(), t.service.listDenied(), [entry]);
     assert.strictEqual(items[1].label, 'Pretty');
-    assert.strictEqual(items[1].description, 'Read files in the open workspace folders; Run programs and scripts on this computer, including shell commands');
+    assert.strictEqual(items[1].description, 'Read and write any file you can access.; Run programs and scripts on this computer.');
     const orphan = buildResetItems(t.service.listGrants(), [], []);
     assert.strictEqual(orphan[1].label, 'a');
   });
@@ -120,14 +120,19 @@ suite('PermissionService', () => {
     assert.ok(changes.includes('silent'));
   });
 
-  test('boards that ask nothing, or only the board folder, never prompt', async () => {
+  test('boards that ask nothing never prompt; "board" and openExternal do', async () => {
     const t = createTestPermissions();
-    for (const permissions of [{}, { fileSystem: 'board' }]) {
+    for (const permissions of [{}, { themes: true }]) {
       await t.service.ensure(makeBoardEntry('a', permissions), 'ask');
       await t.service.ensure(makeBoardEntry('a', permissions), 'toast');
     }
     assert.strictEqual(t.prompts.length, 0);
     assert.strictEqual(t.toasts.length, 0);
+    await t.service.ensure(makeBoardEntry('b', { fileSystem: 'board' }), 'ask');
+    await t.service.ensure(makeBoardEntry('c', { openExternal: true }), 'ask');
+    assert.strictEqual(t.prompts.length, 2);
+    assert.strictEqual(t.prompts[0].request.fileSystem, 'board');
+    assert.strictEqual(t.prompts[1].request.openExternal, true);
   });
 
   test('Restricted Mode: no prompt, no toast; trust granted flips effective and asks for a toast reload', async () => {
@@ -195,14 +200,52 @@ suite('PermissionService', () => {
     assert.strictEqual(t.prompts.length, 2);
     assert.strictEqual(t.prompts[1].request.network, 'full');
     const items = buildResetItems(t.service.listGrants(), [], [widened]);
-    assert.strictEqual(items[1].description, 'Connect to any network address, including this computer and your local network');
+    assert.strictEqual(items[1].description, 'Connect to the internet, this computer, and your local network.');
+  });
+
+  test('changing any of the four flags re-prompts', async () => {
+    const t = createTestPermissions();
+    t.answers.prompt = true;
+    await t.service.ensure(makeBoardEntry('a', { fileSystem: 'board' }), 'ask');
+    for (const changed of [{ fileSystem: 'full' }, { fileSystem: 'board', execute: true }, { fileSystem: 'board', network: 'internet' }, { fileSystem: 'board', openExternal: true }]) {
+      assert.strictEqual(t.service.effective(makeBoardEntry('a', changed)).state, 'ungranted', JSON.stringify(changed));
+    }
+    assert.strictEqual(t.service.effective(makeBoardEntry('a', { fileSystem: 'board', themes: true })).state, 'granted');
+  });
+
+  test('session picks: one set per board place; reset and Deny clear them; Allow keeps them', async () => {
+    const t = createTestPermissions();
+    const entry = makeBoardEntry('a', asks);
+    const other = makeBoardEntry('b', asks);
+    t.answers.prompt = true;
+    await t.service.ensure(entry, 'ask');
+    const picks = t.service.picks(entry);
+    assert.strictEqual(t.service.picks(entry), picks);
+    assert.notStrictEqual(t.service.picks(other), picks);
+    picks.addFile('/x/a.txt');
+    picks.addFolder('/x/dir');
+    t.service.picks(other).addFile('/y/b.txt');
+    assert.ok(picks.hasFile('/x/a.txt') && picks.insideFolder('/x/dir/sub/f'));
+    await t.service.reset(entry);
+    assert.ok(!picks.hasFile('/x/a.txt') && !picks.insideFolder('/x/dir/sub/f'), 'reset clears');
+    assert.ok(t.service.picks(other).hasFile('/y/b.txt'), 'another board is untouched');
+    // a Deny clears too
+    t.answers.prompt = false;
+    picks.addFile('/x/a.txt');
+    await t.service.ensure(entry, 'ask-again');
+    assert.strictEqual(t.service.effective(entry).state, 'denied');
+    assert.ok(!picks.hasFile('/x/a.txt'), 'deny clears');
+    // reset all
+    t.service.picks(other).addFolder('/z');
+    await t.service.reset('all');
+    assert.ok(!t.service.picks(other).hasFile('/y/b.txt') && !t.service.picks(other).insideFolder('/z/q'));
   });
 
   test('describe lines per state', async () => {
     const t = createTestPermissions();
     const entry = makeBoardEntry('a', asks);
     assert.deepStrictEqual(t.service.describe(makeBoardEntry('p', {})), []);
-    assert.match(t.service.describe(entry)[0], /^Asks for \(not granted\): Read files in the open workspace folders; Run programs/);
+    assert.match(t.service.describe(entry)[0], /^Asks for \(not granted\): Read and write any file you can access\.; Run programs/);
     await t.service.ensure(entry, 'ask');
     assert.deepStrictEqual(t.service.describe(entry), ['Denied for this session']);
     t.answers.prompt = true;
@@ -210,5 +253,33 @@ suite('PermissionService', () => {
     assert.match(t.service.describe(entry)[0], /^Granted: /);
     t.trust.trusted = false;
     assert.match(t.service.describe(makeBoardEntry('ws', asks, { source: 'workspace' }))[0], /not trusted/);
+  });
+
+  test('rememberPath stores folder and file grants, shows them in the effective grant, fires a change without a reload, and reset clears them', async () => {
+    const t = createTestPermissions();
+    const entry = makeBoardEntry('a', { fileSystem: 'board' });
+    const changes: Array<string | undefined> = [];
+    t.service.onDidChange((change) => void changes.push(change.reloadMode));
+    assert.strictEqual(await t.service.rememberPath(entry, 'folder', '/x'), false, 'no stored record yet');
+    t.answers.prompt = true;
+    await t.service.ensure(entry, 'ask');
+    changes.length = 0;
+    assert.strictEqual(await t.service.rememberPath(entry, 'folder', '/x'), true);
+    assert.strictEqual(await t.service.rememberPath(entry, 'file', '/y.txt'), true);
+    assert.deepStrictEqual(changes, [undefined, undefined]);
+    const grant = t.service.effective(entry);
+    assert.deepStrictEqual([grant.folderGrants, grant.fileGrants], [['/x'], ['/y.txt']]);
+    await t.service.reset(entry);
+    assert.deepStrictEqual(t.service.effective(entry).folderGrants, []);
+  });
+
+  test('picks are per board place and cleared by a reset', async () => {
+    const t = createTestPermissions();
+    const entry = makeBoardEntry('a', { fileSystem: 'board' });
+    t.service.picks(entry).addFile('/f.txt');
+    assert.ok(t.service.picks(entry).hasFile('/f.txt'));
+    assert.ok(!t.service.picks(makeBoardEntry('other', { fileSystem: 'board' })).hasFile('/f.txt'));
+    await t.service.reset(entry);
+    assert.ok(!t.service.picks(entry).hasFile('/f.txt'));
   });
 });

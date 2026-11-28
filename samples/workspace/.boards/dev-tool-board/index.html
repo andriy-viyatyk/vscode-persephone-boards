@@ -3,54 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <title>Dev Tool Board</title>
+<link rel="stylesheet" href="board-base.css">
 <style>
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
+  body { padding: var(--p-space-xl) var(--p-space-xxl); }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
   h1 { font-weight: 600; margin: 0; }
-  .chip { padding: 1px 8px; border-radius: 10px; font-size: 0.85em; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
-  .meta { color: var(--vscode-descriptionForeground); margin-bottom: 12px; }
+  .chip { padding: 1px 8px; border-radius: 10px; font-size: 0.85em; color: var(--p-accent-text); background: var(--p-accent); }
+  .meta { color: var(--p-text-muted); margin-bottom: 12px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
-  button:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
-  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-  button.secondary:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground); }
-  button:disabled { opacity: 0.5; cursor: default; }
-  #output { box-sizing: border-box; min-height: 160px; max-height: 60vh; overflow: auto; margin: 0; padding: 8px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); color: var(--vscode-foreground); background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-panel-border); white-space: pre-wrap; }
-  #output div.stderr { color: var(--vscode-errorForeground); }
-  #output div.note { color: var(--vscode-descriptionForeground); }
+  #output { min-height: 160px; max-height: 60vh; overflow: auto; margin: 0; padding: 8px; background: var(--p-bg-dark); border: 1px solid var(--p-border); white-space: pre-wrap; }
+  #output div.stderr { color: var(--p-error); }
+  #output div.note { color: var(--p-text-muted); }
   #result { margin-top: 8px; min-height: 1.4em; }
-  #result.bad { color: var(--vscode-errorForeground); }
-  #nofeature { border: 1px solid var(--vscode-panel-border); border-left: 3px solid var(--vscode-editorWarning-foreground); padding: 8px 16px; max-width: 640px; }
-  #nofeature h2 { margin: 4px 0 8px; font-size: 1.1em; }
-  #summary { color: var(--vscode-descriptionForeground); margin-bottom: 12px; }
+  #result.bad { color: var(--p-error); }
+  #summary { color: var(--p-text-muted); margin-bottom: 12px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header><h1>Dev Tool Board</h1><span class="chip" id="status">idle</span></header>
 <div class="meta" id="meta"></div>
-<div id="summary" hidden></div>
-
-<div id="nofeature" hidden>
-  <h2>This board needs the execute permission</h2>
-  <p>It cannot run anything right now. Possible reasons:</p>
-  <ul>
-    <li>the permission was not granted yet;</li>
-    <li>you denied it (that lasts until the window is reloaded or the board is opened again);</li>
-    <li>the workspace is in Restricted Mode (trust the workspace to allow it).</li>
-  </ul>
-  <p>Open the board again from the Boards view to be asked again, or run
-  <strong>Persephone Boards: Reset Board Permissions...</strong> and open it afterwards.</p>
-</div>
+<div id="summary"></div>
 
 <main id="main">
   <div class="toolbar">
-    <button id="runScript">Run script</button>
-    <button id="runFail" class="secondary">Run failing script</button>
-    <button id="runGit" class="secondary">Run git --version</button>
-    <button id="cancel" class="secondary" disabled>Cancel</button>
-    <button id="clear" class="secondary">Clear</button>
-    <button id="openSettings" class="secondary" hidden>Settings...</button>
+    <button id="runScript" class="p-btn primary">Run script</button>
+    <button id="runFail" class="p-btn">Run failing script</button>
+    <button id="runGit" class="p-btn">Run git --version</button>
+    <button id="cancel" class="p-btn" disabled>Cancel</button>
+    <button id="clear" class="p-btn">Clear</button>
   </div>
   <div id="output" aria-live="polite"></div>
   <div id="result"></div>
@@ -61,23 +42,14 @@
   const $ = (id) => document.getElementById(id);
   const MAX_LINES = 2000;
   const runButtons = [$('runScript'), $('runFail'), $('runGit')];
+  const P = persephone;
 
-  if (!boardApi.has('execute')) {
-    $('nofeature').hidden = false;
-    $('main').querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    $('status').textContent = 'no permission';
-    return;
-  }
-
-  const execute = boardApi.execute;
-  const settings = boardApi.has('settings') ? boardApi.settings : undefined;
   const config = { lines: 12, delayMs: 500, mode: 'normal' };
   const output = $('output');
+  const decoder = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   let current;
 
-  execute.info().then((info) => {
-    $('meta').textContent = 'Platform: ' + info.platform + ' | shell: ' + info.shell;
-  }, () => {});
+  $('meta').textContent = 'Platform: ' + (navigator.userAgent.match(/Windows|Mac OS X|Linux/) || ['unknown'])[0];
 
   function scriptArgs() {
     const args = ['--lines', String(config.lines), '--delay', String(config.delayMs)];
@@ -88,25 +60,24 @@
   function refreshConfig() {
     $('runScript').textContent = 'Run script (' + config.lines + ' x ' + config.delayMs + ' ms' + (config.mode === 'fail' ? ', fail' : '') + ')';
     $('summary').textContent = 'Settings: ' + config.lines + ' lines, ' + config.delayMs + ' ms, mode ' + config.mode
-      + '. A change during a run applies to the next run.';
+      + '. Change these on the Board Settings page; a change during a run applies to the next run.';
   }
 
+  // The enum settings are strings; numbers are parsed here and keep the default when they do not parse.
   function applyValue(id, value) {
-    if (id === 'lines' || id === 'delayMs') { if (typeof value === 'number') { config[id] = value; } }
-    else if (id === 'mode') { if (typeof value === 'string') { config.mode = value; } }
+    if (id === 'lines' || id === 'delayMs') {
+      const number = Number(value);
+      if (Number.isFinite(number)) { config[id] = number; }
+    } else if (id === 'mode' && typeof value === 'string') {
+      config.mode = value;
+    }
   }
 
-  if (settings) {
-    $('summary').hidden = false;
-    $('openSettings').hidden = false;
-    $('openSettings').addEventListener('click', () => { settings.openPage().catch(showError); });
-    settings.getAll().then((all) => {
-      Object.keys(all).forEach((id) => applyValue(id, all[id]));
-      refreshConfig();
-    }, () => {});
-    settings.onChange((change) => { applyValue(change.id, change.value); refreshConfig(); });
-    refreshConfig();
-  }
+  // allSettled: a stored value that no longer matches its declaration rejects (Persephone semantics); the other settings still apply.
+  Promise.allSettled(['lines', 'delayMs', 'mode'].map((id) => P.settings.get(id).then((value) => applyValue(id, value))))
+    .then(refreshConfig);
+  P.settings.onChange((change) => { applyValue(change.id, change.value); refreshConfig(); });
+  refreshConfig();
 
   function setStatus(text) { $('status').textContent = text; }
 
@@ -126,73 +97,67 @@
     if (nearBottom) { output.scrollTop = output.scrollHeight; }
   }
 
-  function onOutput(chunk) {
-    const cls = chunk.stream === 'stderr' ? 'stderr' : '';
-    chunk.text.replace(/\r?\n$/, '').split(/\r?\n/).forEach((line) => addLine(line, cls));
+  function addChunk(stream, chunk) {
+    const text = decoder[stream].decode(chunk, { stream: true });
+    if (text === '') { return; }
+    text.replace(/\r?\n$/, '').split(/\r?\n/).forEach((line) => addLine(line, stream === 'stderr' ? 'stderr' : ''));
   }
 
-  function showResult(r) {
-    // cancelled / timedOut first: a killed process reports exit code 1 on Windows.
-    let state;
-    let bad = false;
-    const parts = [];
-    if (r.cancelled) { state = 'cancelled'; parts.push('cancelled'); }
-    else if (r.timedOut) { state = 'timed out'; bad = true; parts.push('timed out'); }
-    else if (r.exitCode === 0) { state = 'finished'; parts.push('exit code 0'); }
-    else { state = 'failed'; bad = true; parts.push('exit code ' + r.exitCode); }
-    if (r.signal) { parts.push('signal ' + r.signal); }
-    parts.push((r.durationMs / 1000).toFixed(1) + ' s');
-    if (r.stdoutTruncated || r.stderrTruncated) { parts.push('output truncated'); }
+  function showResult(state, parts, bad) {
     setStatus(state);
     $('result').textContent = parts.join(' | ');
     $('result').className = bad ? 'bad' : '';
   }
 
-  function showError(error) {
-    const code = error && error.code ? error.code : 'error';
-    addLine(code + ': ' + (error && error.message ? error.message : String(error)), 'stderr');
-  }
-
-  function start(label, begin) {
+  // One handle per run: stdout/stderr stream into the log, exit and error end the run.
+  function runHandle(label, handle) {
     $('result').textContent = '';
     $('result').className = '';
     addLine('$ ' + label, 'note');
     setRunning(true);
     setStatus('running');
-    let handle;
-    try {
-      handle = begin();
-    } catch (error) {
-      showError(error);
-      setStatus('failed');
+    const startedAt = performance.now();
+    let cancelled = false;
+    let ended = false;
+    current = { cancel: () => { cancelled = true; handle.kill(); } };
+    const end = () => {
+      ended = true;
+      current = undefined;
       setRunning(false);
-      return;
-    }
-    current = handle;
-    handle.done.then(showResult, (error) => {
-      if (error && error.code === 'not-found' && label.startsWith('git')) {
-        addLine('git is not installed here', 'stderr');
-      } else {
-        showError(error);
-      }
-      setStatus('failed');
-    }).finally(() => {
-      if (current === handle) { current = undefined; }
-      setRunning(false);
+    };
+    handle.on('stdout', (chunk) => addChunk('stdout', chunk));
+    handle.on('stderr', (chunk) => addChunk('stderr', chunk));
+    handle.on('exit', ({ code, signal }) => {
+      if (ended) { return; }
+      const parts = [];
+      let state;
+      let bad = false;
+      // cancelled first: a killed process reports a non-zero exit code.
+      if (cancelled) { state = 'cancelled'; parts.push('cancelled'); }
+      else if (code === 0) { state = 'finished'; parts.push('exit code 0'); }
+      else { state = 'failed'; bad = true; parts.push('exit code ' + code); }
+      if (signal) { parts.push('signal ' + signal); }
+      parts.push(((performance.now() - startedAt) / 1000).toFixed(1) + ' s');
+      showResult(state, parts, bad);
+      end();
+    });
+    // Spawn failures and permission denials (permission-denied: "execute" ...) arrive here.
+    handle.on('error', ({ message }) => {
+      if (ended) { return; }
+      addLine(message, 'stderr');
+      showResult('failed', ['error'], true);
+      end();
     });
   }
 
   $('runScript').addEventListener('click', () => {
     const args = scriptArgs();
-    start('ticker.js ' + args.join(' '), () => execute.runNode('scripts/ticker.js', args, { root: 'board', onOutput }));
+    runHandle('ticker.js ' + args.join(' '), P.executeNode('scripts/ticker.js', args));
   });
-  $('runFail').addEventListener('click', () => start('ticker.js --lines 5 --delay 300 --fail', () =>
-    execute.runNode('scripts/ticker.js', ['--lines', '5', '--delay', '300', '--fail'], { root: 'board', onOutput })));
-  $('runGit').addEventListener('click', () => start('git --version', () =>
-    execute.run('git', ['--version'], { root: 'board', onOutput })));
-  $('cancel').addEventListener('click', () => {
-    if (current) { current.cancel().catch(showError); }
-  });
+  $('runFail').addEventListener('click', () => runHandle('ticker.js --lines 5 --delay 300 --fail',
+    P.executeNode('scripts/ticker.js', ['--lines', '5', '--delay', '300', '--fail'])));
+  $('runGit').addEventListener('click', () => runHandle('git --version', P.execute('git --version', { name: 'git version' })));
+  $('cancel').addEventListener('click', () => { if (current) { current.cancel(); } });
   $('clear').addEventListener('click', () => {
     output.textContent = '';
     $('result').textContent = '';

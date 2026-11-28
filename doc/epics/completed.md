@@ -4,6 +4,16 @@ Completed epics with their task lists, newest first.
 
 ## 2026-11-28
 
+- **EPIC-008** — [Persephone-Compatible Board API](EPIC-008.md)
+  - [x] US-037: [Subset contract (bridge version, member list, absent list)](../tasks/US-037-subset-contract/README.md)
+  - [x] US-038: [Manifest and permissions on Persephone semantics](../tasks/US-038-manifest-permissions/README.md)
+  - [x] US-039: [`window.persephone` core, settings, storage and `--p-*` theme](../tasks/US-039-persephone-core/README.md)
+  - [x] US-040: [Editor boards (`getFilePath`, `host.*`, page lifecycle)](../tasks/US-040-editor-boards/README.md)
+  - [x] US-041: [Files, dialogs, remembered grants, opening](../tasks/US-041-files-opening/README.md)
+  - [x] US-042: [Processes and network](../tasks/US-042-processes-network/README.md)
+  - [x] US-043: [Board AI vision (`persephone.aiVision` in the `call` tree)](../tasks/US-043-board-ai-vision/README.md)
+  - [x] US-044: [Migration (samples, Tasks board, templates, guides; remove `boardApi`)](../tasks/US-044-migration/README.md)
+  - [x] US-045: Exit check in VS Code (Persephone run left to the user)
 - **EPIC-007** — [Vision via Isolated Test Instance](EPIC-007.md)
   - [x] US-031: [Minimum VS Code 1.106; image results in the chat tool](../tasks/US-031-vscode-1106-images/README.md)
   - [x] US-032: [`TestInstance`: launcher, CDP client, `testInstance` node](../tasks/US-032-test-instance/README.md)

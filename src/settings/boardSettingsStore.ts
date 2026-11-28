@@ -1,20 +1,10 @@
-// One job: persist board setting values. Plain values: one record per board id in a Memento, holding only
-// what was explicitly set. Secrets: SecretStorage, keyed by board place (id + folder key) so a clone that
-// declares the same id cannot read them. Takes narrow ports so tests can fake them. Pure of `vscode` at runtime.
-import { createHash } from 'node:crypto';
+// One job: persist board setting values: one record per board id in a Memento, holding only what was
+// explicitly set. Takes a narrow port so tests can fake it. Pure of `vscode` at runtime.
 import type * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { BoardSettingValue } from '../board/boardSettings';
-import { grantKeyFor } from '../permissions/grantStore';
 
 const RECORD_PREFIX = 'persephoneBoards.settings.';
-const SECRET_PREFIX = 'persephoneBoards.secret.';
-
-export interface SecretsPort {
-  get(key: string): Thenable<string | undefined>;
-  store(key: string, value: string): Thenable<void>;
-  delete(key: string): Thenable<void>;
-}
 
 type StoredRecord = Record<string, unknown>;
 type EntryRef = Pick<BoardEntry, 'id' | 'key'>;
@@ -27,16 +17,7 @@ export function ownStoredValue(record: StoredRecord, id: string): unknown {
 export class BoardSettingsStore {
   private readonly queues = new Map<string, Promise<unknown>>();
 
-  constructor(
-    private readonly memento: Pick<vscode.Memento, 'get' | 'update'>,
-    private readonly secrets: SecretsPort,
-  ) {}
-
-  /** The SecretStorage key of one secret: place-bound (the same place key the grants use). */
-  secretKey(entry: EntryRef, settingId: string): string {
-    const place = createHash('sha256').update(grantKeyFor(entry)).digest('hex').slice(0, 16);
-    return `${SECRET_PREFIX}${place}.${settingId}`;
-  }
+  constructor(private readonly memento: Pick<vscode.Memento, 'get' | 'update'>) {}
 
   /** The explicitly set plain values of the board (a copy). */
   readRecord(entry: EntryRef): Promise<StoredRecord> {
@@ -85,44 +66,6 @@ export class BoardSettingsStore {
         await this.memento.update(RECORD_PREFIX + entry.id, undefined);
       }
       return record;
-    });
-  }
-
-  getSecret(entry: EntryRef, settingId: string): Promise<string | undefined> {
-    return this.enqueue(entry.id, async () => (await this.secrets.get(this.secretKey(entry, settingId))) ?? undefined);
-  }
-
-  /** Same contract as `writeValue`; an empty string deletes the secret (empty means "not set"). */
-  writeSecret(
-    entry: EntryRef,
-    settingId: string,
-    value: string,
-    skipIf?: (previous: string | undefined) => boolean,
-  ): Promise<{ written: boolean; previous: string | undefined }> {
-    return this.enqueue(entry.id, async () => {
-      const key = this.secretKey(entry, settingId);
-      const previous = (await this.secrets.get(key)) ?? undefined;
-      if (skipIf?.(previous)) {
-        return { written: false, previous };
-      }
-      if (value === '') {
-        await this.secrets.delete(key);
-      } else {
-        await this.secrets.store(key, value);
-      }
-      return { written: true, previous };
-    });
-  }
-
-  /** Resolves with the secret that was stored. */
-  deleteSecret(entry: EntryRef, settingId: string): Promise<string | undefined> {
-    return this.enqueue(entry.id, async () => {
-      const key = this.secretKey(entry, settingId);
-      const previous = (await this.secrets.get(key)) ?? undefined;
-      if (previous !== undefined) {
-        await this.secrets.delete(key);
-      }
-      return previous;
     });
   }
 

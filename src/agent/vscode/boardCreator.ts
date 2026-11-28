@@ -3,7 +3,7 @@
 import * as vscode from 'vscode';
 import type { BoardRegistry } from '../../board/boardRegistry';
 import { folderKey } from '../../board/boardSources';
-import { DEFAULT_FILE_MASK, TEMPLATES, renderTemplateText, type TemplateName } from '../boardTemplates';
+import { DEFAULT_FILE_MASK, SHARED_DIRECTORY, SHARED_FILES, TEMPLATES, renderTemplateText, type TemplateName } from '../boardTemplates';
 import type { CreateOutcome } from '../nodes/boardsNode';
 import { REAL_TIMERS, waitWithTimeout, type Timers } from '../waitFor';
 
@@ -70,6 +70,12 @@ export async function createBoardFromTemplate(
     contents.push({ file, text: renderTemplateText(raw.replace(/\r\n/g, '\n'), tokens) });
   }
 
+  for (const file of SHARED_FILES) {
+    // Shared files are written as they are: no token substitution, no line-ending change.
+    const source = vscode.Uri.joinPath(deps.extensionUri, 'templates', SHARED_DIRECTORY, file);
+    contents.push({ file, text: decoder.decode(await vscode.workspace.fs.readFile(source)) });
+  }
+
   await vscode.workspace.fs.createDirectory(folder);
   try {
     for (const { file, text } of contents) {
@@ -107,6 +113,6 @@ export async function createBoardFromTemplate(
     registered: entry !== undefined,
     status: entry?.status ?? 'ok',
     issues: (entry?.issues ?? []).map((issue) => ({ ...(issue.field !== undefined ? { field: issue.field } : {}), message: issue.message })),
-    files: [...template.files],
+    files: [...template.files, ...SHARED_FILES],
   };
 }

@@ -14,7 +14,6 @@ import type { BoardLogger } from '../../board/boardEntry';
 import { parseBoardManifest } from '../../board/boardManifest';
 import { BoardRegistry } from '../../board/boardRegistry';
 import { BoardStateStore } from '../../bridge/boardStateStore';
-import { boardFeatures, buildBootMeta } from '../../bridge/bootContext';
 import type { BridgeServices } from '../../bridge/bridgeMethods';
 import { PageRegistry } from '../../debug/pageRegistry';
 import { ProcessRegistry } from '../../execute/processRegistry';
@@ -93,10 +92,6 @@ suite('boards node integration (real boards, pages and templates)', () => {
     const processes = new ProcessRegistry();
     const hooks: BoardPanelHooks = {
       beforeLoad: (entry, hostContext) => permissions.service.ensure(entry, hostContext.mode ?? 'ask'),
-      headFragments: (entry, hostContext) => [
-        buildBootMeta({ themeKind: services.themeKind(), features: boardFeatures(hostContext.kind, permissions.service.effective(entry), entry) }),
-      ],
-      networkAccess: (entry) => permissions.service.effective(entry).effective.network,
       attach: (panel, entry, hostContext, page) =>
         attachBoardBridge(panel, entry, hostContext, services, log, {
           processes,
@@ -170,7 +165,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
     assert.strictEqual(created.id, `local/${name}`);
     assert.strictEqual(created.source, 'workspace');
     assert.strictEqual(created.folder.toLowerCase(), path.join(tmpWorkspace, '.boards', name).toLowerCase());
-    assert.deepStrictEqual(created.files, ['board-manifest.json', 'index.html', 'app.js']);
+    assert.deepStrictEqual(created.files, ['board-manifest.json', 'index.html', 'app.js', 'board-base.css']);
     const entry = registry.list().find((candidate) => candidate.name === name);
     assert.ok(entry && entry.status === 'ok' && entry.hasEntryHtml);
     const written = fs.readFileSync(path.join(tmpWorkspace, '.boards', name, 'board-manifest.json'), 'utf8');
@@ -182,7 +177,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
     assert.deepStrictEqual(summary.permissions.requested, []);
     assert.strictEqual(summary.author, 'local');
     const listing = await boards.aiVision.index(name).files();
-    assert.deepStrictEqual(listing.items.map((item: any) => item.path), ['app.js', 'board-manifest.json', 'index.html']);
+    assert.deepStrictEqual(listing.items.map((item: any) => item.path), ['app.js', 'board-base.css', 'board-manifest.json', 'index.html']);
     assert.ok(fs.readdirSync(path.join(TEMPLATES_DIR, template)).length === 3);
   }
 
@@ -292,7 +287,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
   test('list and search find a board written with plain file tools, with no watcher wait', async () => {
     const folder = path.join(tmpWorkspace, '.boards', 'by-hand');
     fs.mkdirSync(folder, { recursive: true });
-    fs.writeFileSync(path.join(folder, 'board-manifest.json'), JSON.stringify({ schemaVersion: 1, name: 'by-hand', description: 'handmade', permissions: {} }));
+    fs.writeFileSync(path.join(folder, 'board-manifest.json'), JSON.stringify({ schemaVersion: 1, name: 'by-hand', description: 'handmade', minBridgeVersion: '1.30.0', permissions: {} }));
     const found: any = await boards.search('handmade');
     assert.deepStrictEqual(found.items.map((item: any) => item.ref), ['by-hand']);
     assert.strictEqual(found.items[0].status, 'noEntry');

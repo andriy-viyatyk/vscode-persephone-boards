@@ -23,7 +23,11 @@ export function recordOfPage(page: LivePage): PageRecord {
     visible: page.visible,
     loaded: page.loaded,
     errorCount: page.read({ minLevel: 'error' }).entries.filter((entry) => entry.level === 'error').length,
+    app: page.app.exposed,
   };
+  if (record.app) {
+    record.appVersion = page.app.version;
+  }
   if (page.file) {
     record.file = fileLabel(page.file);
   }
@@ -85,6 +89,7 @@ export function createVsCodePagesPort(deps: VsCodePagesPortDeps): PagesPort {
     waitFor: (id, args) => waitForInPage(page(id), args),
     eval: (id, code, options) => evalInPage(page(id), code, options),
     reload: (id) => deps.reloader.reloadPage(id),
+    app: (id) => pages.get(id)?.app.proxy,
     frameOf: (id) => {
       const found = page(id);
       return { ...(found.build !== undefined ? { build: found.build } : {}), visible: found.visible, loaded: found.loaded };

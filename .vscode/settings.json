@@ -3,5 +3,11 @@
   "search.exclude": {
     "dist": true,
     "out": true
+  },
+  "persephoneBoards.editorAssociations": {
+    "active-work.md": "Persephone Boards/Tasks Board"
+  },
+  "workbench.editorAssociations": {
+    "active-work.md": "persephoneBoards.editor"
   }
 }

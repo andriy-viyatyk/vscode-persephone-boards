@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>persephone files</title>
+</head>
+<body>
+<p>persephone files fixture</p>
+<script>
+(async () => {
+  const report = {};
+  const P = window.persephone;
+  const fail = async (promise) => {
+    try {
+      await promise;
+      return { ok: true };
+    } catch (error) {
+      return { code: error.code, message: error.message };
+    }
+  };
+  const step = (name) => P.storage.set('__step', name);
+  try {
+    await step('start');
+    report.utf8 = await P.readFile('a.txt');
+    report.base64 = await P.readFile('a.txt', { encoding: 'base64' });
+    const bytes = await P.readFile('bin.dat', { encoding: 'binary' });
+    report.binary = { isU8: bytes instanceof Uint8Array, values: Array.from(bytes) };
+    await step('read');
+    await P.writeFile('out/bytes.bin', new Uint8Array([9, 0, 255, 128]), { encoding: 'binary' });
+    await P.writeFile('out/text.txt', 'héllo');
+    await step('write');
+    const first = await P.listFolder('many', { limit: 2 });
+    const second = await P.listFolder('many', { limit: 2, cursor: first.nextCursor });
+    const third = await P.listFolder('many', { limit: 2, cursor: second.nextCursor });
+    report.paging = [first.entries.length, second.entries.length, third.entries.length, typeof first.nextCursor, typeof third.nextCursor];
+    await step('list');
+    report.access = [await P.getFileAccess('a.txt'), await P.getFileAccess('../outside.txt')];
+    report.missing = await fail(P.readFile('nope.txt'));
+    report.folder = await fail(P.readFile('many'));
+    report.outside = await fail(P.readFile('../outside.txt'));
+    report.badEncoding = await fail(P.readFile('a.txt', { encoding: 'latin1' }));
+    await step('errors');
+    const received = new Promise((resolve) => {
+      P.watch('watched', (batch) => {
+        if (batch.changes.some((change) => change.path.endsWith('new.txt'))) {
+          resolve(batch);
+        }
+      }, { debounceMs: 50 });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await P.storage.set('__watching', true);
+    report.watch = (await received).changes.map((change) => change.type);
+    await step('watched');
+    report.contentId = await P.openContent({ editor: 'md-view', title: 'Fixture Report', content: '# hi' });
+    const listing = await P.listFolder('.');
+    const target = listing.entries.find((entry) => entry.name === 'a.txt');
+    await P.openRawLink(target.path, { revealLine: 2 });
+  } catch (error) {
+    report.failure = String(error && error.stack || error);
+  }
+  await P.storage.set('__report', JSON.parse(JSON.stringify(report)));
+})();
+</script>
+</body>
+</html>

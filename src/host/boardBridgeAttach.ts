@@ -1,52 +1,83 @@
 import type * as childProcess from 'node:child_process';
 import * as nodeFs from 'node:fs/promises';
+import * as nodeOs from 'node:os';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import { BoardBridge, type BridgeErrorInfo, type BridgeLog } from '../bridge/boardBridge';
 import { BoardDocumentSync } from '../bridge/boardDocumentSync';
-import { boardFeatures } from '../bridge/bootContext';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../bridge/bridgeMethods';
-import { BridgeFailure, SETTINGS_CHANGE_EVENT } from '../bridge/protocol';
-import { createDocumentMethods } from '../bridge/documentMethods';
-import { createExecuteMethods, type BoardExecutePort } from '../bridge/executeMethods';
-import { createSettingsMethods, type BoardSettingsPort } from '../bridge/settingsMethods';
-import { createFsMethods, type BoardFsPort } from '../bridge/fsMethods';
-import { createNetworkMethods, type BoardNetworkPort } from '../bridge/networkMethods';
-import { resolveRunPaths } from '../execute/executePaths';
-import { ExecuteSession } from '../execute/executeSession';
+import { HOST_BYTES_AS_BASE64, PERSEPHONE_CONTENT_EVENT, PERSEPHONE_VISIBILITY_EVENT, SETTINGS_CHANGE_EVENT } from '../bridge/protocol';
+import { hostedFilePath } from '../bridge/hostedFile';
+import { createPersephoneHostMethods } from '../bridge/persephoneHostMethods';
+import { isContentHost } from '../board/contentHostGate';
+import { createAppMethods } from '../bridge/appMethods';
+import { createPersephoneSettingsMethods } from '../bridge/persephoneSettingsMethods';
+import { createVarsMethods } from '../bridge/varsMethods';
+import { createPersephoneExecuteMethods, type BoardJobsPort } from '../bridge/persephoneExecuteMethods';
+import { createPersephoneFetchMethods, type BoardFetchPort } from '../bridge/persephoneFetchMethods';
+import { boardDataPath } from '../execute/boardDataPath';
+import { JobSession } from '../execute/jobSession';
 import { ProcessRegistry } from '../execute/processRegistry';
 import type { TreeKiller } from '../execute/processRunner';
-import { BoardFs } from '../fs/boardFs';
-import { PathGuard } from '../fs/pathGuard';
-import { createWorkspaceRootsProvider, type FsRootsProvider } from '../fs/workspaceRoots';
 import type { LookupFunction } from '../network/checkedLookup';
 import { FetchSession } from '../network/fetchSession';
+import { createPersephoneFileMethods } from '../bridge/persephoneFileMethods';
+import { createPersephoneOpenMethods, type ContentOpenerPort, type LinkOpenerPort } from '../bridge/persephoneOpenMethods';
+import { BoardFileAccess } from '../files/boardFileAccess';
+import type { CommonFolderRoots } from '../files/commonFolders';
+import { createVsCodeFileDialogs, type FileDialogsPort } from '../files/fileDialogs';
+import type { TrashPort } from '../files/fileOps';
+import { FolderCursorStore } from '../files/folderCursors';
+import { FolderLister } from '../files/folderListing';
+import { PathWatchHub, type WatcherSource } from '../files/pathWatchHub';
+import { vsCodeRememberPrompt, type RememberPromptPort } from '../files/rememberPrompt';
+import { createVsCodeWatcherSource } from '../files/watcherSource';
+import { VsCodeContentOpener } from '../opening/contentOpener';
+import { VsCodeLinkOpener } from '../opening/linkOpener';
+import { BoardNotifier } from './boardNotifier';
 import type { BoardHostContext } from './boardPanelHooks';
+import type { PageVisibilitySource } from './pageVisibilitySource';
 
 export interface AttachOptions {
-  /** Test seam for the document event debounce. */
+  /** Test seam for the content-change debounce. */
   documentDebounceMs?: number;
   /** Test seam: extra methods appended to the method table. `extension.ts` never passes it. */
   extraMethods?: readonly BridgeMethod[];
-  /** Test seam: the folders the `fs` scopes reach (default: the open workspace folders). `extension.ts` never passes it. */
-  fsRoots?: FsRootsProvider;
-  /** Test seam for the `fs.change` debounce. */
-  fsWatchDebounceMs?: number;
   /** Every live run of every panel (the extension's one registry, killed on deactivation). Default: a private one. */
   processes?: ProcessRegistry;
-  /** Test seam for the `execute` runs: platform, fake spawn / killer, output flush interval. */
+  /** Test seam for the `persephone.execute` jobs: platform, fake spawn / killer, output flush interval. */
   execute?: {
     platform?: NodeJS.Platform;
     spawn?: typeof childProcess.spawn;
     killer?: TreeKiller;
     flushMs?: number;
+    /** The flow-control window of `persephone.execute` output. */
+    windowHigh?: number;
+    windowLow?: number;
   };
-  /** Version of this extension, for the default `user-agent` of `network.fetch` (`extension.ts` passes it). */
+  /** The extension's global storage folder: `PERSEPHONE_BOARD_DATA` of a job is a per-board folder below it (not set without it). */
+  boardDataRoot?: string;
+  /** Version of this extension, for the default `user-agent` of `persephone.fetch` (`extension.ts` passes it). */
   extensionVersion?: string;
-  /** Test seam for `network.fetch`: a replacement `lookup` and the proxy hint. */
+  /** Test seam for `persephone.fetch`: a replacement `lookup` and the proxy hint. */
   network?: { lookup?: LookupFunction; proxyHint?: () => boolean };
+  /** The ports behind the file and opening members of `window.persephone` (US-041); `extension.ts` passes the real ones, tests pass fakes. */
+  files?: {
+    dialogs?: FileDialogsPort;
+    prompt?: RememberPromptPort;
+    trash?: TrashPort;
+    link?: LinkOpenerPort;
+    content?: ContentOpenerPort;
+    watcherSource?: WatcherSource;
+    platform?: NodeJS.Platform;
+  };
   /** Receives every failed bridge call of this page (the debug buffer; `extension.ts` passes it). */
   onBridgeError?: (info: BridgeErrorInfo) => void;
+}
+
+/** Dialog start folders when the host did not supply the real ones (tests): the VS Code user folder is unknown. */
+function fallbackDialogRoots(): CommonFolderRoots {
+  return { home: nodeOs.homedir(), tmp: nodeOs.tmpdir(), userData: nodeOs.tmpdir(), appData: nodeOs.tmpdir(), appRoot: vscode.env.appRoot };
 }
 
 /** A proxy looks configured: the `http.proxy` setting or a proxy environment variable. */
@@ -58,88 +89,51 @@ export function proxyLooksConfigured(): boolean {
   return ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'].some((name) => (process.env[name] ?? '') !== '');
 }
 
-/** Builds the page's bridge; only editor hosts also get the `document` methods and their sync (tabs and views do not). */
+/** Builds the page's bridge; only a content host also gets a document sync (tabs, views and simple editors do not). */
 export function attachBoardBridge(
-  panel: Pick<vscode.WebviewPanel, 'webview'>,
+  panel: Pick<vscode.WebviewPanel, 'webview'> & { readonly visibility?: PageVisibilitySource },
   entry: BoardEntry,
   host: BoardHostContext,
   services: BridgeServices,
   log: BridgeLog,
   options: AttachOptions = {},
 ): vscode.Disposable {
-  // Evaluated per `hello`, so a reload (or a grant change) never leaves a stale list.
-  const panelServices: BridgeServices = {
-    ...services,
-    features: () => boardFeatures(host.kind, services.permissions.effective(entry), entry),
-  };
+  // The ports below post through the bridge, which needs them to be built: assigned once, after them.
+  // eslint-disable-next-line prefer-const
   let bridge: BoardBridge;
   const extraMethods = options.extraMethods ?? [];
-  const roots = options.fsRoots ?? createWorkspaceRootsProvider();
 
-  // `fs` is allocated on its first call: panels of boards without it create nothing and subscribe to nothing.
-  let boardFs: BoardFs | undefined;
-  const ensureFs = (): BoardFs =>
-    (boardFs ??= new BoardFs({
-      entry,
-      roots,
-      post: (event, data) => bridge.post(event, data),
-      isAllowed: () => services.permissions.effective(entry).allows('fs.read'),
-      log,
-      watchDebounceMs: options.fsWatchDebounceMs,
-    }));
-  const fsPort: BoardFsPort = {
-    info: (access) => ensureFs().info(access),
-    stat: (access, path) => ensureFs().stat(access, path),
-    readDirectory: (access, path) => ensureFs().readDirectory(access, path),
-    findFiles: (access, params) => ensureFs().findFiles(access, params),
-    readText: (access, path, maxBytes) => ensureFs().readText(access, path, maxBytes),
-    writeText: (access, path, text, createParents) => ensureFs().writeText(access, path, text, createParents),
-    watch: (access, pattern, base) => ensureFs().watch(access, pattern, base),
-    unwatch: (watchId) => boardFs?.unwatch(watchId),
-    openInEditor: (access, path, openOptions) => ensureFs().openInEditor(access, path, openOptions),
-  };
-  // `execute` is allocated on its first call too. The registry is shared by all panels (deactivation kills it).
+  // `persephone.execute` jobs share one registry of all panels (deactivation kills it); the session is allocated on first use.
   const processes = options.processes ?? new ProcessRegistry();
   const platform = options.execute?.platform ?? process.platform;
-  let execute: ExecuteSession | undefined;
-  const ensureExecute = (): ExecuteSession => {
-    if (execute) {
-      return execute;
-    }
-    const guard = new PathGuard(
-      { realpath: (path) => nodeFs.realpath(path), lstat: (path) => nodeFs.lstat(path) },
-      { boardRoot: () => roots.boardRoot(entry), workspaceRoots: () => roots.workspaceRoots() },
-      platform,
-      (message) => log.warn(message),
-    );
-    execute = new ExecuteSession({
+  let jobs: JobSession | undefined;
+  const ensureJobs = (): JobSession =>
+    (jobs ??= new JobSession({
       boardName: entry.name,
       registry: processes,
       post: (event, data) => bridge.post(event, data),
       isAllowed: () => services.permissions.effective(entry).allows('execute'),
+      explainDenial: () => services.permissions.effective(entry).explainDenial('execute'),
       log,
-      resolve: (request) =>
-        resolveRunPaths(request, {
-          guard,
-          roots: { workspaceRoots: () => roots.workspaceRoots() },
-          platform,
-          stat: (path) => nodeFs.stat(path),
-          warn: (message) => log.warn(message),
-        }),
-      folders: () => roots.workspaceRoots().map((root) => root.name),
+      boardFolder: entry.folder.scheme === 'file' ? entry.folder.fsPath : undefined,
+      boardDataPath: options.boardDataRoot === undefined ? undefined : boardDataPath(options.boardDataRoot, entry.id),
       platform,
       spawn: options.execute?.spawn,
       killer: options.execute?.killer,
       flushMs: options.execute?.flushMs,
-    });
-    return execute;
+      windowHigh: options.execute?.windowHigh,
+      windowLow: options.execute?.windowLow,
+      bytesAsBase64: HOST_BYTES_AS_BASE64,
+    }));
+  const jobsPort: BoardJobsPort = {
+    start: (request) => ensureJobs().start(request),
+    stdin: (jobId, data) => jobs?.stdin(jobId, data),
+    endStdin: (jobId) => jobs?.endStdin(jobId),
+    kill: (jobId, signal) => jobs?.kill(jobId, signal),
+    ack: (jobId, bytes) => jobs?.ack(jobId, bytes),
+    list: () => jobs?.list() ?? [],
   };
-  const executePort: BoardExecutePort = {
-    info: () => ensureExecute().info(),
-    run: (request) => ensureExecute().start(request),
-    cancel: (id) => execute?.cancel(id) ?? false,
-  };
-  // `network` is allocated on its first call too; nothing is shared between panels.
+  // `persephone.fetch` is allocated on its first call; nothing is shared between panels.
   let network: FetchSession | undefined;
   const ensureNetwork = (): FetchSession =>
     (network ??= new FetchSession({
@@ -150,72 +144,128 @@ export function attachBoardBridge(
       lookup: options.network?.lookup,
       proxyHint: options.network?.proxyHint ?? proxyLooksConfigured,
     }));
-  const networkPort: BoardNetworkPort = {
-    info: (mode) => ensureNetwork().info(mode),
-    fetch: (request, mode) => ensureNetwork().fetch(request, mode),
+  const persephoneFetchPort: BoardFetchPort = {
+    fetchBinary: (request, mode) => ensureNetwork().fetchBinary(request, mode),
     cancel: (id) => network?.cancel(id) ?? false,
   };
+  // The file and opening members of `window.persephone` (US-041). The access object is cheap; the watch hub is allocated on first use.
+  const filePlatform = options.files?.platform ?? process.platform;
+  const fileAccess = new BoardFileAccess({
+    boardRoot: () => entry.folder.fsPath,
+    grant: () => services.permissions.effective(entry),
+    picks: services.permissions.picks(entry),
+    hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.document.uri) : undefined),
+    probe: { realpath: (path) => nodeFs.realpath(path), stat: (path) => nodeFs.stat(path) },
+    platform: filePlatform,
+  });
+  const folderCursors = new FolderCursorStore();
+  let watchHub: PathWatchHub | undefined;
+  const ensureWatchHub = (): PathWatchHub =>
+    (watchHub ??= new PathWatchHub({
+      access: fileAccess,
+      grant: () => services.permissions.effective(entry),
+      source: options.files?.watcherSource ?? createVsCodeWatcherSource(),
+      timers: { set: (callback, ms) => setTimeout(callback, ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) },
+      platform: filePlatform,
+      post: (event, data) => bridge.post(event, data),
+      log,
+    }));
+  const permissionSubscription: vscode.Disposable = services.permissions.onDidChange?.((change) => {
+    if (change.matches(entry)) {
+      watchHub?.recheckAll();
+    }
+  }) ?? { dispose: () => undefined };
+  const fileMethods = createPersephoneFileMethods({
+    access: fileAccess,
+    lister: new FolderLister(fileAccess, folderCursors, filePlatform),
+    watches: ensureWatchHub,
+    dialogs: options.files?.dialogs ?? createVsCodeFileDialogs({ get: () => undefined, update: () => Promise.resolve() }, fallbackDialogRoots()),
+    prompt: options.files?.prompt ?? vsCodeRememberPrompt,
+    trash: options.files?.trash ?? { trash: (path) => Promise.resolve(vscode.workspace.fs.delete(vscode.Uri.file(path), { useTrash: true })) },
+    rememberPath: (kind, path) => services.permissions.rememberPath(entry, kind, path),
+    boardName: entry.name,
+    boardFolder: entry.folder.fsPath,
+    platform: filePlatform,
+    log,
+  });
+  const openMethods = createPersephoneOpenMethods({
+    link: options.files?.link ?? new VsCodeLinkOpener(),
+    content: options.files?.content ?? new VsCodeContentOpener(),
+  });
   // A new page has no run handles: whatever the old page started is killed (and reports nothing).
   const hooks = {
     onError: options.onBridgeError,
     onPageStart: () => {
-      boardFs?.dropWatches();
-      execute?.killAll('page reload', { silent: true });
+      watchHub?.dropAll();
+      folderCursors.clear();
+      jobs?.killAll('page reload', { silent: true });
       network?.killAll('page reload', { silent: true });
     },
   };
-  const fsDisposable: vscode.Disposable = { dispose: () => boardFs?.dispose() };
-  const executeDisposable: vscode.Disposable = {
+  const fsDisposable: vscode.Disposable = {
     dispose: () => {
-      execute?.dispose();
-      network?.dispose();
+      watchHub?.dispose();
+      folderCursors.clear();
+      permissionSubscription.dispose();
     },
   };
-  // The port is bound to this entry and this bridge (the origin): a panel is not told about its own `set`.
-  const settingsPort: BoardSettingsPort = {
-    getAll: () => services.settings.getAll(entry),
-    get: (id) => services.settings.get(entry, id),
-    set: (id, value) => services.settings.set(entry, id, value, bridge),
-    openPage: async () => {
-      if (!services.settingsPage) {
-        throw new BridgeFailure('not-found', 'the Board Settings page is not available yet');
-      }
-      await services.settingsPage.open(entry);
+  const executeDisposable: vscode.Disposable = {
+    dispose: () => {
+      jobs?.dispose();
+      network?.dispose();
     },
   };
   // Only boards with declarations listen; the subscription lives and dies with this panel.
   const settingsSubscription: vscode.Disposable =
     (entry.manifest?.manifest.settings.length ?? 0) > 0
       ? services.settings.onDidChange((event) => {
-          if (event.boardId === entry.id && event.origin !== bridge) {
+          if (event.boardId === entry.id) {
             bridge.post(SETTINGS_CHANGE_EVENT, { changes: event.changes });
           }
         })
       : { dispose: () => undefined };
+  // `window.persephone` host halves (US-039): settings, and (when the host supplies the ports) vars, notify and clipboard.
+  const persephoneMethods: BridgeMethod[] = [
+    ...createPersephoneSettingsMethods({ readStored: (target, id) => services.settings.readStored(target, id) }),
+    ...(services.persephone
+      ? [
+          ...createVarsMethods(services.persephone.vars),
+          ...createAppMethods({
+            notifier: new BoardNotifier(entry.name, services.persephone.window, log),
+            clipboard: services.persephone.clipboard,
+          }),
+        ]
+      : []),
+  ];
   const baseMethods = [
     ...BRIDGE_METHODS,
-    ...createSettingsMethods(settingsPort),
-    ...createFsMethods(fsPort),
-    ...createExecuteMethods(executePort, { platform }),
-    ...createNetworkMethods(networkPort),
+    ...persephoneMethods,
+    ...fileMethods,
+    ...openMethods,
+    ...createPersephoneExecuteMethods(jobsPort),
+    ...createPersephoneFetchMethods(persephoneFetchPort),
   ];
+  // `persephone.page.visible` follows the host's panel or view; the subscription lives and dies with this panel.
+  const visibility = panel.visibility;
+  const visibilitySubscription: vscode.Disposable =
+    visibility?.onDidChange((visible) => bridge.post(PERSEPHONE_VISIBILITY_EVENT, { visible })) ?? { dispose: () => undefined };
 
-  if (host.kind !== 'editor') {
-    bridge = new BoardBridge(panel.webview, entry, [...baseMethods, ...extraMethods], panelServices, log, hooks);
-    return vscode.Disposable.from(bridge, settingsSubscription, fsDisposable, executeDisposable);
-  }
-  const sync = new BoardDocumentSync(host.document, (event, data) => bridge.post(event, data), {
-    debounceMs: options.documentDebounceMs,
-    folders: options.fsRoots ? () => roots.workspaceRoots() : undefined,
+  const contentHost = host.kind === 'editor' && isContentHost(host.kind, entry.manifest?.manifest);
+  // The document sync exists only for a content host; a simple editor board gets the file path and no content methods.
+  const sync =
+    host.kind === 'editor' && contentHost
+      ? new BoardDocumentSync(host.document, {
+          debounceMs: options.documentDebounceMs,
+          log,
+          onContent: (change) => bridge.post(PERSEPHONE_CONTENT_EVENT, change),
+        })
+      : undefined;
+  const pageMethods = createPersephoneHostMethods({
+    hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.document.uri) : undefined),
+    contentHost: sync,
+    visible: () => visibility?.visible ?? true,
     log,
   });
-  bridge = new BoardBridge(
-    panel.webview,
-    entry,
-    [...baseMethods, ...createDocumentMethods(sync), ...extraMethods],
-    panelServices,
-    log,
-    hooks,
-  );
-  return vscode.Disposable.from(bridge, sync, settingsSubscription, fsDisposable, executeDisposable);
+  bridge = new BoardBridge(panel.webview, entry, [...baseMethods, ...pageMethods, ...extraMethods], services, log, hooks);
+  return vscode.Disposable.from(bridge, ...(sync ? [sync] : []), settingsSubscription, fsDisposable, executeDisposable, visibilitySubscription);
 }

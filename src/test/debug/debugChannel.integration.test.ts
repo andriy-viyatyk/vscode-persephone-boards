@@ -3,10 +3,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { createPersephoneHostMethods } from '../../bridge/persephoneHostMethods';
 import { BoardRegistry } from '../../board/boardRegistry';
 import { BoardBridge } from '../../bridge/boardBridge';
 import { BoardStateStore } from '../../bridge/boardStateStore';
-import { buildBootMeta } from '../../bridge/bootContext';
 import { BRIDGE_METHODS, type BridgeServices } from '../../bridge/bridgeMethods';
 import type { HostEntry } from '../../debug/debugBuffer';
 import { DebugRequestError } from '../../debug/debugRequests';
@@ -61,9 +61,8 @@ suite('Debug channel integration (real webview)', () => {
       extension.extensionUri,
       log,
       {
-        headFragments: () => [buildBootMeta({ themeKind: services.themeKind() })],
-        attach: (panel, entry, _host, page) => {
-          const bridge = new BoardBridge(panel.webview, entry, BRIDGE_METHODS, services, log, {
+                attach: (panel, entry, _host, page) => {
+          const bridge = new BoardBridge(panel.webview, entry, [...BRIDGE_METHODS, ...createPersephoneHostMethods({ hostedFilePath: () => undefined, contentHost: undefined, visible: () => true })], services, log, {
             onError: page ? (info) => page.recordBridgeError(info) : undefined,
           });
           return { dispose: () => bridge.dispose() };
@@ -96,7 +95,7 @@ suite('Debug channel integration (real webview)', () => {
     const page = await waitFor(() => pageOf('Fixture Debug'), 'the debug page');
     const entries = await waitFor(() => {
       const read = page.read().entries;
-      const wanted = ['level-error', 'inline-boom', 'rejected-on-purpose', 'Blocked by', 'missing.png', 'invalid-params'];
+      const wanted = ['level-error', 'inline-boom', 'rejected-on-purpose', 'Blocked by', 'missing.png', 'unknown-method'];
       return wanted.every((needle) => read.some((entry) => entry.text.includes(needle))) &&
         read.some((entry) => entry.kind === 'error' && (entry.text.includes('external-boom') || entry.text.startsWith('Script error.')))
         ? read
@@ -121,7 +120,7 @@ suite('Debug channel integration (real webview)', () => {
     const missing = find(entries, (entry) => entry.kind === 'resource');
     assert.ok(missing && missing.level === 'error' && missing.text.includes('missing.png'), missing?.text);
     const bridge = find(entries, (entry) => entry.kind === 'bridge');
-    assert.ok(bridge?.text.startsWith('boardApi state.get: invalid-params: '), bridge?.text);
+    assert.ok(bridge?.text.startsWith('persephone persephone.var.get: unknown-method: '), bridge?.text);
     assert.strictEqual(bridge?.level, 'error');
 
     // Concern 1: what the browser does with an exception thrown in an external script file.
@@ -132,7 +131,6 @@ suite('Debug channel integration (real webview)', () => {
     const consoleEntries = entries.filter((entry) => entry.kind === 'console');
     assert.strictEqual(consoleEntries[0].text, 'early');
     assert.ok(!entries.some((entry) => entry.text.includes('hello failed')));
-    assert.ok(!entries.some((entry) => entry.text.includes('boardApi: boot context')));
 
     assert.strictEqual(page.loaded, true);
     assert.strictEqual(page.kind, 'tab');

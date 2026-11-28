@@ -1,24 +1,22 @@
-// Pure: no `vscode` import. Builds the document a board panel renders (CSP, <base>, bootstrap).
-
-export type NetworkAccess = false | 'internet' | 'full';
+// Pure: no `vscode` import. Builds the document a board panel renders (CSP, <base>, theme style, bootstrap).
+import type { ThemeKind } from '../bridge/protocol';
+import { buildPThemeStyle } from '../theme/pThemeStyle';
 
 /**
- * The CSP applied to every board document. See US-005 Finding 2: no nonce (it would disable 'unsafe-inline').
- * `network` (the granted mode): `"internet"` widens only display loads (img, media, font) to `https:`; page fetch / XHR /
- * WebSocket stay blocked because CSP cannot filter by address (data goes through the address-checked host `network.fetch`).
- * `"full"` also widens `connect-src`. Script and style sources never widen.
+ * The CSP applied to every board document: fixed, it never widens by the granted network mode (page
+ * fetch / XHR / WebSocket stay blocked because CSP cannot filter by address; data goes through the
+ * address-checked host `network.fetch`). See US-005 Finding 2: no nonce (it would disable 'unsafe-inline').
+ * Our CSP may be no looser than Persephone's (`main/board-protocol-service.ts:66-85`) except `worker-src blob:`.
  */
-export function buildBoardCsp(cspSource: string, network: NetworkAccess = false): string {
-  const display = network === 'full' ? ' https: http:' : network === 'internet' ? ' https:' : '';
-  const connect = network === 'full' ? ' https: http: wss: ws:' : '';
+export function buildBoardCsp(cspSource: string): string {
   return [
     `default-src 'none'`,
     `script-src ${cspSource} 'unsafe-inline' 'wasm-unsafe-eval'`,
     `style-src ${cspSource} 'unsafe-inline'`,
-    `img-src ${cspSource} data: blob:${display}`,
-    `font-src ${cspSource} data:${display}`,
-    `media-src ${cspSource} blob:${display}`,
-    `connect-src ${cspSource}${connect}`,
+    `img-src ${cspSource} data: blob:`,
+    `font-src ${cspSource} data:`,
+    `media-src ${cspSource} blob:`,
+    `connect-src ${cspSource}`,
     `worker-src blob:`,
   ].join('; ');
 }
@@ -53,19 +51,23 @@ export interface BoardDocumentOptions {
   /** Webview URI of the board folder; a trailing `/` is added when missing. */
   baseHref: string;
   bootstrapSrc: string;
-  /** Extra <head> markup placed after CSP + base and before the bootstrap script. */
+  /** Theme kind known at build time; selects the kind-dependent `--p-*` values of the parse-time style (default `dark`). */
+  themeKind?: ThemeKind;
+  /** Extra <head> markup placed after CSP + base + theme style and before the bootstrap script. */
   extra?: readonly string[];
-  /** The granted network mode (default none): widens the CSP. */
-  network?: NetworkAccess;
 }
 
-/** CSP `<meta>` first, `<base>`, extra fragments, then the classic synchronous bootstrap script. */
+/**
+ * CSP `<meta>` first, `<base>`, the `--p-*` theme style (always: the first paint is themed and no board script
+ * can run before it), extra fragments, then the classic synchronous bootstrap script.
+ */
 export function buildBoardDocument(options: BoardDocumentOptions): string {
   const html = options.html.charCodeAt(0) === 0xfeff ? options.html.slice(1) : options.html;
   const base = options.baseHref.endsWith('/') ? options.baseHref : `${options.baseHref}/`;
   const fragment = [
-    `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(buildBoardCsp(options.cspSource, options.network))}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(buildBoardCsp(options.cspSource))}">`,
     `<base href="${escapeHtml(base)}">`,
+    buildPThemeStyle(options.themeKind ?? 'dark'),
     ...(options.extra ?? []),
     `<script src="${escapeHtml(options.bootstrapSrc)}"></script>`,
   ].join('');
@@ -91,15 +93,16 @@ export function errorPage(title: string, message: string, actions?: readonly Err
 
 /**
  * Shown while a tab panel waits for `beforeLoad` (the trust prompt). It persists the webview state a
- * restore needs (`boardKey`, `boardId`): the board page normally does that, but it is not loaded yet.
+ * restore needs (`boardKey`, `boardId`): the board page normally does that, but it is not loaded yet. It merges into the
+ * existing state: a replace would wipe the `pageState` a reload must keep.
  * Strict CSP: no network, no styles beyond inline, and one script allowed by nonce only.
  */
 export function waitingPage(state: { boardKey: string; boardId: string }, nonce: string): string {
-  const json = JSON.stringify(state).replace(/</g, '\u003c');
+  const json = JSON.stringify(state).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${escapeHtml(nonce)}'">
 <style>body{font-family:var(--vscode-font-family);color:var(--vscode-descriptionForeground);background:var(--vscode-editor-background);padding:16px 24px}</style>
 </head><body><p>Waiting for your answer to the permission prompt...</p>
-<script nonce="${escapeHtml(nonce)}">acquireVsCodeApi().setState(${json});</script></body></html>`;
+<script nonce="${escapeHtml(nonce)}">const vscode=acquireVsCodeApi();vscode.setState(Object.assign({},vscode.getState(),${json}));</script></body></html>`;
 }

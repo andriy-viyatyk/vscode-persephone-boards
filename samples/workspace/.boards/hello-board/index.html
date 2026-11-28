@@ -3,47 +3,43 @@
 <head>
 <meta charset="UTF-8">
 <title>Hello Board</title>
+<link rel="stylesheet" href="board-base.css">
 <style>
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
+  body { padding: var(--p-space-xl) var(--p-space-xxl); }
   h1 { font-weight: 600; margin: 0 0 4px; }
-  .meta { color: var(--vscode-descriptionForeground); margin-bottom: 20px; }
+  .meta { color: var(--p-text-muted); margin-bottom: 20px; }
   section { margin-bottom: 20px; }
   h2 { font-size: 1.1em; font-weight: 600; margin: 0 0 8px; }
   .swatches { display: flex; gap: 12px; margin-top: 8px; }
-  .swatch { width: 96px; padding: 24px 6px 6px; border: 1px solid var(--vscode-panel-border); border-radius: 4px; font-size: 0.8em; color: var(--vscode-foreground); }
-  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
-  button:hover { background: var(--vscode-button-hoverBackground); }
-  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-  button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-  textarea { box-sizing: border-box; width: 100%; max-width: 480px; min-height: 90px; font-family: var(--vscode-font-family); color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 6px; }
-  textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .swatch { width: 96px; padding: 24px 6px 6px; border: 1px solid var(--p-border); border-radius: var(--p-radius-md); font-size: 0.8em; color: var(--p-text); }
+  textarea { width: 100%; max-width: 480px; min-height: 90px; font-family: inherit; color: var(--p-text); background: var(--p-panel); border: 1px solid var(--p-border); padding: 6px; }
+  textarea:focus { border-color: var(--p-accent-hover); }
   #count { font-size: 1.6em; margin-right: 12px; }
-  .error { color: var(--vscode-errorForeground); }
 </style>
 </head>
 <body>
 <h1>Hello Board</h1>
 <div class="meta" id="meta"></div>
-<div id="missing" class="error" hidden>This host does not provide the "state" feature, so the counter and notes cannot be saved.</div>
 
 <section>
   <h2>Theme</h2>
-  <div>Current kind: <strong id="kind"></strong></div>
+  <div>Current theme: <strong id="kind"></strong> (<span id="themeId"></span>)</div>
   <div class="swatches">
-    <div class="swatch" style="background: var(--vscode-editor-background)">editor background</div>
-    <div class="swatch" style="background: var(--vscode-button-background); color: var(--vscode-button-foreground)">button background</div>
-    <div class="swatch" style="background: var(--vscode-focusBorder); color: var(--vscode-button-foreground)">focus border</div>
+    <div class="swatch" style="background: var(--p-bg)">page background</div>
+    <div class="swatch" style="background: var(--p-accent); color: var(--p-accent-text)">accent</div>
+    <div class="swatch" style="background: var(--p-accent-hover); color: var(--p-accent-text)">accent hover</div>
+    <div class="swatch" style="background: var(--p-panel)">panel</div>
   </div>
 </section>
 
-<section id="stateSection">
+<section>
   <h2>Counter (saved)</h2>
   <span id="count">0</span>
-  <button id="inc">Increment</button>
-  <button id="reset" class="secondary">Reset</button>
+  <button id="inc" class="p-btn primary">Increment</button>
+  <button id="reset" class="p-btn">Reset</button>
 </section>
 
-<section id="notesSection">
+<section>
   <h2>Notes (saved)</h2>
   <textarea id="notes" placeholder="Type something; it is kept when you close and reopen this board."></textarea>
 </section>
@@ -51,34 +47,26 @@
 <script>
 (async () => {
   const $ = (id) => document.getElementById(id);
-  $("meta").textContent = "boardApi " + boardApi.version + " | features: " + boardApi.features.join(", ");
+  $("meta").textContent = "persephone " + persephone.version + " | view " + persephone.view;
 
-  if (boardApi.has("theme")) {
-    boardApi.theme.onChange((kind) => { $("kind").textContent = kind; });
-  } else {
-    $("kind").textContent = "unavailable";
-  }
+  persephone.onThemeChange((theme) => {
+    $("kind").textContent = theme.isDark ? "dark" : "light";
+    $("themeId").textContent = theme.id;
+  });
 
-  if (!boardApi.has("state")) {
-    $("missing").hidden = false;
-    $("stateSection").hidden = true;
-    $("notesSection").hidden = true;
-    return;
-  }
-
-  const state = boardApi.state;
-  let count = (await state.get("count")) ?? 0;
+  const storage = persephone.storage;
+  let count = (await storage.get("count")) ?? 0;
   const show = () => { $("count").textContent = String(count); };
   show();
-  $("inc").addEventListener("click", async () => { count += 1; show(); await state.set("count", count); });
-  $("reset").addEventListener("click", async () => { count = 0; show(); await state.delete("count"); });
+  $("inc").addEventListener("click", async () => { count += 1; show(); await storage.set("count", count); });
+  $("reset").addEventListener("click", async () => { count = 0; show(); await storage.delete("count"); });
 
   const notes = $("notes");
-  notes.value = (await state.get("notes")) ?? "";
+  notes.value = (await storage.get("notes")) ?? "";
   let timer;
   notes.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(() => state.set("notes", notes.value), 400);
+    timer = setTimeout(() => storage.set("notes", notes.value), 400);
   });
 })();
 </script>

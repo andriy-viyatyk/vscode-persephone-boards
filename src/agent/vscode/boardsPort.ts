@@ -12,7 +12,7 @@ import {
   type AssociationTarget,
 } from '../../associations/editorAssociationsSettings';
 import type { BoardEntry } from '../../board/boardEntry';
-import { describeRequest } from '../../board/boardPermissions';
+import { describeRequest, type PrivilegedRequest } from '../../board/boardPermissions';
 import type { BoardRegistry } from '../../board/boardRegistry';
 import { resolveBoardForFile, type EditorAssociations } from '../../board/boardResolution';
 import type { PageRegistry } from '../../debug/pageRegistry';
@@ -22,8 +22,8 @@ import type { BoardHost } from '../../host/boardHost';
 import type { PermissionService } from '../../permissions/permissionService';
 import type { SlotManager } from '../../slots/slotViewProvider';
 import { findSlotOfBoard, planPlacement, type SlotArea, type SlotDefinition } from '../../slots/slotTable';
-import { TEMPLATES } from '../boardTemplates';
-import type { BoardRecord, BoardsPort, OpenAs, OpenOutcome } from '../nodes/boardsNode';
+import { SHARED_FILES, TEMPLATES } from '../boardTemplates';
+import type { BoardRecord, BoardsPort, OpenAs, OpenOutcome, PermissionFlagsRecord } from '../nodes/boardsNode';
 import { pollUntil } from '../pollUntil';
 import { REAL_TIMERS, type Timers } from '../waitFor';
 import { createBoardFromTemplate, type BoardLocations } from './boardCreator';
@@ -49,6 +49,10 @@ export interface VsCodeBoardsPortServices {
   timers?: Timers;
 }
 
+function flagsOf(request: PrivilegedRequest): PermissionFlagsRecord {
+  return { fileSystem: request.fileSystem, execute: request.execute, network: request.network, openExternal: request.openExternal };
+}
+
 function recordOf(entry: BoardEntry, services: VsCodeBoardsPortServices): BoardRecord {
   const manifest = entry.manifest?.manifest;
   const grant = services.permissions.effective(entry);
@@ -66,8 +70,16 @@ function recordOf(entry: BoardEntry, services: VsCodeBoardsPortServices): BoardR
     folderMasks: manifest?.folderMasks ?? [],
     editorPriority: manifest?.editorPriority ?? 0,
     settings: manifest?.settings.map((setting) => setting.id) ?? [],
-    issues: entry.issues.map((issue) => ({ ...(issue.field !== undefined ? { field: issue.field } : {}), message: issue.message })),
-    permissions: { state: grant.state, requested: describeRequest(grant.request), granted: describeRequest(grant.effective) },
+    editorKind: manifest?.editorKind ?? 'simple',
+    editorSources: manifest?.editorSources ?? 'local',
+    issues: entry.issues.map((issue) => ({ level: issue.level, ...(issue.field !== undefined ? { field: issue.field } : {}), message: issue.message })),
+    permissions: {
+      state: grant.state,
+      requested: describeRequest(grant.request),
+      granted: describeRequest(grant.effective),
+      requestedFlags: flagsOf(grant.request),
+      grantedFlags: flagsOf(grant.effective),
+    },
     defaultEditorFor: ownedAssociations(services.associations.store)
       .filter((owned) => owned.boardId === entry.id)
       .map((owned) => ({ mask: owned.mask, target: owned.target })),
@@ -75,6 +87,12 @@ function recordOf(entry: BoardEntry, services: VsCodeBoardsPortServices): BoardR
   };
   if (entry.error !== undefined) {
     record.error = entry.error;
+  }
+  if (entry.incompatible !== undefined) {
+    record.incompatible = entry.incompatible;
+  }
+  if (manifest?.minBridgeVersion !== undefined) {
+    record.minBridgeVersion = manifest.minBridgeVersion;
   }
   for (const key of ['description', 'version', 'author', 'editorName'] as const) {
     const value = manifest?.[key];
@@ -198,7 +216,13 @@ export function createVsCodeBoardsPort(services: VsCodeBoardsPortServices): Boar
     }
     const fileName = path.posix.basename(target.uri.path);
     const folder = target.uri.scheme === 'file' ? path.dirname(target.uri.fsPath) : undefined;
-    const resolution = resolveBoardForFile({ fileName, folder, entries: registry.list(), associations: services.associations.current() });
+    const resolution = resolveBoardForFile({
+      fileName,
+      folder,
+      isLocalFile: target.uri.scheme === 'file',
+      entries: registry.list(),
+      associations: services.associations.current(),
+    });
     const masks = entry.manifest?.manifest.fileMasks.join(', ') ?? '';
     if (resolution.kind === 'board' && resolution.entry.key !== entry.key) {
       throw new Error(
@@ -287,7 +311,7 @@ export function createVsCodeBoardsPort(services: VsCodeBoardsPortServices): Boar
       return { removed };
     },
 
-    templates: () => Object.values(TEMPLATES).map((template) => ({ ...template, files: [...template.files] })),
+    templates: () => Object.values(TEMPLATES).map((template) => ({ ...template, files: [...template.files, ...SHARED_FILES] })),
 
     create: (name, options) => createBoardFromTemplate({ extensionUri: services.extensionUri, registry, locations: services.locations, timers }, name, options),
   };

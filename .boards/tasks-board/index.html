@@ -4,35 +4,40 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tasks Board</title>
+<link rel="stylesheet" href="board-base.css">
 <style>
   :root {
-    --chip-implementing: var(--vscode-charts-blue);
-    --chip-implemented: var(--vscode-charts-purple);
-    --chip-ready: var(--vscode-charts-yellow);
-    --chip-planned: var(--vscode-charts-orange);
-    --chip-done: var(--vscode-testing-iconPassed);
-    --chip-abandoned: var(--vscode-disabledForeground);
-    --chip-active: var(--vscode-charts-blue);
-    --chip-unknown: var(--vscode-errorForeground);
+    --chip-implementing: var(--p-graph-node-default);
+    --chip-implemented: var(--p-graph-node-special);
+    --chip-ready: var(--p-warning);
+    --chip-planned: var(--p-graph-node-selected);
+    --chip-done: var(--p-success);
+    --chip-abandoned: var(--p-text-muted);
+    --chip-active: var(--p-graph-node-default);
+    --chip-unknown: var(--p-error);
   }
   * { box-sizing: border-box; }
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); margin: 0; padding: 12px 16px; }
+  body { color: var(--p-text); background: var(--p-bg); margin: 0; padding: 12px 16px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  /* Only the content area scrolls; the header and the filter toolbar stay in view. */
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #gridView:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #dashView:not([hidden]) { flex: 1; min-height: 0; overflow: auto; }
   h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
   button, input, select { font-family: inherit; font-size: inherit; }
-  button { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: 1px solid var(--vscode-button-border, transparent); padding: 3px 10px; cursor: pointer; border-radius: 2px; }
-  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
-  button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-  button.primary:hover { background: var(--vscode-button-hoverBackground); }
-  button[aria-pressed="true"], button[aria-selected="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-  button.link { color: var(--vscode-textLink-foreground); background: none; border: none; padding: 0; text-decoration: underline; }
-  button.link:hover { color: var(--vscode-textLink-activeForeground); background: none; }
-  :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
-  input[type=search], select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 3px 6px; border-radius: 2px; }
-  select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border-color: var(--vscode-dropdown-border, var(--vscode-panel-border)); }
+  button { color: var(--p-text); background: var(--p-panel); border: 1px solid var(--p-border); padding: 3px 10px; cursor: pointer; border-radius: 2px; }
+  button:hover { background: var(--p-hover); }
+  button.primary { color: var(--p-accent-text); background: var(--p-accent); }
+  button.primary:hover { background: var(--p-accent-hover); }
+  button[aria-pressed="true"], button[aria-selected="true"] { color: var(--p-accent-text); background: var(--p-accent); }
+  button.link { color: var(--p-link); background: none; border: none; padding: 0; text-decoration: underline; }
+  button.link:hover { color: var(--p-accent-hover); background: none; }
+  :focus-visible { outline: 1px solid var(--p-accent); outline-offset: 1px; }
+  input[type=search], select { color: var(--p-text); background: var(--p-panel); border: 1px solid var(--p-border); padding: 3px 6px; border-radius: 2px; }
+  select { color: var(--p-text); background: var(--p-panel); border-color: var(--p-border); }
   input[type=search] { min-width: 14em; flex: 1 1 14em; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .muted { color: var(--vscode-descriptionForeground); }
-  .error { color: var(--vscode-errorForeground); }
+  .muted { color: var(--p-text-muted); }
+  .error { color: var(--p-error); }
   [hidden] { display: none !important; }
 
   header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 10px; }
@@ -41,43 +46,46 @@
   .group button:first-child { border-radius: 2px 0 0 2px; }
   .group button:last-child { border-radius: 0 2px 2px 0; }
   .spacer { flex: 1 1 auto; }
-  #warnBtn { color: var(--vscode-editorWarning-foreground); }
-  .warn-badge { display: inline-block; min-width: 1.2em; text-align: center; font-weight: 700; color: var(--vscode-editorWarning-foreground); border: 1px solid var(--vscode-editorWarning-foreground); border-radius: 50%; line-height: 1.1; margin-right: 4px; cursor: help; }
+  #warnBtn { color: var(--p-warning); }
+  .warn-badge { display: inline-block; min-width: 1.2em; text-align: center; font-weight: 700; color: var(--p-warning); border: 1px solid var(--p-warning); border-radius: 50%; line-height: 1.1; margin-right: 4px; cursor: help; }
 
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
   details.facet { position: relative; }
-  details.facet > summary { cursor: pointer; padding: 3px 8px; border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border)); background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border-radius: 2px; list-style: none; }
+  details.facet > summary { cursor: pointer; padding: 3px 8px; border: 1px solid var(--p-border); background: var(--p-panel); color: var(--p-text); border-radius: 2px; list-style: none; }
   details.facet > summary::-webkit-details-marker { display: none; }
   details.facet > summary::after { content: " \25BE"; }
-  .facet-list { position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 2px; min-width: 12em; max-height: 18em; overflow: auto; padding: 4px 0; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border)); box-shadow: 0 2px 6px var(--vscode-widget-shadow); }
+  .facet-list { position: absolute; z-index: 5; top: 100%; left: 0; margin-top: 2px; min-width: 12em; max-height: 18em; overflow: auto; padding: 4px 0; background: var(--p-panel); color: var(--p-text); border: 1px solid var(--p-border); box-shadow: 0 2px 6px var(--p-shadow); }
   .facet-list label { display: flex; align-items: center; gap: 6px; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
-  .facet-list label:hover { background: var(--vscode-list-hoverBackground); }
+  .facet-list label:hover { background: var(--p-hover); }
   .facet-list .none { padding: 2px 10px; }
   .check { display: inline-flex; align-items: center; gap: 4px; }
 
-  .layout { container-type: inline-size; }
-  .layout-inner { display: block; }
-  @container (min-width: 1100px) {
-    .layout-inner { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
-  }
-  .grid-wrap { overflow-x: auto; }
+  /* The grid is the only scrolling area; its column headers stay pinned. */
+  .layout { container-type: inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .grid-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .grid-wrap { flex: 1; min-height: 0; overflow: auto; }
   table.grid { width: 100%; border-collapse: collapse; }
-  table.grid th, table.grid td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
-  table.grid th { font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--vscode-editor-background); }
+  table.grid th, table.grid td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--p-border); vertical-align: top; }
+  table.grid th { font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--p-bg); }
   table.grid th button { background: none; color: inherit; border: none; padding: 0; font-weight: inherit; }
   table.grid th button:hover { text-decoration: underline; background: none; }
   table.grid tbody tr { cursor: default; }
-  table.grid tbody tr:hover { background: var(--vscode-list-hoverBackground); }
-  table.grid tbody tr[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
-  table.grid tbody tr:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  table.grid tbody tr:hover { background: var(--p-hover); }
+  table.grid tbody tr[aria-selected="true"] { background: var(--p-tree-selection); color: var(--p-text); }
+  table.grid tbody tr:focus-visible { outline: 1px solid var(--p-accent); outline-offset: -1px; }
   tr.epic-row td { font-weight: 600; }
-  tr.child td.col-title { padding-left: 22px; }
+  /* Grouped by epic: tasks sit indented under their epic, with a tree connector like the explorer's indent guides. */
+  tr.child td.col-id { position: relative; padding-left: 30px; }
+  tr.child td.col-id::before { content: ''; position: absolute; left: 14px; top: 0; bottom: 0; border-left: 1px solid var(--p-border); }
+  tr.child td.col-id::after { content: ''; position: absolute; left: 14px; top: 0; width: 10px; height: 0.85em; border-bottom: 1px solid var(--p-border); }
+  tr.child:has(+ tr:not(.child)) td.col-id::before, tr.child:last-child td.col-id::before { bottom: auto; height: 0.85em; }
+  tr.child td.col-title { padding-left: 16px; }
   td.col-id { white-space: nowrap; }
   td.col-updated, td.col-priority, td.col-kind { white-space: nowrap; }
-  .marker { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 0.85em; border: 1px solid var(--vscode-descriptionForeground); color: var(--vscode-descriptionForeground); border-radius: 2px; }
-  .marker.due { color: var(--vscode-editorWarning-foreground); border-color: var(--vscode-editorWarning-foreground); }
-  .marker.blocked { color: var(--vscode-editorError-foreground); border-color: var(--vscode-editorError-foreground); }
-  .chip { display: inline-block; padding: 0 6px; border: 1px solid var(--chip, var(--vscode-descriptionForeground)); color: var(--chip, var(--vscode-foreground)); border-radius: 9px; white-space: nowrap; font-size: 0.92em; }
+  .marker { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 0.85em; border: 1px solid var(--p-text-muted); color: var(--p-text-muted); border-radius: 2px; }
+  .marker.due { color: var(--p-warning); border-color: var(--p-warning); }
+  .marker.blocked { color: var(--p-error); border-color: var(--p-error); }
+  .chip { display: inline-block; padding: 0 6px; border: 1px solid var(--chip, var(--p-text-muted)); color: var(--chip, var(--p-text)); border-radius: 9px; white-space: nowrap; font-size: 0.92em; }
   .st-implementing { --chip: var(--chip-implementing); }
   .st-implemented { --chip: var(--chip-implemented); }
   .st-ready { --chip: var(--chip-ready); }
@@ -86,8 +94,8 @@
   .st-abandoned { --chip: var(--chip-abandoned); }
   .st-active { --chip: var(--chip-active); }
   .st-unknown { --chip: var(--chip-unknown); }
-  .bar { display: inline-block; vertical-align: middle; width: 5em; height: 0.6em; margin-right: 6px; border: 1px solid var(--vscode-progressBar-background); border-radius: 2px; overflow: hidden; }
-  .bar > span { display: block; height: 100%; background: var(--vscode-progressBar-background); }
+  .bar { display: inline-block; vertical-align: middle; width: 5em; height: 0.6em; margin-right: 6px; border: 1px solid var(--p-accent); border-radius: 2px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--p-accent); }
   .md strong { font-weight: 700; }
   .md input[type=checkbox] { vertical-align: middle; margin: 0 2px 0 0; }
   .md button.link, td.col-title button.link { font: inherit; }
@@ -99,30 +107,40 @@
   .count { margin: 6px 0 0; }
   .empty { padding: 14px 8px; }
 
-  aside.details { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--vscode-panel-border); background: var(--vscode-sideBar-background, var(--vscode-editor-background)); min-width: 0; }
-  @container (min-width: 1100px) { aside.details { margin-top: 0; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: auto; } }
-  aside.details h2 { font-size: 1.1em; margin: 0 0 6px; overflow-wrap: anywhere; }
-  .details-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  dialog.details { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden; padding: 0; color: var(--p-text); background: var(--p-panel); border: 1px solid var(--p-border); box-shadow: 0 4px 16px var(--p-shadow); }
+  dialog.details::backdrop { background: var(--p-shadow); }
+  /* The header stays put; only the body below it scrolls. */
+  dialog.details[open] { display: flex; flex-direction: column; }
+  .details-header { flex: none; display: flex; align-items: flex-start; gap: 6px; padding: 10px 10px 8px 18px; border-bottom: 1px solid var(--p-border); }
+  .details-header h2 { flex: 1; min-width: 0; font-size: 1.1em; margin: 3px 0 0; overflow-wrap: anywhere; }
+  .details-header .error { align-self: center; }
+  .details-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 18px 14px; }
+  .icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; color: var(--p-text); background: none; border: none; border-radius: 4px; }
+  .icon-btn:hover { background: var(--p-hover); }
+  .menu { position: fixed; z-index: 20; min-width: 12em; padding: 4px 0; color: var(--p-text); background: var(--p-panel); border: 1px solid var(--p-border); border-radius: 4px; box-shadow: 0 2px 8px var(--p-shadow); }
+  .menu button { display: block; width: 100%; text-align: left; padding: 4px 14px; color: inherit; background: none; border: none; border-radius: 0; }
+  .menu button:hover, .menu button:focus { color: var(--p-selection-text); background: var(--p-selection-bg); outline: none; }
   table.fields { border-collapse: collapse; width: 100%; margin: 8px 0; }
   table.fields th, table.fields td { text-align: left; padding: 2px 8px 2px 0; vertical-align: top; overflow-wrap: anywhere; }
-  table.fields th { color: var(--vscode-descriptionForeground); font-weight: 400; white-space: nowrap; }
-  .path { user-select: text; font-family: var(--vscode-editor-font-family); overflow-wrap: anywhere; }
-  .warnings { margin: 8px 0; padding-left: 1.2em; color: var(--vscode-editorWarning-foreground); }
+  table.fields th { width: 1%; color: var(--p-text-muted); font-weight: 400; white-space: nowrap; }
+  .path { user-select: text; overflow-wrap: anywhere; }
+  .warnings { margin: 8px 0; padding-left: 1.2em; color: var(--p-warning); }
   .rel-list { margin: 4px 0 8px; padding-left: 1.2em; }
-  h3.sub { font-size: 1em; margin: 12px 0 4px; color: var(--vscode-descriptionForeground); font-weight: 600; }
-  .md { margin-top: 6px; border-top: 1px solid var(--vscode-panel-border); padding-top: 6px; }
+  h3.sub { font-size: 1em; margin: 12px 0 4px; color: var(--p-text-muted); font-weight: 600; }
+  .md { margin-top: 6px; border-top: 1px solid var(--p-border); padding-top: 6px; }
   .md h3, .md h4, .md h5, .md h6 { margin: 12px 0 4px; font-weight: 600; }
   .md h3 { font-size: 1.15em; }
   .md p { margin: 6px 0; overflow-wrap: anywhere; }
   .md ul, .md ol { margin: 4px 0; padding-left: 1.4em; }
-  .md blockquote { margin: 6px 0; padding: 0 10px; border-left: 3px solid var(--vscode-textBlockQuote-border); background: var(--vscode-textBlockQuote-background); }
-  .md pre { margin: 6px 0; padding: 6px 8px; overflow-x: auto; background: var(--vscode-textCodeBlock-background); font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
-  .md code { font-family: var(--vscode-editor-font-family); background: var(--vscode-textCodeBlock-background); padding: 0 3px; border-radius: 2px; }
+  .md blockquote { margin: 6px 0; padding: 0 10px; border-left: 3px solid var(--p-border); background: var(--p-bg-dark); }
+  .md pre { margin: 6px 0; padding: 6px 8px; overflow-x: auto; background: var(--p-bg-dark); }
+  .md code { background: var(--p-bg-dark); padding: 0 3px; border-radius: 2px; }
   .md pre code { padding: 0; background: none; }
-  #message { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-panel-border)); background: var(--vscode-inputValidation-warningBackground, transparent); }
-  #banner { margin-bottom: 8px; color: var(--vscode-editorWarning-foreground); }
+  #message { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--p-warning); background: var(--p-bg-dark); }
+  #pickPanel { max-width: 640px; padding: 12px 0; }
+  #pickPanel h2 { font-size: 1.1em; margin: 0 0 6px; }
+  #banner { margin-bottom: 8px; color: var(--p-warning); }
   .dash-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-bottom: 6px; }
-  .dirty { color: var(--vscode-editorWarning-foreground); }
   @media (max-width: 700px) {
     body { padding: 8px; }
     table.grid th, table.grid td { padding: 3px 5px; }
@@ -151,6 +169,13 @@
   <div id="message" role="alert" hidden></div>
   <div id="banner" role="status" hidden></div>
 
+  <section id="pickPanel" role="region" aria-labelledby="pickTitle" hidden>
+    <h2 id="pickTitle">Choose the repository folder</h2>
+    <p class="muted" id="pickText"></p>
+    <button type="button" id="pickBtn" class="primary">Choose the repository folder...</button>
+    <p class="error" id="pickError" role="alert"></p>
+  </section>
+
   <section id="gridView" role="tabpanel" aria-labelledby="tabGrid">
     <div class="toolbar">
       <label class="sr-only" for="search">Search</label>
@@ -168,26 +193,27 @@
       <button type="button" id="clear" hidden>Clear filters</button>
     </div>
     <div class="layout">
-      <div class="layout-inner">
-        <div>
-          <div class="grid-wrap">
-            <table class="grid" id="grid">
-              <caption class="sr-only">Tasks and epics</caption>
-              <thead><tr id="headRow"></tr></thead>
-              <tbody id="rows"></tbody>
-            </table>
-          </div>
-          <p class="count muted" id="count" role="status"></p>
+      <div class="grid-pane">
+        <div class="grid-wrap">
+          <table class="grid" id="grid">
+            <caption class="sr-only">Tasks and epics</caption>
+            <thead><tr id="headRow"></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
         </div>
-        <aside class="details" id="details" aria-label="Details" hidden></aside>
+        <p class="count muted" id="count" role="status"></p>
       </div>
+    </div>
+    <dialog class="details" id="details" aria-label="Details"></dialog>
+    <div class="menu" id="rowMenu" role="menu" aria-label="Task actions" hidden>
+      <button type="button" role="menuitem" id="menuDetails">Show details</button>
+      <button type="button" role="menuitem" id="menuOpen">Open in new tab</button>
     </div>
   </section>
 
   <section id="dashView" role="tabpanel" aria-labelledby="tabDash" hidden>
     <div class="dash-bar">
       <span class="muted" id="dashHint">Read-only view of the dashboard file. To edit it as text use "Reopen Editor With..." and pick "Text Editor".</span>
-      <span class="dirty" id="dashDirty" hidden>&bull; unsaved changes in the editor</span>
     </div>
     <div class="md" id="dashBody"></div>
   </section>

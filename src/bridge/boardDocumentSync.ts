@@ -1,52 +1,34 @@
-// One panel's view of its text document: edits, save, and change/dirty events with echo suppression.
+// One content-host panel's view of its text document: raw reads, edits, save, and change events with echo suppression.
 import * as vscode from 'vscode';
-import type { FsRoot } from '../fs/boardPaths';
-import { documentBoardPath } from '../fs/workspacePath';
-import type { BoardDocumentPort } from './documentMethods';
+import type { ContentHostPort } from './persephoneHostMethods';
 import { DocumentEchoTracker } from './documentEchoTracker';
 import { MAX_DOCUMENT_CHARS, minimalReplace, normalizeEol } from './documentText';
-import {
-  BridgeFailure,
-  DOCUMENT_CHANGE_EVENT,
-  DOCUMENT_DIRTY_EVENT,
-  type BoardDocumentChange,
-  type BoardDocumentInfo,
-} from './protocol';
+import { BridgeFailure, type PersephoneContent, type PersephoneContentChange } from './protocol';
 
 export interface BoardDocumentSyncOptions {
   debounceMs?: number;
-  /** Workspace folders for `info().path` (default: the open ones; a test seam). */
-  folders?: () => readonly Pick<FsRoot, 'name' | 'uri'>[];
   log?: { info(message: string): void; warn(message: string): void };
+  /** Receives every reported change with the document's raw text (own EOL). */
+  onContent: (change: PersephoneContentChange) => void;
 }
 
-export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
+export class BoardDocumentSync implements ContentHostPort, vscode.Disposable {
   private readonly tracker = new DocumentEchoTracker();
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly debounceMs: number;
   private readonly uri: string;
-  private readonly folders: () => readonly Pick<FsRoot, 'name' | 'uri'>[];
+  private readonly onContent: (change: PersephoneContentChange) => void;
   private chain: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private pendingReason: BoardDocumentChange['reason'] = 'edit';
-  private lastDirty: boolean;
   private closed = false;
 
   constructor(
     private readonly document: vscode.TextDocument,
-    private readonly post: (event: string, data?: unknown) => void,
-    options: BoardDocumentSyncOptions = {},
+    options: BoardDocumentSyncOptions,
   ) {
     this.debounceMs = options.debounceMs ?? 50;
-    this.folders =
-      options.folders ??
-      (() =>
-        (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
-          name: folder.name,
-          uri: { scheme: folder.uri.scheme, authority: folder.uri.authority, path: folder.uri.path },
-        })));
+    this.onContent = options.onContent;
     this.uri = document.uri.toString();
-    this.lastDirty = document.isDirty;
     this.subscriptions.push(
       vscode.workspace.onDidChangeTextDocument((event) => this.onChanged(event)),
       vscode.workspace.onDidCloseTextDocument((closed) => {
@@ -57,19 +39,16 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
     );
   }
 
-  info(): Promise<BoardDocumentInfo> {
-    return this.enqueue(() => this.snapshotInfo());
-  }
-
-  getText(): Promise<string> {
+  /** `persephone.host.content`: the raw document text (CRLF kept), the language id and the version. */
+  readContent(): Promise<PersephoneContent> {
     return this.enqueue(() => {
       this.ensureOpen();
-      const text = normalizeEol(this.document.getText());
-      if (text.length > MAX_DOCUMENT_CHARS) {
-        throw new BridgeFailure('limit-exceeded', `document is longer than ${MAX_DOCUMENT_CHARS} characters`);
+      const content = this.document.getText();
+      if (content.length > MAX_DOCUMENT_CHARS) {
+        throw new BridgeFailure('limit-exceeded', `The document is longer than ${MAX_DOCUMENT_CHARS} characters.`);
       }
-      this.tracker.seen(text, this.document.version);
-      return text;
+      this.tracker.seen(normalizeEol(content), this.document.version);
+      return { content, language: this.document.languageId, version: this.document.version };
     });
   }
 
@@ -110,9 +89,7 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
   save(): Promise<boolean> {
     return this.enqueue(async () => {
       this.ensureOpen();
-      const saved = await this.document.save();
-      this.checkDirty();
-      return saved;
+      return this.document.save();
     });
   }
 
@@ -139,53 +116,15 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
     }
   }
 
-  private snapshotInfo(): BoardDocumentInfo {
-    this.ensureOpen();
-    const document = this.document;
-    const path = document.isUntitled
-      ? undefined
-      : documentBoardPath({ scheme: document.uri.scheme, authority: document.uri.authority, path: document.uri.path }, this.folders());
-    const info: BoardDocumentInfo = {
-      fileName: document.uri.path.split('/').pop() ?? '',
-      languageId: document.languageId,
-      isUntitled: document.isUntitled,
-      isDirty: document.isDirty,
-      version: document.version,
-      eol: document.eol === vscode.EndOfLine.CRLF ? 'crlf' : 'lf',
-    };
-    if (path !== undefined) {
-      info.path = path;
-    }
-    return info;
-  }
-
   private onChanged(event: vscode.TextDocumentChangeEvent): void {
     if (this.closed || event.document.uri.toString() !== this.uri) {
       return;
     }
     if (event.contentChanges.length > 0) {
-      this.pendingReason =
-        event.reason === vscode.TextDocumentChangeReason.Undo
-          ? 'undo'
-          : event.reason === vscode.TextDocumentChangeReason.Redo
-            ? 'redo'
-            : 'edit';
       if (this.timer) {
         clearTimeout(this.timer);
       }
       this.timer = setTimeout(() => this.flush(), this.debounceMs);
-    }
-    this.checkDirty();
-  }
-
-  private checkDirty(): void {
-    if (this.closed) {
-      return;
-    }
-    const dirty = this.document.isDirty;
-    if (dirty !== this.lastDirty) {
-      this.lastDirty = dirty;
-      this.post(DOCUMENT_DIRTY_EVENT, { isDirty: dirty });
     }
   }
 
@@ -194,16 +133,13 @@ export class BoardDocumentSync implements BoardDocumentPort, vscode.Disposable {
     if (this.closed || this.document.isClosed) {
       return;
     }
-    const text = normalizeEol(this.document.getText());
+    const raw = this.document.getText();
+    const text = normalizeEol(raw);
     const version = this.document.version;
     if (!this.tracker.shouldNotify(text, version)) {
       return;
     }
-    const change: BoardDocumentChange =
-      text.length > MAX_DOCUMENT_CHARS
-        ? { version, reason: this.pendingReason, tooLarge: true }
-        : { version, reason: this.pendingReason, text };
-    this.pendingReason = 'edit';
-    this.post(DOCUMENT_CHANGE_EVENT, change);
+    const language = this.document.languageId;
+    this.onContent(raw.length > MAX_DOCUMENT_CHARS ? { language, version, tooLarge: true } : { content: raw, language, version });
   }
 }

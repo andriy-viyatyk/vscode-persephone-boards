@@ -4,5 +4,6 @@
   "description": "Sample board: theme kind, persisted counter and notes.",
   "author": "Persephone Boards",
   "version": "0.1.0",
+  "minBridgeVersion": "1.30.0",
   "permissions": {}
 }

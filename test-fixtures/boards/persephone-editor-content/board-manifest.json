@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "name": "Fixture Persephone Editor Content",
+  "author": "test",
+  "minBridgeVersion": "1.30.0",
+  "permissions": {},
+  "editorKind": "content-host",
+  "fileMasks": ["*.pcontent"],
+  "editorName": "Fixture Content Host"
+}

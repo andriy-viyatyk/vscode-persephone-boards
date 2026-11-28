@@ -1,6 +1,5 @@
 import * as assert from 'assert';
-import type { BoardFsChangeBatch } from '../../bridge/protocol';
-import { WatchBatcher, mergeKinds, type BatchTimers, type ChangeKind } from '../../fs/watchBatcher';
+import { WatchBatcher, mergeKinds, type BatchTimers, type BoardFsChangeBatch, type ChangeKind } from '../../fs/watchBatcher';
 
 class FakeClock implements BatchTimers<number> {
   now = 0;

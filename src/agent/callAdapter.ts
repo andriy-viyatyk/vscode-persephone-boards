@@ -1,6 +1,7 @@
 // One job: run one `call` request against the tree and return plain text blocks. Transport-neutral
 // (no `vscode` import): the chat tool uses it, and any later transport could too.
-import type { IAiVisible, ICallRequest } from './aiVisionLoader';
+import { markAppResult, type AppPageLookup } from './appResultMarker';
+import type { IAiVisible, ICallRequest, PathSegment } from './aiVisionLoader';
 import { loadAiVision } from './aiVisionLoader';
 import { classifyCall } from './callClassifier';
 import { parseCallInput } from './callInput';
@@ -28,11 +29,21 @@ export interface CallAdapterDeps {
   isTrusted: () => boolean;
   session: SeenKindsSession;
   maxResultChars?: number;
+  /** Page id to `{ id, board }`, for the untrusted envelope of results under `pages["pN"].app` (US-043). */
+  pageLookup?: AppPageLookup;
 }
 
 export function restrictedModeRefusal(path: string): string {
   const shown = path === '' ? '(no path)' : path;
   return `Refused: "${shown}" would run a method or assign a value, and this workspace is not trusted (Restricted Mode). Trust the workspace to allow it. Reading and $help still work.`;
+}
+
+function safeParse(parse: (path: string) => PathSegment[], path: string): PathSegment[] {
+  try {
+    return parse(path);
+  } catch {
+    return [];
+  }
 }
 
 export function createCallAdapter(deps: CallAdapterDeps): CallAdapter {
@@ -63,8 +74,9 @@ export function createCallAdapter(deps: CallAdapterDeps): CallAdapter {
         if (input.maxLength !== undefined) {
           request.maxLength = Math.min(Math.max(input.maxLength, 1), MAX_REQUEST_LENGTH);
         }
-        const { resolveCall } = await loadAiVision();
-        const result = await resolveCall(deps.root, request, seenKinds);
+        const { resolveCall, parsePath } = await loadAiVision();
+        const resolved = await resolveCall(deps.root, request, seenKinds);
+        const result = markAppResult(resolved, safeParse(parsePath, input.path), deps.pageLookup);
         const image = splitImage(result);
         if (image === undefined) {
           return { blocks: capBlocks(resultToBlocks(result), maxChars), images: [], isError: result.error !== undefined };

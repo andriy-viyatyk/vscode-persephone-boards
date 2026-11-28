@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "name": "Network Board",
-  "description": "Loads public GitHub repository data and an image from the internet through the host, and probes what the network permission allows.",
+  "description": "Loads public GitHub repository data and an image from the internet with persephone.fetch (optional token kept with persephone.var), and probes what the network permission allows.",
   "author": "Persephone Boards",
   "version": "0.1.0",
+  "minBridgeVersion": "1.67.0",
   "permissions": { "network": "internet" },
   "settings": [
-    { "id": "repo", "type": "string", "default": "microsoft/vscode", "label": "Repository (owner/name)", "description": "A public GitHub repository." },
-    { "id": "githubToken", "type": "string", "secret": true, "default": "", "label": "GitHub token (optional)", "description": "Optional. Raises the rate limit from 60 to 5000 requests per hour. Needs no scopes; kept in VS Code's secret storage." }
+    { "id": "repo", "type": "string", "default": "microsoft/vscode", "label": "Repository (owner/name)", "description": "A public GitHub repository." }
   ]
 }

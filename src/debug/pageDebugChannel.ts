@@ -2,7 +2,7 @@
 // feed the buffer, track reloads, and send requests to the page. The bridge channel is not involved.
 import type * as vscode from 'vscode';
 import type { DebugBuffer } from './debugBuffer';
-import { DEBUG_CHANNEL, DEBUG_PROTOCOL_VERSION, parsePageMessage, type HostCommand, type PageMessage } from './debugProtocol';
+import { DEBUG_CHANNEL, DEBUG_PROTOCOL_VERSION, parsePageMessage, type AppEvent, type HostCommand, type PageMessage } from './debugProtocol';
 import { DebugRequestError, type DebugRequestTracker } from './debugRequests';
 
 /** The part of `vscode.Webview` the channel uses (a fake in unit tests). */
@@ -15,6 +15,8 @@ export interface PageDebugChannelOptions {
   now?: () => number;
   /** Accepted entries per second per page; the rest is counted as suppressed. */
   maxEntriesPerSecond?: number;
+  /** A `type: 'app'` message of the current load (a registration or a note of the page's exposed model). */
+  onApp?: (event: AppEvent, data: unknown) => void;
 }
 
 export const DEFAULT_MAX_ENTRIES_PER_SECOND = 500;
@@ -23,6 +25,7 @@ export class PageDebugChannel implements vscode.Disposable {
   private readonly subscription: vscode.Disposable;
   private readonly now: () => number;
   private readonly maxPerSecond: number;
+  private readonly onApp: ((event: AppEvent, data: unknown) => void) | undefined;
   private currentLoad: string | undefined;
   private hadLoad = false;
   private awaitingHello = false;
@@ -38,6 +41,7 @@ export class PageDebugChannel implements vscode.Disposable {
   ) {
     this.now = options.now ?? Date.now;
     this.maxPerSecond = options.maxEntriesPerSecond ?? DEFAULT_MAX_ENTRIES_PER_SECOND;
+    this.onApp = options.onApp;
     this.subscription = webview.onDidReceiveMessage((raw) => this.handle(raw));
   }
 
@@ -101,6 +105,8 @@ export class PageDebugChannel implements vscode.Disposable {
     }
     if (message.type === 'entries') {
       this.onEntries(message);
+    } else if (message.type === 'app') {
+      this.onApp?.(message.event, message.data);
     } else if (message.ok) {
       this.tracker.resolve(message.id, { ok: true, result: message.result });
     } else {

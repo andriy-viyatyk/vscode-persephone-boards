@@ -8,6 +8,7 @@ import type { EnsureMode } from '../permissions/permissionService';
 import { waitingPage } from './boardHtml';
 import { loadBoardHtml, type BoardPanelContext } from './boardLoader';
 import type { BoardHostContext } from './boardPanelHooks';
+import type { PageVisibilitySource } from './pageVisibilitySource';
 
 export interface BoardWebviewSessionOptions {
   webview: vscode.Webview;
@@ -15,12 +16,10 @@ export interface BoardWebviewSessionOptions {
   context: BoardPanelContext;
   /** The host context for a page build with the given permission mode. */
   host: (mode: EnsureMode) => BoardHostContext;
-  /** What `hooks.attach` receives (default: `{ webview }`). */
-  attachTarget?: { readonly webview: vscode.Webview };
   /** The permission mode of the first page build; later builds default to `ask`. */
   initialMode?: EnsureMode;
-  /** The panel or view that owns the webview, for the page's `visible` (read on demand). */
-  visibility?: { readonly visible: boolean };
+  /** The panel or view that owns the webview: the page's `visible` and its change event (`persephone.page`). */
+  visibility?: PageVisibilitySource;
 }
 
 export class BoardWebviewSession implements vscode.Disposable {
@@ -51,7 +50,7 @@ export class BoardWebviewSession implements vscode.Disposable {
       visibility: options.visibility,
       reload: (mode) => this.reload(mode),
     });
-    this.attached = context.hooks?.attach?.(options.attachTarget ?? { webview: this.webview }, entry, hostContext, this.page);
+    this.attached = context.hooks?.attach?.({ webview: this.webview, visibility: options.visibility }, entry, hostContext, this.page);
     this.registration = context.livePanels?.register(entry, (mode) => this.reload(mode));
   }
 

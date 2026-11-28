@@ -24,6 +24,10 @@
     "src/webview/vscodeApi.ts",
     "src/webview/themeWatcher.ts",
     "src/webview/settingsPage.ts",
-    "src/webview/pageDomEnv.ts"
+    "src/webview/pageDomEnv.ts",
+    "src/webview/persephone/themeDom.ts",
+    "src/webview/persephone/pageStateDom.ts",
+    "src/webview/persephone/installPersephone.ts",
+    "src/webview/persephone/linkClickDom.ts"
   ]
 }

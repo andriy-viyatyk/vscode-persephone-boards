@@ -48,6 +48,9 @@ interface Model {
 interface TasksModel {
   parseFrontmatter(text: string): { data: Record<string, unknown>; warnings: string[]; bodyLine: number };
   isDocumentPath(path: string): boolean;
+  joinPath(dir: string, rel: string): string;
+  toRelative(base: string, path: string): string | null;
+  normalizeSeparators(path: string): string;
   tokenizeInline(text: string): { type: string; text: string; target?: string }[];
   resolveDocLink(dir: string, target: string): string | null;
   normalizeItem(doc: { path: string; text?: string; error?: string }): Item;
@@ -350,7 +353,7 @@ suite('tasks board: repo documents and guards', () => {
     }
   });
 
-  test('manifest: no issues, claims active-work.md in doc, read-only workspace permission', () => {
+  test('manifest: no issues, claims active-work.md in doc, board file scope with a folder pick, content host', () => {
     const parsed = parseBoardManifest(JSON.parse(fs.readFileSync(path.join(BOARD_DIR, 'board-manifest.json'), 'utf8')));
     assert.deepStrictEqual(parsed.issues, []);
     const manifest = parsed.manifest;
@@ -359,8 +362,10 @@ suite('tasks board: repo documents and guards', () => {
     assert.strictEqual(claims('active-work.md', 'doc'), true);
     assert.strictEqual(claims('active-work.md', '/repo/other'), false);
     assert.strictEqual(claims('notes.md', '/repo/doc'), false);
-    assert.strictEqual(manifest.permissions.flags.fileSystem, 'workspace');
-    assert.strictEqual(manifest.permissions.flags.fileSystemWrite, false);
+    assert.strictEqual(manifest.permissions.flags.fileSystem, 'board');
+    assert.strictEqual(manifest.minBridgeVersion, '1.39.0');
+    assert.strictEqual(manifest.editorKind, 'content-host');
+    assert.strictEqual(manifest.standalone, true);
     assert.strictEqual(manifest.permissions.flags.execute, false);
     assert.ok(fs.existsSync(path.join(BOARD_DIR, 'icon.svg')));
   });
@@ -374,11 +379,16 @@ suite('tasks board: repo documents and guards', () => {
     }
   });
 
-  test('colour guard: only --vscode-* colours, no external resources', () => {
+  test('colour guard: only --p-* colours, board-base.css linked, no external resources', () => {
     const html = fs.readFileSync(path.join(BOARD_DIR, 'index.html'), 'utf8');
     const style = /<style>([\s\S]*?)<\/style>/.exec(html)![1];
     assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(style), 'style block has a hardcoded colour');
+    assert.ok(!style.includes('--vscode-'), 'style block uses a --vscode-* variable');
+    assert.ok(html.includes('<link rel="stylesheet" href="board-base.css">'), 'links board-base.css');
+    assert.ok(fs.existsSync(path.join(BOARD_DIR, 'board-base.css')), 'board-base.css exists');
     assert.ok(!/(?:src|href)="https?:/i.test(html));
-    assert.ok(!/stroke="#|fill="#|stroke="rgb/.test(fs.readFileSync(path.join(BOARD_DIR, 'icon.svg'), 'utf8')));
+    // VS Code shows the icon as an image: theme variables and currentColor do not apply there (currentColor is black,
+    // invisible on dark themes), so the icon uses a fixed mid-grey like media/board.svg.
+    assert.ok(!/currentColor/i.test(fs.readFileSync(path.join(BOARD_DIR, 'icon.svg'), 'utf8')), 'icon.svg uses currentColor');
   });
 });

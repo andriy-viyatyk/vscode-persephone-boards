@@ -11,7 +11,7 @@ function setup() {
   const pages = new FakePagesPort();
   const timers = new FakeTimers();
   port.records = [
-    boardRecord('alpha', { description: 'Alpha tool', pageIds: ['p1'], issues: [{ message: 'x' }] }),
+    boardRecord('alpha', { description: 'Alpha tool', pageIds: ['p1'], issues: [{ level: 'warning', message: 'x' }] }),
     boardRecord('beta', { fileMasks: ['*.todo'], source: 'folders' }),
     boardRecord('gamma', { status: 'invalid', error: 'bad json', hasEntryHtml: false }),
     boardRecord('delta', { hasEntryHtml: false, source: 'user' }),
@@ -90,7 +90,16 @@ suite('boardsNode', () => {
       editorPriority: 5,
       editorName: 'Beta editor',
       settings: ['theme'],
-      permissions: { state: 'ungranted', requested: ['Run programs and scripts on this computer, including shell commands'], granted: [] },
+      editorKind: 'content-host',
+      editorSources: 'any',
+      minBridgeVersion: '1.30.0',
+      permissions: {
+        state: 'ungranted',
+        requested: ['Run programs and scripts on this computer.'],
+        granted: [],
+        requestedFlags: { fileSystem: false, execute: true, network: false, openExternal: false },
+        grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false },
+      },
       defaultEditorFor: [{ mask: '*.todo', target: 'workspace' }],
       slot: 'sidebar2',
       author: 'local',
@@ -98,10 +107,21 @@ suite('boardsNode', () => {
     });
     pages.records.push(pageRecord('p2', 'beta', { kind: 'view', slot: 'sidebar2', errorCount: 2 }));
     const summary = board('beta').aiVision.summarize();
-    assert.deepStrictEqual(summary.manifest, { fileMasks: ['*.todo'], folderMasks: ['notes'], editorPriority: 5, editorName: 'Beta editor', settings: ['theme'] });
+    assert.deepStrictEqual(summary.manifest, {
+      minBridgeVersion: '1.30.0',
+      editorKind: 'content-host',
+      editorSources: 'any',
+      fileMasks: ['*.todo'],
+      folderMasks: ['notes'],
+      editorPriority: 5,
+      editorName: 'Beta editor',
+      settings: ['theme'],
+    });
     assert.strictEqual(summary.permissions.state, 'ungranted');
     assert.match(summary.permissions.note, /agent cannot grant permissions/);
-    assert.deepStrictEqual(summary.permissions.requested, ['Run programs and scripts on this computer, including shell commands']);
+    assert.deepStrictEqual(summary.permissions.requested, ['Run programs and scripts on this computer.']);
+    assert.deepStrictEqual(summary.permissions.requestedFlags, { fileSystem: false, execute: true, network: false, openExternal: false });
+    assert.deepStrictEqual(summary.permissions.grantedFlags, { fileSystem: false, execute: false, network: false, openExternal: false });
     assert.deepStrictEqual(summary.defaultEditorFor, [{ mask: '*.todo', target: 'workspace' }]);
     assert.strictEqual(summary.slot, 'sidebar2');
     assert.strictEqual(summary.author, 'local');
@@ -113,6 +133,30 @@ suite('boardsNode', () => {
     }
     port.records[1].permissions.state = 'none';
     assert.strictEqual(board('beta').aiVision.summarize().permissions.note, '');
+  });
+
+  test('an incompatible board: status incompatible, listed with the flag, the reason in the summary, open refuses', async () => {
+    const { node, board, port } = setup();
+    const reason = 'Requires bridge 9.0.0 or newer (current 1.67.0).';
+    port.records.push(
+      boardRecord('omega', {
+        minBridgeVersion: '9.0.0',
+        incompatible: reason,
+        issues: [{ level: 'error', field: 'minBridgeVersion', message: reason }],
+      }),
+    );
+    const listed: any = await node.list();
+    const item = listed.items.find((candidate: any) => candidate.ref === 'omega');
+    assert.deepStrictEqual(item, { id: 'local/omega', name: 'omega', ref: 'omega', source: 'workspace', status: 'incompatible', incompatible: true, issues: 1, opensAs: [] });
+    const found: any = await node.search('status:incompatible');
+    assert.deepStrictEqual(found.items.map((candidate: any) => candidate.ref), ['omega']);
+    const summary = board('omega').aiVision.summarize();
+    assert.strictEqual(summary.status, 'incompatible');
+    assert.strictEqual(summary.incompatible, reason);
+    assert.deepStrictEqual(summary.issues, [{ level: 'error', field: 'minBridgeVersion', message: reason }]);
+    assert.strictEqual(summary.manifest.minBridgeVersion, '9.0.0');
+    await assert.rejects(board('omega').open(), /is incompatible and cannot be opened: Requires bridge 9\.0\.0 or newer/);
+    assert.ok(!port.calls.some((call) => call.method === 'open'));
   });
 
   test('board.pages is this board only', () => {
@@ -204,7 +248,13 @@ suite('boardsNode', () => {
 
   test('open: an unanswered permission prompt gives a pending result instead of hanging', async () => {
     const { board, port, pages, timers } = setup();
-    port.records[0].permissions = { state: 'ungranted', requested: ['Run programs and scripts on this computer, including shell commands'], granted: [] };
+    port.records[0].permissions = {
+      state: 'ungranted',
+      requested: ['Run programs and scripts on this computer.'],
+      granted: [],
+      requestedFlags: { fileSystem: false, execute: true, network: false, openExternal: false },
+      grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false },
+    };
     let answer!: (outcome: { as: 'tab'; pageId: string; loaded: boolean }) => void;
     port.openResult = new Promise((resolve) => {
       answer = resolve;

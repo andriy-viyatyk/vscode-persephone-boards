@@ -1,5 +1,6 @@
 // Pure: no `vscode` import. Decides which board handles a file.
 import type { BoardEntry } from './boardEntry';
+import { isOpenable } from './boardOpenability';
 import { matchesBoardMaskParts, matchesFileMask, normalizeFileMasks } from './fileMask';
 
 /** mask -> board id. */
@@ -10,6 +11,8 @@ export interface ResolveInput {
   fileName: string;
   /** Parent folder path; undefined skips the folderMasks gate. */
   folder?: string;
+  /** The document's scheme is `file`; a board with `editorSources` other than `any` is only offered for local files. */
+  isLocalFile: boolean;
   entries: readonly BoardEntry[];
   associations?: EditorAssociations;
 }
@@ -19,8 +22,17 @@ export type BoardResolution =
   | { kind: 'choose'; candidates: BoardEntry[] }
   | { kind: 'none' };
 
-function isUsable(entry: BoardEntry): boolean {
-  return entry.status === 'ok' && entry.hasEntryHtml && entry.manifest !== undefined;
+/** Can this board be the editor of this file: openable, not `stream-host`, and `editorSources` allows the document. */
+function isFileEditorCandidate(entry: BoardEntry, input: ResolveInput): boolean {
+  const manifest = entry.manifest?.manifest;
+  if (!manifest || !isOpenable(entry)) {
+    return false;
+  }
+  if (manifest.editorKind === 'stream-host') {
+    return false;
+  }
+  // Persephone ignores `editorSources` for a content host (`board-editor-source.ts:35`): the host owns the pipe, not a path.
+  return manifest.editorKind === 'content-host' || manifest.editorSources === 'any' || input.isLocalFile;
 }
 
 function fromAssociation(input: ResolveInput, usable: readonly BoardEntry[]): BoardEntry | undefined {
@@ -41,7 +53,7 @@ function fromAssociation(input: ResolveInput, usable: readonly BoardEntry[]): Bo
 }
 
 export function resolveBoardForFile(input: ResolveInput): BoardResolution {
-  const usable = input.entries.filter(isUsable);
+  const usable = input.entries.filter((entry) => isFileEditorCandidate(entry, input));
   const associated = fromAssociation(input, usable);
   if (associated) {
     return { kind: 'board', entry: associated, via: 'association' };

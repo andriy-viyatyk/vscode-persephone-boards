@@ -7,5 +7,7 @@
   "fileMasks": ["{{fileMask}}"],
   "editorPriority": 10,
   "editorName": "{{name}}",
+  "editorKind": "content-host",
+  "minBridgeVersion": "1.30.0",
   "permissions": {}
 }

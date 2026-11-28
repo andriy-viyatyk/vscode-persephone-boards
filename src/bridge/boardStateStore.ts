@@ -49,7 +49,8 @@ export class BoardStateStore {
   }
 
   async keys(boardId: string): Promise<string[]> {
-    return this.enqueue(boardId, () => Object.keys(this.read(boardId)));
+    // Persephone: `Object.keys(...).sort()` (default code-unit order).
+    return this.enqueue(boardId, () => Object.keys(this.read(boardId)).sort());
   }
 
   private read(boardId: string): StateRecord {

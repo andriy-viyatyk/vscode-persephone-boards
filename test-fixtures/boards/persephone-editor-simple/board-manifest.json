@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "Fixture Persephone Editor Simple",
+  "author": "test",
+  "minBridgeVersion": "1.30.0",
+  "permissions": {},
+  "fileMasks": ["*.psimple"],
+  "editorName": "Fixture Simple Editor"
+}

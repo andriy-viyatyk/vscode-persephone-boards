@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import {
   BoardPermissionQuery,
+  NO_REQUEST,
   canonicalRequestKey,
   describeRequest,
   isPrivileged,
@@ -8,7 +9,6 @@ import {
   permissionIssues,
   requestAllows,
   requestFromFlags,
-  unprivilegedPart,
   type PrivilegedRequest,
 } from '../../board/boardPermissions';
 
@@ -23,6 +23,7 @@ suite('boardPermissions', () => {
       assert.ok(!query.allows('execute'));
       assert.ok(!query.allows('service'));
       assert.ok(!query.allows('clipboardRead'));
+      assert.ok(!query.allows('openExternal'));
       assert.strictEqual(query.fileSystemMode(), false);
       assert.strictEqual(query.networkMode(), false);
     }
@@ -37,45 +38,43 @@ suite('boardPermissions', () => {
     assert.strictEqual(query.fileSystemMode(), false);
   });
 
-  test('unknown fileSystem / network values become false', () => {
-    const { flags } = normalizePermissions({ fileSystem: 'weird', network: 'sure', execute: 'yes' });
+  test('unknown fileSystem / network values become false; flags are true only for `true`', () => {
+    const { flags } = normalizePermissions({ fileSystem: 'weird', network: 'sure', execute: 'yes', openExternal: 1 });
     assert.strictEqual(flags.fileSystem, false);
     assert.strictEqual(flags.network, false);
     assert.strictEqual(flags.execute, false);
+    assert.strictEqual(flags.openExternal, false);
   });
 
-  test('valid modes are kept', () => {
-    const query = BoardPermissionQuery.fromManifest({ fileSystem: 'board', network: 'internet', themes: true });
+  test('valid modes are kept; the Persephone-only flags are parsed', () => {
+    const query = BoardPermissionQuery.fromManifest({ fileSystem: 'board', network: 'internet', themes: true, openExternal: true });
     assert.strictEqual(query.fileSystemMode(), 'board');
     assert.strictEqual(query.networkMode(), 'internet');
     assert.ok(query.allows('fileSystem'));
     assert.ok(query.allows('themes'));
+    assert.ok(query.allows('openExternal'));
   });
 
-  test('fileSystem accepts board, workspace and full; fileSystemWrite and execute parse', () => {
-    for (const scope of ['board', 'workspace', 'full'] as const) {
+  test('fileSystem accepts board and full; "workspace" is false; fileSystemWrite is not a flag any more', () => {
+    for (const scope of ['board', 'full'] as const) {
       assert.strictEqual(normalizePermissions({ fileSystem: scope }).flags.fileSystem, scope);
     }
-    const { flags } = normalizePermissions({ fileSystem: 'workspace', fileSystemWrite: true, execute: true });
-    assert.strictEqual(flags.fileSystemWrite, true);
+    assert.strictEqual(normalizePermissions({ fileSystem: 'workspace' }).flags.fileSystem, false);
+    assert.ok(!BoardPermissionQuery.fromManifest({ fileSystem: 'workspace' }).allows('fileSystem'));
+    const { flags } = normalizePermissions({ fileSystem: 'board', fileSystemWrite: true, execute: true });
+    assert.ok(!('fileSystemWrite' in flags));
     assert.strictEqual(flags.execute, true);
-    assert.strictEqual(normalizePermissions({ fileSystemWrite: 'yes' }).flags.fileSystemWrite, false);
-    assert.ok(BoardPermissionQuery.fromManifest({ fileSystem: 'workspace' }).allows('fileSystem'));
+    assert.deepStrictEqual(requestOf({ fileSystemWrite: true }), NO_REQUEST);
   });
 
-  test('fileSystemWrite is forced false without a fileSystem scope', () => {
-    assert.deepStrictEqual(requestOf({ fileSystemWrite: true }), { fileSystem: false, fileSystemWrite: false, execute: false, network: false });
-    assert.strictEqual(requestOf({ fileSystem: 'board', fileSystemWrite: true }).fileSystemWrite, true);
-  });
-
-  test('isPrivileged table', () => {
+  test('isPrivileged table: all four flags, "board" included', () => {
     const table: [unknown, boolean][] = [
       [{}, false],
-      [{ fileSystem: 'board' }, false],
-      [{ fileSystem: 'workspace' }, true],
+      [{ fileSystem: 'board' }, true],
+      [{ fileSystem: 'workspace' }, false],
       [{ fileSystem: 'full' }, true],
-      [{ fileSystem: 'board', fileSystemWrite: true }, true],
       [{ execute: true }, true],
+      [{ openExternal: true }, true],
       [{ network: 'internet' }, true],
       [{ network: 'full' }, true],
       [{ network: 'weird' }, false],
@@ -87,69 +86,69 @@ suite('boardPermissions', () => {
     }
   });
 
-  test('unprivilegedPart keeps only the read-only board scope', () => {
-    assert.deepStrictEqual(unprivilegedPart(requestOf({ fileSystem: 'board', fileSystemWrite: true, execute: true })), {
-      fileSystem: 'board',
-      fileSystemWrite: false,
-      execute: false,
-      network: false,
-    });
-    assert.deepStrictEqual(unprivilegedPart(requestOf({ fileSystem: 'workspace', execute: true, network: 'full' })), {
-      fileSystem: false,
-      fileSystemWrite: false,
-      execute: false,
-      network: false,
-    });
-  });
-
-  test('requestAllows per need', () => {
-    const request = requestOf({ fileSystem: 'workspace', execute: true });
+  test('requestAllows per need: any scope reads and writes', () => {
+    const request = requestOf({ fileSystem: 'board', execute: true });
     assert.ok(requestAllows(request, 'fs.read'));
-    assert.ok(!requestAllows(request, 'fs.write'));
+    assert.ok(requestAllows(request, 'fs.write'));
     assert.ok(requestAllows(request, 'execute'));
     assert.ok(!requestAllows(requestOf({}), 'fs.read'));
+    assert.ok(!requestAllows(requestOf({}), 'fs.write'));
     assert.ok(!requestAllows(request, 'network'));
+    assert.ok(!requestAllows(request, 'openExternal'));
+    assert.ok(requestAllows(requestOf({ openExternal: true }), 'openExternal'));
     assert.ok(requestAllows(requestOf({ network: 'internet' }), 'network'));
     assert.ok(requestAllows(requestOf({ network: 'full' }), 'network'));
   });
 
-  test('network participates in the request key; requests without it keep their exact old key', () => {
-    assert.strictEqual(canonicalRequestKey(requestOf({ network: 'internet' })), 'net=internet');
-    assert.strictEqual(canonicalRequestKey(requestOf({ network: 'full' })), 'net=full');
-    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true, network: 'internet' })), 'fs=workspace;write;exec;net=internet');
-    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true })), 'fs=workspace;write;exec');
-    assert.notStrictEqual(canonicalRequestKey(requestOf({ network: 'internet' })), canonicalRequestKey(requestOf({ network: 'full' })));
-  });
-
-  test('canonicalRequestKey is stable and distinguishes requests', () => {
+  test('canonicalRequestKey: v2 prefix, stable, distinguishes every flag', () => {
     assert.strictEqual(canonicalRequestKey(requestOf({})), 'none');
-    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true })), 'fs=workspace;write;exec');
+    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'board' })), 'v2|fs=board');
+    assert.strictEqual(canonicalRequestKey(requestOf({ fileSystem: 'full', execute: true, network: 'internet', openExternal: true })), 'v2|fs=full;exec;net=internet;ext');
+    assert.strictEqual(canonicalRequestKey(requestOf({ openExternal: true })), 'v2|ext');
     assert.strictEqual(
       canonicalRequestKey(requestOf({ execute: true, fileSystem: 'full' })),
       canonicalRequestKey(requestOf({ fileSystem: 'full', execute: true })),
     );
-    assert.notStrictEqual(canonicalRequestKey(requestOf({ fileSystem: 'workspace' })), canonicalRequestKey(requestOf({ fileSystem: 'full' })));
+    const keys = [{ network: 'internet' }, { network: 'full' }, { fileSystem: 'board' }, { fileSystem: 'full' }, { execute: true }, { openExternal: true }].map((raw) =>
+      canonicalRequestKey(requestOf(raw)),
+    );
+    assert.strictEqual(new Set(keys).size, keys.length);
   });
 
-  test('describeRequest uses plain words and never flag names', () => {
-    const lines = describeRequest(requestOf({ fileSystem: 'workspace', fileSystemWrite: true, execute: true }));
-    assert.deepStrictEqual(lines, [
-      'Read files in the open workspace folders',
-      'Change those files as well, which can change what runs in this workspace',
-      'Run programs and scripts on this computer, including shell commands',
+  test("describeRequest: Persephone's approved lines, verbatim, in order", () => {
+    assert.deepStrictEqual(describeRequest(requestOf({ fileSystem: 'board' })), [
+      "Read and write files in this board's folder (including its own code) and files you pick in its dialogs.",
     ]);
-    assert.deepStrictEqual(describeRequest(requestOf({ fileSystem: 'board' })), ["Read files inside the board's own folder"]);
-    assert.deepStrictEqual(describeRequest(requestOf({ fileSystem: 'full' })), ['Read files anywhere on this computer']);
+    assert.deepStrictEqual(describeRequest(requestOf({ fileSystem: 'full' })), ['Read and write any file you can access.']);
+    assert.deepStrictEqual(describeRequest(requestOf({ execute: true })), ['Run programs and scripts on this computer.']);
+    assert.deepStrictEqual(describeRequest(requestOf({ network: 'internet' })), ['Connect to public internet services; local and private network addresses are blocked.']);
+    assert.deepStrictEqual(describeRequest(requestOf({ network: 'full' })), ['Connect to the internet, this computer, and your local network.']);
+    assert.deepStrictEqual(describeRequest(requestOf({ openExternal: true })), ['Open links or files in your browser or another app.']);
+    assert.deepStrictEqual(describeRequest(requestOf({ openExternal: true, network: 'full', execute: true, fileSystem: 'full' })), [
+      'Read and write any file you can access.',
+      'Run programs and scripts on this computer.',
+      'Connect to the internet, this computer, and your local network.',
+      'Open links or files in your browser or another app.',
+    ]);
     assert.deepStrictEqual(describeRequest(requestOf({})), []);
-    assert.deepStrictEqual(describeRequest(requestOf({ network: 'internet' })), ['Load data from the internet (not from this computer or your local network)']);
-    assert.deepStrictEqual(describeRequest(requestOf({ network: 'full' })), ['Connect to any network address, including this computer and your local network']);
   });
 
-  test('permissionIssues: unknown fileSystem, write without scope', () => {
-    assert.deepStrictEqual(permissionIssues({ fileSystem: 'weird' }).map((i) => i.field), ['permissions.fileSystem']);
-    assert.deepStrictEqual(permissionIssues({ fileSystemWrite: true }).map((i) => i.field), ['permissions.fileSystemWrite']);
-    assert.deepStrictEqual(permissionIssues({ fileSystem: 'board', fileSystemWrite: true }), []);
-    assert.deepStrictEqual(permissionIssues({ fileSystem: false }), []);
+  test('permissionIssues: fileSystem, fileSystemWrite, network and ignored flags', () => {
+    const issue = (raw: unknown) => permissionIssues(raw).map((item) => [item.field, item.message]);
+    assert.deepStrictEqual(issue({ fileSystem: 'workspace' }), [
+      ['permissions.fileSystem', '"workspace" no longer exists; treated as false. Use openFolderDialog + rememberFolder, or "full".'],
+    ]);
+    assert.deepStrictEqual(issue({ fileSystem: 'weird' }), [['permissions.fileSystem', 'Unknown value; use false, "board" or "full". Treated as false.']]);
+    assert.deepStrictEqual(issue({ fileSystem: 'board', fileSystemWrite: false }), [
+      ['permissions.fileSystemWrite', '"fileSystemWrite" has no effect; fileSystem "board" includes write.'],
+    ]);
+    assert.deepStrictEqual(issue({ network: 'sure' }), [['permissions.network', 'Unknown value; use false, "internet" or "full". Treated as false.']]);
+    assert.deepStrictEqual(issue({ camera: true, themes: true, service: false }), [
+      ['permissions.camera', '"camera" has no effect in VS Code.'],
+      ['permissions.themes', '"themes" has no effect in VS Code.'],
+    ]);
+    assert.deepStrictEqual(issue({ fileSystem: false, network: false, execute: true, openExternal: true, fileSystem2: 'x' }), []);
     assert.deepStrictEqual(permissionIssues(undefined), []);
+    assert.deepStrictEqual(permissionIssues([]), []);
   });
 });

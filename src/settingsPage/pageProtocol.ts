@@ -12,6 +12,7 @@ export type PageCommand =
   | { type: 'ready' }
   | { type: 'setSetting'; id: string; value: SettingValue }
   | { type: 'resetSetting'; id: string }
+  | { type: 'pickFolder'; id: string }
   | { type: 'resetAllSettings' }
   | { type: 'revokePermissions' }
   | { type: 'askAgain' }
@@ -40,20 +41,21 @@ export interface SettingRow {
   id: string;
   label: string;
   description?: string;
-  type: 'boolean' | 'string' | 'number';
-  options?: (string | number)[];
-  secret?: boolean;
-  /** Never the value of a secret: it is '' then. */
+  type: 'boolean' | 'string' | 'number' | 'enum';
+  /** Choices of an `enum` (no labels) or a `multiselect` string. */
+  options?: { value: string; label?: string }[];
+  /** `folderPath`, `multiline`, `multiselect` or any other trimmed manifest format. */
+  format?: string;
+  /** A `multiselect` value is its comma-joined string. */
   value: SettingValue;
   isDefault: boolean;
-  secretIsSet?: boolean;
-  /** Hint; never present for secrets. */
+  /** Hint: the default as text. */
   defaultText?: string;
 }
 
 export interface PermissionsSection {
   requested: string[];
-  state: 'none' | 'unprivileged' | 'granted' | 'ungranted' | 'denied' | 'restricted';
+  state: 'none' | 'granted' | 'ungranted' | 'denied' | 'restricted';
   stateText: string;
   grantedAt?: string;
   stale: boolean;
@@ -94,8 +96,9 @@ export function parsePageCommand(raw: unknown): PageCommand | undefined {
     case 'openManifest':
     case 'manageTrust':
       return { type: raw.type };
+    case 'pickFolder':
     case 'resetSetting':
-      return typeof raw.id === 'string' && SETTING_ID_PATTERN.test(raw.id) ? { type: 'resetSetting', id: raw.id } : undefined;
+      return typeof raw.id === 'string' && SETTING_ID_PATTERN.test(raw.id) ? { type: raw.type, id: raw.id } : undefined;
     case 'setSetting': {
       if (typeof raw.id !== 'string' || !SETTING_ID_PATTERN.test(raw.id)) {
         return undefined;
@@ -145,17 +148,17 @@ function validRow(value: unknown): value is SettingRow {
     typeof value.label === 'string' &&
     optionalString(value, 'description') &&
     optionalString(value, 'defaultText') &&
-    (value.type === 'boolean' || value.type === 'string' || value.type === 'number') &&
+    optionalString(value, 'format') &&
+    (value.type === 'boolean' || value.type === 'string' || value.type === 'number' || value.type === 'enum') &&
     (value.options === undefined ||
-      (Array.isArray(value.options) && value.options.every((item) => typeof item === 'string' || typeof item === 'number'))) &&
-    (value.secret === undefined || typeof value.secret === 'boolean') &&
+      (Array.isArray(value.options) &&
+        value.options.every((item) => isRecord(item) && typeof item.value === 'string' && optionalString(item, 'label')))) &&
     scalar(value.value) &&
-    typeof value.isDefault === 'boolean' &&
-    (value.secretIsSet === undefined || typeof value.secretIsSet === 'boolean')
+    typeof value.isDefault === 'boolean'
   );
 }
 
-const PERMISSION_STATES = ['none', 'unprivileged', 'granted', 'ungranted', 'denied', 'restricted'];
+const PERMISSION_STATES = ['none', 'granted', 'ungranted', 'denied', 'restricted'];
 
 function validPermissions(value: unknown): value is PermissionsSection {
   return (

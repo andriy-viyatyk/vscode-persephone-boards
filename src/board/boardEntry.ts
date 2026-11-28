@@ -2,7 +2,7 @@ import type * as vscode from 'vscode';
 import type { ParsedManifest } from './boardManifest';
 
 export interface BoardIssue {
-  level: 'warning';
+  level: 'warning' | 'error';
   field?: string;
   message: string;
 }
@@ -30,6 +30,8 @@ export interface BoardEntry {
   /** Present when status is `invalid`. */
   error?: string;
   issues: BoardIssue[];
+  /** Why Persephone's compatibility rules refuse this board (set by the registry); it stays listed. */
+  incompatible?: string;
   hasEntryHtml: boolean;
   /** icon.svg | icon.png | icon.ico, first match. */
   iconUri?: vscode.Uri;

@@ -6,10 +6,12 @@ import type { BoardRegistry } from '../board/boardRegistry';
 import { errorPage } from '../host/boardHtml';
 import { boardWebviewOptions, type BoardPanelContext } from '../host/boardLoader';
 import { BoardWebviewSession } from '../host/boardWebviewSession';
+import { fromView } from '../host/pageVisibilitySource';
 import type { EnsureMode } from '../permissions/permissionService';
 import { resolveChoice, type SlotChoice, type SlotChoices } from './slotChoices';
 import type { SlotContext } from './slotContext';
 import type { SlotDefinition } from './slotTable';
+import { isOpenable } from '../board/boardOpenability';
 
 const BLANK_PAGE =
   '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
@@ -29,7 +31,7 @@ export interface BoardSlotDeps {
 }
 
 function isUsable(entry: BoardEntry | undefined): entry is BoardEntry {
-  return !!entry && entry.status === 'ok' && entry.hasEntryHtml;
+  return !!entry && isOpenable(entry);
 }
 
 export class BoardSlot implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -201,7 +203,7 @@ export class BoardSlot implements vscode.WebviewViewProvider, vscode.Disposable 
       context: this.deps.context,
       host: (hostMode) => ({ kind: 'view', slot: this.definition.id, mode: hostMode }),
       initialMode: mode,
-      visibility: view,
+      visibility: fromView(view),
     });
     this.session = session;
     await session.reload();

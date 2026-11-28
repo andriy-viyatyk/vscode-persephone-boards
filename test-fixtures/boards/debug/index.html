@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>debug</title>
-<style>body{background:var(--vscode-editor-background);color:var(--vscode-foreground)}</style>
+<style>body{background:var(--p-bg);color:var(--p-text)}</style>
 <script>
 console.log('early');
 </script>
@@ -23,6 +23,7 @@ console.log('element', document.getElementById('probe'));
 console.log('error-value', new Error('boom-value'));
 setTimeout(function () { throw new Error('inline-boom'); }, 20);
 Promise.reject(new Error('rejected-on-purpose'));
-boardApi.state.get(123).then(function () {}, function () {});
+// The test host answers `unknown-method` to this wire call: it becomes a bridge entry.
+persephone.var.get('probe').then(function () {}, function () {});
 </script>
 </body></html>

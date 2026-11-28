@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Persephone editor simple fixture</title></head>
+<body>
+<script>
+  const P = window.persephone;
+  const visibility = [];
+  P.page.onVisibilityChange((visible) => { visibility.push(visible); P.storage.set('vis', visibility); });
+  (async () => {
+    const initial = {};
+    initial.filePath = (await P.getFilePath()) ?? null;
+    try { await P.host.getContent(); initial.getContent = 'resolved'; } catch (error) { initial.getContent = error.message; initial.code = String(error.code); }
+    try { await P.host.getLanguage(); initial.getLanguage = 'resolved'; } catch (error) { initial.getLanguage = error.message; }
+    try { P.host.setContent('x'); P.host.save(); initial.inert = 'ok'; } catch (error) { initial.inert = String(error); }
+    await P.storage.set('initial', initial);
+  })().catch((error) => P.storage.set('initial', { failure: String(error) }));
+</script>
+</body>
+</html>

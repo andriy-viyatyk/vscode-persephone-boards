@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>persephone core</title>
+<style>body { background: var(--p-bg); color: var(--p-text); padding: var(--p-space-md); }</style>
+</head>
+<body>
+<p>persephone core fixture</p>
+<script>
+(async () => {
+  const report = {};
+  const P = window.persephone;
+  try {
+    report.type = typeof P;
+    report.keys = Object.keys(P).sort();
+    // The removed legacy global (its name is built so no source mentions it): must be undefined.
+    report.legacyGlobal = typeof window['board' + 'Api'];
+    report.frozen = Object.isFrozen(P);
+    report.version = P.version;
+    report.view = P.view;
+    report.locale = P.locale.code;
+    report.localeFrozen = Object.isFrozen(P.locale);
+    report.i18n = {
+      hello: P.i18n.t('hello', { name: 'Ann' }),
+      one: P.i18n.t('items', { count: 1 }),
+      many: P.i18n.t('items', { count: 2 }),
+      fallback: P.i18n.t('only'),
+      missing: P.i18n.t('nope'),
+      has: P.i18n.has('hello'),
+      hasMissing: P.i18n.has('nope'),
+    };
+    const theme = P.getTheme();
+    report.theme = {
+      sameObject: P.theme === theme,
+      id: typeof theme.id,
+      isDark: typeof theme.isDark,
+      varCount: Object.keys(theme.vars).length,
+      graphKeys: Object.keys(theme.graph).sort(),
+      shapesOk: Object.values(theme.vars).every((value) => /^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [0-9.]+\))$/.test(value)),
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      pBg: theme.vars['--p-bg'],
+      replayed: await new Promise((resolve) => { let seen = false; const off = P.onThemeChange(() => { seen = true; }); off(); resolve(seen); }),
+    };
+    report.tokens = {
+      space: P.getTokens()['--p-space-md'],
+      count: Object.keys(P.getTokens()).length,
+      frozen: Object.isFrozen(P.tokens),
+      backingFrozen: Object.isFrozen(P.getTokens()),
+    };
+    P.notify('hello from the board', 'info');
+    P.notify('', 'info');
+    report.notify = 'ok';
+    await P.clipboard.writeText('copied text');
+    try { await P.clipboard.writeText(1); report.clipboardBad = 'resolved'; } catch (error) { report.clipboardBad = error.message; report.clipboardBadCode = String(error.code); }
+    await P.pageState.set('mark', 'page-value');
+    report.pageState = await P.pageState.get('mark');
+    report.pageStateMissing = String(await P.pageState.get('absent'));
+    try { await P.pageState.set('bad key', 'x'); } catch (error) { report.pageStateBad = error.constructor.name; }
+    report.setting = await P.settings.get('mode');
+    try { await P.settings.get('nope'); } catch (error) { report.settingBad = error.message; }
+    await P.var.set('token', 'abc');
+    await P.var.set('token', 'prod-abc', 'prod');
+    report.var = {
+      get: await P.var.get('token'),
+      prod: await P.var.get('token', 'prod'),
+      missing: String(await P.var.get('absent')),
+      list: await P.var.list(),
+      keys: await P.var.keys('prod'),
+    };
+    await P.var.delete('token');
+    report.var.afterDelete = String(await P.var.get('token'));
+    await P.storage.set('plain', { a: [1, null] });
+    report.storage = { value: await P.storage.get('plain'), keys: await P.storage.keys() };
+    try { await P.storage.set('nan', NaN); } catch (error) { report.storageBad = error.message; }
+    report.absent = ['state', 'themes', 'call', 'onSaveRequest', 'onDiscardRequest', 'toolbar', 'setBoardBusy', 'tor'].map((name) => typeof P[name]);
+    report.varShow = typeof P.var.show;
+    report.writeImage = typeof P.clipboard.writeImage;
+  } catch (error) {
+    report.failure = String(error && error.stack || error);
+  }
+  await window.persephone.storage.set('__report', report);
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // One job: turn a board entry, its settings and its permission state into the plain-data page state.
-// No secrets and no HTML in the output; board-sourced text stays plain text. No `vscode` import.
+// No HTML in the output; board-sourced text stays plain text. No `vscode` import.
 import type { BoardEntry } from '../board/boardEntry';
 import { describeRequest } from '../board/boardPermissions';
 import type { EffectiveGrant } from '../permissions/effectiveGrant';
@@ -28,8 +28,12 @@ function buildDetails(entry: BoardEntry, workspaceTrusted: boolean): DetailsStat
     sourceText: restricted ? `${SOURCE_LABELS[entry.source]} (this workspace is not trusted)` : SOURCE_LABELS[entry.source],
     folder: entry.folder.fsPath,
     fileMasks: [...(manifest?.fileMasks ?? [])],
-    status: entry.status,
-    issues: entry.issues.map((issue) => (issue.field ? `${issue.field}: ${issue.message}` : issue.message)),
+    // An incompatible board is shown like an invalid one: details, the reason, no sections.
+    status: entry.status === 'ok' && !entry.incompatible ? 'ok' : 'invalid',
+    issues: entry.issues.map((issue) => {
+      const text = issue.field ? `${issue.field}: ${issue.message}` : issue.message;
+      return issue.level === 'error' ? `Error: ${text}` : text;
+    }),
   };
   if (manifest?.version) {
     details.version = manifest.version;
@@ -43,8 +47,8 @@ function buildDetails(entry: BoardEntry, workspaceTrusted: boolean): DetailsStat
   if (manifest?.repository) {
     details.repository = manifest.repository;
   }
-  if (entry.error) {
-    details.error = entry.error;
+  if (entry.error ?? entry.incompatible) {
+    details.error = entry.error ?? entry.incompatible;
   }
   return details;
 }
@@ -55,21 +59,18 @@ function buildRow(item: SettingItem): SettingRow {
     id: declaration.id,
     label: declaration.label,
     type: declaration.type,
-    // A secret never carries its value, whatever the service returned.
-    value: declaration.secret ? '' : item.value,
+    value: item.value,
     isDefault: item.isDefault,
+    defaultText: String(declaration.default),
   };
+  if (declaration.format) {
+    row.format = declaration.format;
+  }
   if (declaration.description) {
     row.description = declaration.description;
   }
   if (declaration.options) {
-    row.options = [...declaration.options];
-  }
-  if (declaration.secret) {
-    row.secret = true;
-    row.secretIsSet = item.secretIsSet === true;
-  } else {
-    row.defaultText = String(declaration.default);
+    row.options = declaration.options.map((option) => ({ ...option }));
   }
   return row;
 }
@@ -87,8 +88,6 @@ function buildPermissions(grant: EffectiveGrant, record: PageStateInput['record'
   switch (grant.state) {
     case 'none':
       return { ...base, stateText: 'This board asks for no permissions.', canRevoke: false, canAskAgain: false };
-    case 'unprivileged':
-      return { ...base, stateText: 'Read-only access to its own folder. Needs no approval.', canRevoke: false, canAskAgain: false };
     case 'granted':
       return { ...base, stateText: date ? `Granted on ${date}.` : 'Granted.', canRevoke: true, canAskAgain: false };
     case 'ungranted':
@@ -115,7 +114,7 @@ function buildPermissions(grant: EffectiveGrant, record: PageStateInput['record'
 
 export function buildPageState(input: PageStateInput): PageState {
   const details = buildDetails(input.entry, input.workspaceTrusted);
-  if (input.entry.status !== 'ok') {
+  if (input.entry.status !== 'ok' || input.entry.incompatible) {
     return { kind: 'board', details };
   }
   return {

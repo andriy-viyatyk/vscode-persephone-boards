@@ -3,17 +3,22 @@
 import * as childProcess from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { BridgeFailure } from '../bridge/protocol';
-import { isWindowsScript } from './executeRequest';
 import { KILL_GRACE_MS, MAX_OUTPUT_BYTES, STREAM_CLOSE_GRACE_MS } from './executeLimits';
 import { planKill, systemRootOf, type KillPlan } from './killPlan';
 import { mapSpawnError } from './spawnErrors';
 import { StreamCapture, type OutputStream } from './streamCapture';
 
+/** `.cmd` / `.bat` (Windows also ignores trailing dots and spaces in a name). */
+export function isWindowsScript(name: string): boolean {
+  return /\.(cmd|bat)[. ]*$/i.test(name);
+}
+
 export interface SpawnSpec {
   /** Program, or (shell) the whole command line. */
   file: string;
   args: string[];
-  shell: boolean;
+  /** `true`, or a shell program (interactive jobs only). */
+  shell: boolean | string;
   /** The checked real path of the working folder. */
   cwd: string;
   env: Record<string, string>;
@@ -21,6 +26,12 @@ export interface SpawnSpec {
   timeoutMs: number;
   /** The command is a bare name (only used for the Windows `.cmd` hint). */
   bare: boolean;
+  /**
+   * `persephone.execute` job (US-042): no timeout timer, stdin stays open (`write` / `endStdin`), raw `Buffer` chunks go to
+   * `deps.onChunk` without decoding or capping, spawn failures keep the raw OS text, the post-`exit` stream grace is
+   * re-armed per chunk and paused with the streams. Every other code path is unchanged when this is off.
+   */
+  interactive?: true;
 }
 
 export interface RunnerResult {
@@ -44,8 +55,10 @@ export interface RunnerDeps {
   /** Monotonic milliseconds. */
   now?: () => number;
   killer?: TreeKiller;
-  /** Decoded output, in arrival order. */
-  onOutput(stream: OutputStream, text: string): void;
+  /** Decoded output, in arrival order (not used by interactive runs). */
+  onOutput?(stream: OutputStream, text: string): void;
+  /** Interactive runs: the raw bytes of each chunk, in arrival order. */
+  onChunk?(stream: OutputStream, chunk: Buffer): void;
   log?: { warn(message: string): void; debug?(message: string): void };
   maxOutputBytes?: number;
   killGraceMs?: number;
@@ -89,6 +102,8 @@ export class ProcessRunner {
   private timedOut = false;
   private cancelled = false;
   private termSent = false;
+  private exited = false;
+  private paused = false;
   private exitCode: number | null = null;
   private exitSignal: string | null = null;
   private timeoutTimer: ReturnType<typeof setTimeout> | undefined;
@@ -112,8 +127,7 @@ export class ProcessRunner {
   /** Spawns. Resolves with the pid once the process exists; rejects with a `BridgeFailure` when it could not start. */
   start(): Promise<number | undefined> {
     const { spec } = this;
-    const context = { platform: this.platform, shell: spec.shell, bare: spec.bare };
-    if (this.platform === 'win32' && !spec.shell && isWindowsScript(spec.file)) {
+    if (!spec.interactive && this.platform === 'win32' && !spec.shell && isWindowsScript(spec.file)) {
       this.finishUnstarted();
       return Promise.reject(new BridgeFailure('invalid-params', 'scripts (.cmd/.bat) cannot run without a shell; pass shell: true'));
     }
@@ -131,7 +145,7 @@ export class ProcessRunner {
       } catch (error) {
         this.deps.log?.warn(`spawn failed: ${error instanceof Error ? error.message : String(error)}`);
         this.finishUnstarted();
-        reject(mapSpawnError(error, context));
+        reject(this.spawnFailure(error));
         return;
       }
       this.child = child;
@@ -142,17 +156,19 @@ export class ProcessRunner {
           this.deps.log?.warn(`spawn failed: ${error.message}`);
           this.alive = false;
           this.finishUnstarted();
-          reject(mapSpawnError(error, context));
+          reject(this.spawnFailure(error));
           return;
         }
         this.deps.log?.debug?.(`process error: ${error.message}`);
       });
       child.on('spawn', () => {
         this.spawned = true;
-        this.timeoutTimer = setTimeout(() => {
-          this.timedOut = true;
-          this.killTree();
-        }, spec.timeoutMs);
+        if (!spec.interactive) {
+          this.timeoutTimer = setTimeout(() => {
+            this.timedOut = true;
+            this.killTree();
+          }, spec.timeoutMs);
+        }
         if (this.cancelled) {
           this.killTree();
         }
@@ -162,12 +178,8 @@ export class ProcessRunner {
         this.alive = false;
         this.exitCode = code;
         this.exitSignal = signal;
-        // A grandchild that holds the pipes open delays `close`: give the streams a moment, then cut them.
-        this.closeTimer = setTimeout(() => {
-          child.stdout?.destroy();
-          child.stderr?.destroy();
-          this.finish();
-        }, this.deps.streamCloseGraceMs ?? STREAM_CLOSE_GRACE_MS);
+        this.exited = true;
+        this.armCloseGrace();
       });
       child.on('close', () => {
         this.finish();
@@ -177,6 +189,9 @@ export class ProcessRunner {
       // EPIPE (the child exited without reading its stdin) must never become an uncaught exception.
       child.stdin?.on('error', (error) => this.deps.log?.debug?.(`stdin error: ${error.message}`));
       try {
+        if (spec.interactive) {
+          return; // stdin stays open: the board writes and closes it
+        }
         if (spec.input !== undefined && spec.input.length > 0) {
           child.stdin?.end(spec.input, 'utf8');
         } else {
@@ -186,6 +201,64 @@ export class ProcessRunner {
         this.deps.log?.debug?.(`stdin write failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     });
+  }
+
+  /** Interactive runs: writes to the child's stdin; a closed or broken pipe is ignored. */
+  write(data: string | Uint8Array): void {
+    const stdin = this.child?.stdin;
+    if (!stdin || stdin.destroyed || stdin.writableEnded || this.finished) {
+      return;
+    }
+    try {
+      stdin.write(data);
+    } catch (error) {
+      this.deps.log?.debug?.(`stdin write failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Interactive runs: closes the child's stdin. */
+  endStdin(): void {
+    const stdin = this.child?.stdin;
+    if (!stdin || stdin.destroyed || stdin.writableEnded) {
+      return;
+    }
+    try {
+      stdin.end();
+    } catch (error) {
+      this.deps.log?.debug?.(`stdin end failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * A board-requested kill: ONE tree signal, no escalation (Persephone's `treeKill`). POSIX sends `signal` (default
+   * SIGTERM) to the group; Windows ignores it (`taskkill /T /F`).
+   */
+  signalTree(signal?: NodeJS.Signals): boolean {
+    const child = this.child;
+    if (!child || !this.alive || this.finished || child.pid === undefined) {
+      return false;
+    }
+    const plan = planKill(child.pid, this.platform, systemRootOf(process.env), 'custom', signal);
+    if (!plan) {
+      child.kill();
+      return true;
+    }
+    this.killer(plan, child);
+    return true;
+  }
+
+  /** Interactive runs: stops reading the child's pipes (the OS then blocks the child: lossless flow control). */
+  pauseStreams(): void {
+    this.paused = true;
+    this.child?.stdout?.pause();
+    this.child?.stderr?.pause();
+  }
+
+  resumeStreams(): void {
+    this.paused = false;
+    this.child?.stdout?.resume();
+    this.child?.stderr?.resume();
+    this.armCloseGrace();
   }
 
   /** The process existed (false after a failed spawn). */
@@ -230,9 +303,14 @@ export class ProcessRunner {
   private wireStream(child: ChildProcess, name: OutputStream, capture: StreamCapture): void {
     const stream = child[name];
     stream?.on('data', (chunk: Buffer) => {
+      if (this.spec.interactive) {
+        this.deps.onChunk?.(name, chunk);
+        this.armCloseGrace(true);
+        return;
+      }
       const text = capture.push(chunk);
       if (text.length > 0) {
-        this.deps.onOutput(name, text);
+        this.deps.onOutput?.(name, text);
       }
     });
     stream?.on('error', (error) => this.deps.log?.debug?.(`${name} error: ${error.message}`));
@@ -268,6 +346,36 @@ export class ProcessRunner {
     }
   }
 
+  /** A spawn failure: the fixed class text, or (interactive) the raw OS message as Persephone forwards it. */
+  private spawnFailure(error: unknown): Error {
+    if (this.spec.interactive) {
+      return new Error(error instanceof Error ? error.message : String(error));
+    }
+    return mapSpawnError(error, { platform: this.platform, shell: Boolean(this.spec.shell), bare: this.spec.bare });
+  }
+
+  /**
+   * After the real `exit`: a grandchild that holds the pipes open delays `close`, so the streams get a moment, then are cut.
+   * Interactive runs re-arm it on every chunk (`rearm`) and never run it while the streams are paused.
+   */
+  private armCloseGrace(rearm = false): void {
+    const child = this.child;
+    if (!child || !this.exited || this.finished || this.paused) {
+      return;
+    }
+    if (this.closeTimer !== undefined) {
+      if (!rearm) {
+        return;
+      }
+      clearTimeout(this.closeTimer);
+    }
+    this.closeTimer = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      this.finish();
+    }, this.deps.streamCloseGraceMs ?? STREAM_CLOSE_GRACE_MS);
+  }
+
   private finishUnstarted(): void {
     this.finished = true;
     this.resolveDone(this.buildResult());
@@ -287,7 +395,7 @@ export class ProcessRunner {
     for (const [name, capture] of [['stdout', this.stdout], ['stderr', this.stderr]] as const) {
       const rest = capture.end();
       if (rest.length > 0) {
-        this.deps.onOutput(name, rest);
+        this.deps.onOutput?.(name, rest);
       }
     }
     this.resolveDone(this.buildResult());

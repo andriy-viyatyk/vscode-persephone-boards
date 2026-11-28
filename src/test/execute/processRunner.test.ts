@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import { BridgeFailure } from '../../bridge/protocol';
 import { buildChildEnv } from '../../execute/childEnv';
 import { isAlive, SCRIPTS, waitUntil } from '../helpers/processProbe';
-import { ProcessRunner, type RunnerResult, type SpawnSpec } from '../../execute/processRunner';
+import { ProcessRunner, isWindowsScript, type RunnerResult, type SpawnSpec } from '../../execute/processRunner';
 
 const platform = process.platform;
 
@@ -174,5 +174,14 @@ suite('process runner (real processes)', () => {
     const allowed = await runToEnd(nodeSpec('print.js', [], { file: `"${script}"`, args: [], shell: true }));
     assert.strictEqual(allowed.result.exitCode, 0);
     assert.match(allowed.out.stdout, /hi/);
+  });
+
+  test('isWindowsScript', () => {
+    assert.ok(isWindowsScript('npm.cmd'));
+    assert.ok(isWindowsScript('BUILD.BAT'));
+    assert.ok(isWindowsScript('x.cmd '));
+    assert.ok(!isWindowsScript('git.exe'));
+    assert.ok(!isWindowsScript('npm'));
+    assert.ok(!isWindowsScript('cmd'));
   });
 });

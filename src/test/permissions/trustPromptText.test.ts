@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { normalizePermissions, requestFromFlags } from '../../board/boardPermissions';
 import { buildTrustPromptText, sanitizeForPrompt, toastMessage } from '../../permissions/trustPromptText';
 
-const request = requestFromFlags(normalizePermissions({ fileSystem: 'workspace', fileSystemWrite: true, execute: true }).flags);
+const request = requestFromFlags(normalizePermissions({ fileSystem: 'board', execute: true }).flags);
 const LINE_SEPARATOR = String.fromCharCode(0x2028);
 const BIDI_OVERRIDE = String.fromCharCode(0x202e);
 const BELL = String.fromCharCode(7);
@@ -12,9 +12,8 @@ suite('trustPromptText', () => {
     const { message, detail } = buildTrustPromptText({ name: 'My Board', source: 'folders' }, request, '/boards/my');
     assert.strictEqual(message, 'Allow "My Board" to use extra permissions?');
     assert.ok(detail.includes('Source: Folders -- /boards/my'));
-    assert.ok(detail.includes(' - Read files in the open workspace folders'));
-    assert.ok(detail.includes(' - Change those files as well, which can change what runs in this workspace'));
-    assert.ok(detail.includes(' - Run programs and scripts on this computer, including shell commands'));
+    assert.ok(detail.includes(" - Read and write files in this board's folder (including its own code) and files you pick in its dialogs."));
+    assert.ok(detail.includes(' - Run programs and scripts on this computer.'));
     assert.ok(detail.includes('Reset Board Permissions...'));
     for (const flag of ['fileSystem', 'fileSystemWrite', 'execute', 'fs.read']) {
       assert.ok(!detail.includes(flag), flag);
@@ -27,9 +26,19 @@ suite('trustPromptText', () => {
       buildTrustPromptText({ name: 'N', source: 'folders' }, requestFromFlags(normalizePermissions({ network }).flags), '/b/n').detail;
     const internet = detailFor('internet');
     const full = detailFor('full');
-    assert.ok(internet.includes(' - Load data from the internet (not from this computer or your local network)'));
-    assert.ok(full.includes(' - Connect to any network address, including this computer and your local network'));
+    assert.ok(internet.includes(' - Connect to public internet services; local and private network addresses are blocked.'));
+    assert.ok(full.includes(' - Connect to the internet, this computer, and your local network.'));
     assert.notStrictEqual(internet, full);
+  });
+
+  test('full file access and openExternal use the approved lines verbatim', () => {
+    const detail = buildTrustPromptText(
+      { name: 'N', source: 'folders' },
+      requestFromFlags(normalizePermissions({ fileSystem: 'full', openExternal: true }).flags),
+      '/b/n',
+    ).detail;
+    assert.ok(detail.includes(' - Read and write any file you can access.'));
+    assert.ok(detail.includes(' - Open links or files in your browser or another app.'));
   });
 
   test('a workspace board is called out', () => {

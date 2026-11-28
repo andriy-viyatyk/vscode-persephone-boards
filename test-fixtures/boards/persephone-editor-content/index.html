@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Persephone editor content fixture</title></head>
+<body>
+<script>
+  // Reports through storage (the test reads the store). Commands arrive through the `cmd` key.
+  const P = window.persephone;
+  const changes = [];
+  const visibility = [];
+  P.host.onContentChange((content, language) => { changes.push([content, language]); P.storage.set('changes', changes); });
+  P.page.onVisibilityChange((visible) => { visibility.push(visible); P.storage.set('vis', visibility); });
+  (async () => {
+    const initial = {};
+    initial.filePath = (await P.getFilePath()) ?? null;
+    initial.content = await P.host.getContent();
+    initial.language = await P.host.getLanguage();
+    initial.pageKeys = Object.keys(P.page).sort();
+    initial.streamUrl = typeof P.host.streamUrl;
+    initial.setModified = typeof P.page.setModified;
+    await P.storage.set('initial', initial);
+    let last = 0;
+    setInterval(async () => {
+      const command = await P.storage.get('cmd');
+      if (!command || command.n === last) return;
+      last = command.n;
+      if (command.op === 'set') {
+        P.host.setContent(command.text);
+        await P.storage.set('ack', { n: command.n, content: await P.host.getContent() });
+      } else if (command.op === 'save') {
+        P.host.save();
+        await P.storage.set('ack', { n: command.n });
+      }
+    }, 50);
+  })().catch((error) => P.storage.set('initial', { failure: String(error) }));
+</script>
+</body>
+</html>

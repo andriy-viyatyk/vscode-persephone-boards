@@ -1,1 +1,1 @@
-{ "schemaVersion": 1, "name": "Fixture Perm", "author": "test", "permissions": { "execute": true } }
+{ "schemaVersion": 1, "name": "Fixture Perm", "author": "test", "minBridgeVersion": "1.30.0", "permissions": { "execute": true } }

@@ -51,14 +51,14 @@ export default defineConfig([
     },
   },
   {
-    // Boards are plain browser scripts (no build step); `boardApi` is injected by the bridge bootstrap.
+    // Boards are plain browser scripts (no build step); `persephone` is injected by the bridge bootstrap.
     files: ['.boards/**/*.js', 'templates/**/*.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
         window: 'readonly',
         document: 'readonly',
-        boardApi: 'readonly',
+        persephone: 'readonly',
         console: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
@@ -72,7 +72,7 @@ export default defineConfig([
     files: ['test-fixtures/boards/*/*.js'],
     languageOptions: {
       sourceType: 'script',
-      globals: { setTimeout: 'readonly' },
+      globals: { setTimeout: 'readonly', window: 'readonly', document: 'readonly' },
     },
   },
   {

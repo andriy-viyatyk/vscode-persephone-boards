@@ -1,5 +1,5 @@
 // Pure model of the Tasks board: frontmatter parser, normalisation, filters, sort, counts.
-// No DOM and no boardApi, so it runs under Node (unit tests) and in the page (window.TasksModel).
+// No DOM and no host API, so it runs under Node (unit tests) and in the page (window.TasksModel).
 // Plain ES2019, no build step.
 (function () {
 'use strict';
@@ -648,7 +648,36 @@ function resolveDocLink(dir, target) {
   return out.join('/');
 }
 
+// Path helpers for the folder the user picked (a host path: `C:\\x\\doc` or `/x/doc`). The model itself only sees
+// paths relative to that folder, with `/` separators.
+function normalizeSeparators(path) {
+  return String(path).replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
+// Joins `dir` and a relative `/` path, keeping the separator style of `dir`.
+function joinPath(dir, rel) {
+  var backslash = String(dir).indexOf('\\') >= 0 && String(dir).indexOf('/') < 0;
+  var sep = backslash ? '\\' : '/';
+  var head = String(dir).replace(/[\\/]+$/, '');
+  var tail = String(rel).split('/').filter(function (part) { return part !== ''; }).join(sep);
+  return tail === '' ? head : head + sep + tail;
+}
+
+// The part of `path` below `base` with `/` separators, or null when `path` is not inside `base`.
+// The comparison ignores case (Windows paths); a prefix match needs a separator after it.
+function toRelative(base, path) {
+  var b = normalizeSeparators(base);
+  var p = normalizeSeparators(path);
+  if (p.toLowerCase().indexOf(b.toLowerCase() + '/') !== 0) {
+    return null;
+  }
+  return p.slice(b.length + 1);
+}
+
 var api = {
+  joinPath: joinPath,
+  toRelative: toRelative,
+  normalizeSeparators: normalizeSeparators,
   tokenizeInline: tokenizeInline,
   resolveDocLink: resolveDocLink,
   NONE: NONE,

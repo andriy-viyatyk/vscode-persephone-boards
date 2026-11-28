@@ -8,5 +8,8 @@
   "folderMasks": ["doc"],
   "editorPriority": 10,
   "editorName": "Tasks board",
-  "permissions": { "fileSystem": "workspace" }
+  "minBridgeVersion": "1.39.0",
+  "editorKind": "content-host",
+  "standalone": true,
+  "permissions": { "fileSystem": "board" }
 }

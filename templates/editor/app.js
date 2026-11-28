@@ -1,40 +1,40 @@
-// Edit this file to change the behaviour; index.html holds the markup. `boardApi.document` exists only in a file editor.
+// Edit this file to change the behaviour; index.html holds the markup.
+// `persephone.host` exists only in a file editor (editorKind "content-host"); getContent() rejects on a plain tab.
 (async () => {
   const $ = (id) => document.getElementById(id);
 
-  if (!boardApi.has("document")) {
+  const box = $("text");
+  let content;
+  try {
+    content = await persephone.host.getContent();
+  } catch {
     $("nodoc").hidden = false;
     return;
   }
   $("editor").hidden = false;
 
-  const doc = boardApi.document;
-  const box = $("text");
-  const info = await doc.info();
-  $("file").textContent = info.fileName;
-  box.value = await doc.getText();
+  const filePath = await persephone.getFilePath();
+  if (filePath) {
+    $("file").textContent = filePath.split(/[\\/]/).pop();
+  }
+  box.value = content;
 
   let unsent = false;
   let timer;
   box.addEventListener("input", () => {
     unsent = true;
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      await doc.setText(box.value);
+    timer = setTimeout(() => {
+      persephone.host.setContent(box.value);
       unsent = false;
     }, 300);
   });
-  $("save").addEventListener("click", () => doc.save());
+  $("save").addEventListener("click", () => persephone.host.save());
 
-  doc.onChange((change) => {
-    if (change.tooLarge) {
-      $("toolarge").hidden = false;
-      box.disabled = true;
-      return;
-    }
+  // Not called for this board's own writes, so a change here comes from the host (undo, another editor, a file change).
+  persephone.host.onContentChange((next) => {
     if (!(document.activeElement === box && unsent)) {
-      box.value = change.text;
+      box.value = next;
     }
   });
-  doc.onDirtyChange((dirty) => { $("dirty").hidden = !dirty; });
 })();

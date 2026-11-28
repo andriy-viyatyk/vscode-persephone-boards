@@ -3,6 +3,7 @@ import type { BoardEntry, BoardIssue, BoardLogger } from './boardEntry';
 import {
   BOARD_MANIFEST_FILE,
   boardDisplayName,
+  boardManifestCompatibility,
   boardStableIdentity,
   parseBoardManifest,
 } from './boardManifest';
@@ -212,6 +213,16 @@ export class BoardRegistry implements vscode.Disposable {
     if (!hasEntryHtml) {
       issues.push({ level: 'warning', field: 'index.html', message: 'index.html is missing in the board folder.' });
     }
+    const compatibility = boardManifestCompatibility(parsed.manifest);
+    let incompatible: string | undefined;
+    if (!compatibility.compatible) {
+      incompatible = compatibility.reason;
+      issues.push({
+        level: 'error',
+        field: parsed.manifest.permissions.declared && !parsed.manifest.minBridgeVersion ? 'permissions' : 'minBridgeVersion',
+        message: compatibility.reason,
+      });
+    }
     const iconUri = await this.findIcon(folder);
     const entry: BoardEntry = {
       key,
@@ -222,6 +233,7 @@ export class BoardRegistry implements vscode.Disposable {
       name: boardDisplayName(parsed.manifest, folderName),
       manifest: parsed,
       issues,
+      ...(incompatible ? { incompatible } : {}),
       hasEntryHtml,
       iconUri,
     };

@@ -6,15 +6,13 @@ import {
   isPrivileged,
   requestAllows,
   requestFromFlags,
-  unprivilegedPart,
   type PermissionNeed,
   type PrivilegedRequest,
 } from '../board/boardPermissions';
 import { requestHash, type StoredGrant } from './grantStore';
 
 export type GrantState =
-  | 'none' // board asks nothing
-  | 'unprivileged' // asks only fileSystem "board" read-only
+  | 'none' // board asks nothing privileged
   | 'granted' // stored grant matches
   | 'ungranted' // privileged request, no valid grant, prompt not answered
   | 'denied' // denied this session
@@ -27,10 +25,19 @@ export interface EffectiveGrant {
   /** What the board may use now. */
   readonly effective: PrivilegedRequest;
   allows(need: PermissionNeed): boolean;
+  /** Remembered folder grants (canonical paths); only populated when the state is `granted`. */
+  readonly folderGrants: readonly string[];
+  /** Remembered file grants (canonical paths); only populated when the state is `granted`. */
+  readonly fileGrants: readonly string[];
   /** Feature names the effective grant would add (`fs`, `execute`); the caller filters to registered ones. */
   features(): string[];
   /** A message fragment for `permission-denied`, e.g. `needs "execute", which was not granted`. */
   explainDenial(need: PermissionNeed): string;
+}
+
+/** Persephone's denial message for a flag the manifest does not enable (`shared/board/board-grant.ts:39-44`). */
+export function permissionDeniedMessage(flag: string): string {
+  return `permission-denied: "${flag}" is not enabled in board-manifest.json`;
 }
 
 export const RESET_HINT =
@@ -49,9 +56,9 @@ export function computeEffectiveGrant(
   const flags = entry.status === 'ok' ? entry.manifest?.manifest.permissions.flags : undefined;
   const request = flags ? requestFromFlags(flags) : NO_REQUEST;
   let state: GrantState;
-  let effective: PrivilegedRequest = unprivilegedPart(request);
+  let effective: PrivilegedRequest = NO_REQUEST;
   if (!isPrivileged(request)) {
-    state = request.fileSystem === 'board' ? 'unprivileged' : 'none';
+    state = 'none';
   } else if (entry.source === 'workspace' && !trusted) {
     state = 'restricted';
   } else {
@@ -68,6 +75,8 @@ export function computeEffectiveGrant(
     state,
     request,
     effective: granted,
+    folderGrants: state === 'granted' ? (stored?.folderGrants ?? []) : [],
+    fileGrants: state === 'granted' ? (stored?.fileGrants ?? []) : [],
     allows: (need) => requestAllows(granted, need),
     features: () => {
       const names: string[] = [];

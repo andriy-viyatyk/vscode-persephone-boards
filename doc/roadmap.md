@@ -12,8 +12,8 @@ Bring two Persephone ideas into VS Code as **one extension**:
    `*.drawio` or `*.jsonl`. The target is boards an agent can write quickly: file viewers, report
    boards, dev-tool boards that run js/py/ps1 scripts or shell commands through the host. The folder
    and `board-manifest.json` shape is borrowed from
-   [persephone-boards](https://github.com/andriy-viyatyk/persephone-boards), but compatibility with
-   Persephone boards is **not** a goal (decided 2026-11-27, see "Relation to Persephone boards").
+   [persephone-boards](https://github.com/andriy-viyatyk/persephone-boards). A board built here must
+   also run in Persephone unchanged (decided 2026-11-28, see "Relation to Persephone boards").
 2. **Agent control** — one VS Code chat tool, `call`, built on
    the [ai-vision](https://github.com/andriy-viyatyk/ai-vision) object model (same engine as
    Persephone's `call`). Through it an agent can do what VS Code lets an extension do: run commands,
@@ -47,7 +47,7 @@ board, opens it, sees it, fixes it", and that needs the board host and the `call
 | Board as a sidebar/panel widget | `WebviewView` | Same as above |
 | Board as a file editor | `CustomEditorProvider` (`customEditors` contribution) | File patterns are **static** in `package.json` |
 | Runtime file-type binding | Declare one editor `boards.editor` with `filenamePattern: "*"`, `priority: "option"`; then write `workbench.editorAssociations: { "*.foo": "boards.editor" }` via the settings API | Makes the board the default without rebuilding the extension; the provider picks the board that owns `*.foo` |
-| Board bridge | `postMessage` RPC webview ⇄ extension host | All privileged work (fs, process, network) runs in the host, gated by manifest permissions |
+| Board bridge | `postMessage` RPC webview ⇄ extension host, exposed to the page as `window.persephone` | All privileged work (fs, process, network) runs in the host, gated by manifest permissions |
 | Agent endpoint (VS Code chat) | Language model tool: `languageModelTools` + `vscode.lm.registerTool` | VS Code asks the user to confirm extension tools (Allow for session / workspace / always); VS Code chat needs Copilot |
 | VS Code surface | `commands.getCommands/executeCommand`, `workspace.getConfiguration().update`, `window.tabGroups`, terminals, tasks, debug, `languages.getDiagnostics`, extensions | **No access to the workbench DOM** — an extension cannot read, click or screenshot VS Code's own UI |
 | Board DOM/console/input | Own debug channel injected by the board bootstrap (we own the webview HTML) | Covers inspect / click / type / eval / errors / reload, no CDP |
@@ -81,6 +81,7 @@ code --user-data-dir <scratch>/profile --extensions-dir <scratch>/ext \
 | `BoardBridge` | `postMessage` RPC; implements the board API (own global, versioned); enforces manifest `permissions` |
 | `FileAssociations` | Maps manifest `fileMasks` to `workbench.editorAssociations`; resolves which board opens a file |
 | `BoardDebugChannel` | Console/errors, DOM snapshot, click/type/eval, reload — for the agent |
+| `PageApp` | One page's exposed model (`persephone.aiVision.expose`): validated registration, requests to it over the debug channel, notify limiter; mounted at `pages["pN"].app` |
 | `ChatTool` | VS Code language model tool `call` for VS Code's agent chat (no server) |
 | `CallTree` | ai-vision object model: `commands`, `settings`, `editors`, `tabs`, `terminals`, `debug`, `workspace`, `diagnostics`, `extensions`, `boards`, `screen`, `guides` |
 | `TestInstance` | Launches/stops the isolated CDP instance; `screen.*` uses it when present |
@@ -89,21 +90,20 @@ Board rules (manifest parsing, permission defaults, file-mask matching) come fro
 `src/board/`. Mask rules were ported from Persephone's `src/shared/board/` as a starting point; they
 may diverge freely.
 
-## Relation to Persephone boards (decided 2026-11-27)
+## Relation to Persephone boards (revised 2026-11-28)
 
-- **Not compatible, by design.** Much of what Persephone boards do depends on Persephone itself
-  (its browser, pipe/content providers, the capability bus, app scripting, Node services, pages). VS
-  Code offers extensions nothing equivalent, so we do not promise that Persephone boards run here.
-- **Borrowed shape.** Same folder layout (`board-manifest.json` + `index.html` + optional icon) and
-  the same names for the fields we support (`name`, `description`, `version`, `fileMasks`,
-  `folderMasks`, `editorPriority`, `editorName`, `permissions`, ...), because agents and users
-  already know them. A trivial board may happen to run in both apps; that is a side effect, not a
-  requirement.
-- **Own permission model.** A manifest without `permissions` gets none (Persephone treats that as
-  "legacy, unrestricted"). `execute` (run scripts / shell commands through the host) is a
-  first-class permission.
-- **Own bridge API** on its own global, versioned, with feature detection. Persephone's
-  `window.persephone` is inspiration only. Boards style themselves with `--vscode-*` variables.
+- **VS Code boards run in Persephone; not the reverse.** The extension advertises Persephone, so a
+  board built here must work in Persephone unchanged. Persephone boards may use much more than VS
+  Code can offer (its browser, pipes, capabilities, app scripting, services), so they are not
+  expected to run here.
+- **VS Code follows Persephone.** Boards get `window.persephone`, a strict subset of Persephone's
+  board API with the same names and signatures; members VS Code can't provide are absent. The
+  manifest is read with Persephone's meaning, and boards style with Persephone's `--p-*` variables
+  (mapped from `--vscode-*`). Persephone gets no VS Code-specific layer. Plan: [EPIC-008](epics/EPIC-008.md),
+  research: [research/persephone-compat.md](research/persephone-compat.md).
+- **One stricter rule.** A manifest without `permissions` gets none here (Persephone treats that as
+  "legacy, unrestricted"); templates always write a `permissions` object.
+- Superseded: the 2026-11-27 decision (not compatible, own `boardApi` global, `--vscode-*` styling).
 
 ## Phases
 
@@ -161,6 +161,14 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 - `screen` node: screenshot (whole window / a board), plus click/type at workbench level.
 - **Exit:** an agent screenshots a board in the test instance, finds a layout defect, fixes it, and
   verifies with a second screenshot.
+
+### Phase 7 — Persephone-compatible boards
+**Done:** [EPIC-008](epics/EPIC-008.md) (`window.persephone` subset, Persephone manifest semantics, `--p-*` theme, board AI vision; `boardApi` removed), completed 2026-11-28.
+- `window.persephone` subset, Persephone manifest semantics, `--p-*` theme variables, board AI vision.
+- Samples, the Tasks board, templates and guides migrated; the old board global is removed (US-044). The agent guides
+  (`guides["boards"]`, `guides["boards-api"]`), the README and the contract ([persephone-subset.md](persephone-subset.md))
+  describe the subset, the absent list, the VS Code differences and the portability rules.
+- **Exit:** the samples and the Tasks board work in VS Code and, unchanged, in Persephone (US-045).
 
 ### Later
 - A board catalog of our own (install/update boards from a repo's releases).

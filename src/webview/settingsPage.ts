@@ -1,6 +1,6 @@
 // The Board Settings page script (DOM only). The HTML shell is static; everything here arrives by message
 // and is written with textContent, so a manifest cannot inject markup. Messages from the host are
-// validated; a secret's value is never displayed, and the password field is never prefilled.
+// validated.
 import { parseHostMessage, type DetailsState, type PageCommand, type PageState, type PermissionsSection, type SettingRow } from '../settingsPage/pageProtocol';
 
 interface VsCodeApi {
@@ -56,7 +56,7 @@ function renderDetails(details: DetailsState): void {
   add('File masks', details.fileMasks.join(', '));
   const error = byId('details-error');
   error.hidden = details.error === undefined;
-  error.textContent = details.error === undefined ? '' : `This board is invalid: ${details.error}`;
+  error.textContent = details.error === undefined ? '' : `This board cannot be used: ${details.error}`;
   const issues = byId('details-issue-list');
   issues.replaceChildren(...details.issues.map((issue) => make('li', undefined, issue)));
   byId('details-issues').hidden = details.issues.length === 0;
@@ -72,8 +72,17 @@ interface RowView {
 }
 
 function signatureOf(row: SettingRow): string {
-  return JSON.stringify([row.id, row.type, row.secret === true, row.options ?? null, row.label, row.description ?? null]);
+  return JSON.stringify([row.id, row.type, row.format ?? null, row.options ?? null, row.label, row.description ?? null]);
 }
+
+function splitTokens(value: string): string[] {
+  return value
+    .split(',')
+    .map((token) => token.trim())
+    .filter((token) => token !== '');
+}
+
+type RowControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLFieldSetElement;
 
 function buildRow(initial: SettingRow): RowView {
   const root = make('div', 'row');
@@ -82,12 +91,12 @@ function buildRow(initial: SettingRow): RowView {
   const controlId = `setting-${initial.id}`;
   const descId = `${controlId}-desc`;
   const errorId = `${controlId}-error`;
-  const label = make('label', 'row-label', initial.label);
-  label.htmlFor = controlId;
-  head.append(label);
-  const status = make('span', 'muted');
-  if (initial.secret) {
-    head.append(status);
+  const isMultiselect = initial.type === 'string' && initial.format === 'multiselect';
+  // A fieldset is not labelable: a multiselect row is labelled by the legend inside it (see below).
+  if (!isMultiselect) {
+    const label = make('label', 'row-label', initial.label);
+    label.htmlFor = controlId;
+    head.append(label);
   }
   const description = make('p', 'row-desc', initial.description ?? '');
   description.id = descId;
@@ -103,7 +112,7 @@ function buildRow(initial: SettingRow): RowView {
     send({ type: 'resetSetting', id: initial.id });
   });
 
-  let control: HTMLInputElement | HTMLSelectElement;
+  let control: RowControl;
   let current = initial;
   let errorShown = false;
   const clearError = (): void => {
@@ -114,9 +123,8 @@ function buildRow(initial: SettingRow): RowView {
     errorShown = true;
     errorLine.textContent = message;
   };
-
-  let setButton: HTMLButtonElement | undefined;
-  let clearButton: HTMLButtonElement | undefined;
+  let browseButton: HTMLButtonElement | undefined;
+  const checkboxes = new Map<string, HTMLInputElement>();
 
   if (initial.type === 'boolean') {
     const checkbox = make('input');
@@ -126,43 +134,35 @@ function buildRow(initial: SettingRow): RowView {
       send({ type: 'setSetting', id: initial.id, value: checkbox.checked });
     });
     control = checkbox;
-  } else if (initial.options && !initial.secret) {
+  } else if (initial.type === 'enum') {
     const select = make('select');
     select.addEventListener('change', () => {
       clearError();
-      send({ type: 'setSetting', id: initial.id, value: initial.type === 'number' ? Number(select.value) : select.value });
+      send({ type: 'setSetting', id: initial.id, value: select.value });
     });
     control = select;
-  } else if (initial.secret) {
-    const password = make('input');
-    password.type = 'password';
-    password.autocomplete = 'new-password';
-    password.addEventListener('input', () => {
+  } else if (isMultiselect) {
+    const fieldset = make('fieldset', 'row-multiselect');
+    fieldset.append(make('legend', 'row-label', initial.label));
+    const send_ = (): void => {
       clearError();
-      if (setButton) {
-        setButton.disabled = password.value === '';
-      }
+      const known = (initial.options ?? []).map((option) => option.value);
+      const selected = known.filter((value) => checkboxes.get(value)?.checked === true);
+      // Unknown stored tokens stay, after the known selection in manifest option order.
+      const unknown = splitTokens(String(current.value)).filter((token) => !known.includes(token));
+      send({ type: 'setSetting', id: initial.id, value: [...selected, ...unknown].join(',') });
+    };
+    (initial.options ?? []).forEach((option, index) => {
+      const item = make('label', 'row-option');
+      const box = make('input');
+      box.type = 'checkbox';
+      box.id = `${controlId}-opt-${index}`;
+      box.addEventListener('change', send_);
+      checkboxes.set(option.value, box);
+      item.append(box, make('span', undefined, option.label ?? option.value));
+      fieldset.append(item);
     });
-    control = password;
-    setButton = make('button', undefined, 'Set');
-    setButton.type = 'button';
-    setButton.disabled = true;
-    setButton.addEventListener('click', () => {
-      if (password.value === '') {
-        return;
-      }
-      lastButton = setButton;
-      send({ type: 'setSetting', id: initial.id, value: password.value });
-      password.value = '';
-      setButton!.disabled = true;
-    });
-    clearButton = make('button', 'secondary', 'Clear');
-    clearButton.type = 'button';
-    clearButton.setAttribute('aria-label', `Clear ${initial.label}`);
-    clearButton.addEventListener('click', () => {
-      lastButton = clearButton;
-      send({ type: 'resetSetting', id: initial.id });
-    });
+    control = fieldset;
   } else if (initial.type === 'number') {
     const input = make('input');
     input.type = 'number';
@@ -178,6 +178,16 @@ function buildRow(initial: SettingRow): RowView {
       send({ type: 'setSetting', id: initial.id, value: parsed });
     });
     control = input;
+  } else if (initial.format === 'multiline') {
+    const area = make('textarea', 'row-multiline');
+    area.rows = 4;
+    area.addEventListener('input', clearError);
+    // `change` fires on blur, so typing is not interrupted by a refresh.
+    area.addEventListener('change', () => {
+      clearError();
+      send({ type: 'setSetting', id: initial.id, value: area.value });
+    });
+    control = area;
   } else {
     const input = make('input');
     input.type = 'text';
@@ -187,13 +197,23 @@ function buildRow(initial: SettingRow): RowView {
       send({ type: 'setSetting', id: initial.id, value: input.value });
     });
     control = input;
+    if (initial.format === 'folderPath') {
+      browseButton = make('button', 'secondary', 'Browse...');
+      browseButton.type = 'button';
+      browseButton.setAttribute('aria-label', `Choose a folder for ${initial.label}`);
+      const button = browseButton;
+      button.addEventListener('click', () => {
+        lastButton = button;
+        send({ type: 'pickFolder', id: initial.id });
+      });
+    }
   }
   control.id = controlId;
   const describedBy = [initial.description ? descId : '', errorId].filter(Boolean).join(' ');
   control.setAttribute('aria-describedby', describedBy);
   controls.append(control);
-  if (setButton && clearButton) {
-    controls.append(setButton, clearButton);
+  if (browseButton) {
+    controls.append(browseButton);
   }
   controls.append(resetButton);
   root.append(head, controls);
@@ -203,36 +223,32 @@ function buildRow(initial: SettingRow): RowView {
   root.append(hint, errorLine);
 
   const update = (row: SettingRow): void => {
-    const changed = row.value !== current.value || row.secretIsSet !== current.secretIsSet;
+    const changed = row.value !== current.value;
     current = row;
-    if (changed && errorShown && !row.secret) {
+    if (changed && errorShown) {
       clearError();
     }
     const focused = document.activeElement === control;
-    if (row.secret) {
-      status.textContent = row.secretIsSet ? 'Set' : 'Not set';
-      if (clearButton) {
-        clearButton.disabled = row.secretIsSet !== true;
-      }
-      resetButton.disabled = row.secretIsSet !== true;
-      return; // the password field is never filled from the host
-    }
     resetButton.disabled = row.isDefault;
-    hint.textContent = row.defaultText === undefined ? '' : `Default: ${row.defaultText}`;
-    hint.hidden = row.defaultText === undefined;
+    hint.textContent = row.defaultText === undefined || row.defaultText === '' ? '' : `Default: ${row.defaultText}`;
+    hint.hidden = hint.textContent === '';
     if (control instanceof HTMLSelectElement) {
-      const values = [...(row.options ?? [])];
-      if (!values.includes(row.value as string | number)) {
-        values.unshift(row.value as string | number);
+      const values = (row.options ?? []).map((option) => option.value);
+      if (!values.includes(String(row.value))) {
+        values.unshift(String(row.value));
       }
-      const wanted = values.map(String);
-      if (JSON.stringify([...control.options].map((option) => option.value)) !== JSON.stringify(wanted)) {
-        control.replaceChildren(...wanted.map((text) => new Option(text, text)));
+      if (JSON.stringify([...control.options].map((option) => option.value)) !== JSON.stringify(values)) {
+        control.replaceChildren(...values.map((text) => new Option(text, text)));
       }
       control.value = String(row.value);
-    } else if (control.type === 'checkbox') {
+    } else if (control instanceof HTMLFieldSetElement) {
+      const selected = new Set(splitTokens(String(row.value)));
+      for (const [value, box] of checkboxes) {
+        box.checked = selected.has(value);
+      }
+    } else if (control instanceof HTMLInputElement && control.type === 'checkbox') {
       control.checked = row.value === true;
-    } else if (!errorShown && !(focused && control.value !== String(row.value))) {
+    } else if (!(control instanceof HTMLFieldSetElement) && !errorShown && !(focused && control.value !== String(row.value))) {
       control.value = String(row.value);
     }
   };
@@ -260,7 +276,7 @@ function renderSettings(rows: SettingRow[]): void {
   byId('settings-empty').hidden = rows.length > 0;
   // A board without settings has nothing to reset: hide the button rather than show it disabled.
   byId<HTMLButtonElement>('btn-reset-all').hidden = rows.length === 0;
-  byId<HTMLButtonElement>('btn-reset-all').disabled = !rows.some((row) => (row.secret ? row.secretIsSet === true : !row.isDefault));
+  byId<HTMLButtonElement>('btn-reset-all').disabled = !rows.some((row) => !row.isDefault);
 }
 
 // ---- Permissions ------------------------------------------------------------------------------------

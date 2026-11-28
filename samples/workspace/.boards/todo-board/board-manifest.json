@@ -7,5 +7,7 @@
   "fileMasks": ["*.todo"],
   "editorPriority": 10,
   "editorName": "Todo list",
+  "editorKind": "content-host",
+  "minBridgeVersion": "1.30.0",
   "permissions": {}
 }

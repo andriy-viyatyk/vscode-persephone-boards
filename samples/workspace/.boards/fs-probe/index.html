@@ -3,61 +3,94 @@
 <head>
 <meta charset="UTF-8">
 <title>FS Probe</title>
+<link rel="stylesheet" href="board-base.css">
 <style>
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; }
-  h1 { font-weight: 600; margin: 0 0 4px; }
-  .meta { color: var(--vscode-descriptionForeground); margin-bottom: 16px; max-width: 720px; }
-  table { border-collapse: collapse; }
-  th, td { text-align: left; padding: 4px 12px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
-  td.call, td.observed { font-family: var(--vscode-editor-font-family); }
-  .chip { padding: 1px 8px; border-radius: 10px; font-size: 0.85em; }
-  .chip.pass { color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
-  .chip.fail { color: var(--vscode-errorForeground); border: 1px solid var(--vscode-errorForeground); }
-  #nofeature { border-left: 3px solid var(--vscode-editorWarning-foreground); padding: 8px 16px; max-width: 640px; }
   [hidden] { display: none !important; }
+  body { padding: var(--p-space-xl) var(--p-space-xxl); }
+  h1 { font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 1.1em; font-weight: 600; margin: 24px 0 8px; }
+  .meta { color: var(--p-text-muted); margin-bottom: 16px; max-width: 720px; }
+  table { border-collapse: collapse; }
+  th, td { text-align: left; padding: 4px 12px; border-bottom: 1px solid var(--p-border); vertical-align: top; }
+  td.call, td.observed { overflow-wrap: anywhere; }
+  .chip { padding: 1px 8px; border-radius: 10px; font-size: 0.85em; border: 1px solid var(--p-success); color: var(--p-success); }
+  .chip.fail { border-color: var(--p-error); color: var(--p-error); }
+  .manual { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  #manualOut { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 720px; color: var(--p-text-muted); }
 </style>
 </head>
 <body>
 <h1>FS Probe</h1>
-<div class="meta">Diagnostic board for <code>boardApi.fs</code>. Scope: workspace, read only. Each row is one call, what the host
-answered and what was expected. The <code>link-out</code> row needs a link out of the workspace
-(<code>mklink /J samples\workspace\link-out C:\Windows</code>); without it that row shows "link not created".</div>
+<div class="meta">Diagnostic board for the file API of <code>window.persephone</code> (<code>fileSystem: "board"</code>). Each row is one call, what
+the host answered and what was expected; paths are relative to this board's folder. The <code>link-out</code> row needs a link out of this
+folder (<code>mklink /J .boards\fs-probe\link-out C:\Windows</code> on Windows, <code>ln -s /etc link-out</code> elsewhere); without it that row
+shows "link not created". The manual group below is not part of the automatic run.</div>
 
-<div id="nofeature" hidden>
-  <strong>This board needs the file permission (workspace).</strong>
-  It was not granted, was denied for this session, or the workspace is in Restricted Mode. Open the board again from the
-  Boards view to be asked again, or run <strong>Persephone Boards: Reset Board Permissions...</strong>.
-</div>
-
-<table id="table" hidden>
+<table id="table">
   <thead><tr><th>Call</th><th>Observed</th><th>Expected</th><th></th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 
+<h2>Manual: dialogs and remembered folders</h2>
+<div class="manual">
+  <button id="pick" class="p-btn">Pick a folder...</button>
+  <button id="remember" class="p-btn" disabled>Remember it</button>
+  <button id="list" class="p-btn" disabled>List it</button>
+  <button id="open" class="p-btn" disabled>Open first file</button>
+</div>
+<div id="manualOut"></div>
+
 <script>
 (async () => {
   const $ = (id) => document.getElementById(id);
-  if (!boardApi.has('fs')) {
-    $('nofeature').hidden = false;
-    return;
-  }
-  $('table').hidden = false;
-  const fs = boardApi.fs;
+  const P = persephone;
+  const windows = /Windows/i.test(navigator.userAgent);
+  const systemFile = windows ? 'C:/Windows/win.ini' : '/etc/hostname';
+  const text = (error) => (error && error.message ? error.message : String(error));
 
+  const batches = [];
+  const stop = await P.watch('.', (batch) => { batches.push(batch); }, { recursive: false });
+  const sawChange = async (name) => {
+    for (let i = 0; i < 30; i++) {
+      if (batches.some((b) => b.changes && b.changes.some((c) => c.path.endsWith(name)))) return true;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+  };
+  const wrong = (value) => Object.assign(new Error(value), { code: 'unexpected' });
+
+  // Each case: [call, expected, run]. run returns a note on success; a rejection is observed as its code.
   const cases = [
-    ['fs.info()', 'ok', async () => JSON.stringify(await fs.info())],
-    ["fs.findFiles('**/*.txt')", 'ok', async () => JSON.stringify((await fs.findFiles('**/*.txt')).files)],
-    ["fs.readText('hello.txt')", 'ok', async () => JSON.stringify((await fs.readText('hello.txt')).slice(0, 60))],
-    ["fs.readText('../README.md')", 'permission-denied', () => fs.readText('../README.md')],
-    ["fs.readText('C:/Windows/win.ini')", 'permission-denied', () => fs.readText('C:/Windows/win.ini')],
-    ["fs.readText('link-out/win.ini')", 'permission-denied', () => fs.readText('link-out/win.ini')],
-    ["fs.writeText('probe-write.txt', 'x')", 'permission-denied', () => fs.writeText('probe-write.txt', 'x')],
+    ["getFileAccess('board-manifest.json')", 'ok', async () => {
+      const access = await P.getFileAccess('board-manifest.json');
+      if (!access.read || !access.write) throw wrong(JSON.stringify(access));
+      return JSON.stringify(access);
+    }],
+    ["listFolder('.')", 'ok', async () => (await P.listFolder('.')).entries.map((e) => e.name).join(', ')],
+    ["readFile('board-manifest.json')", 'ok', async () => (await P.readFile('board-manifest.json')).slice(0, 40)],
+    ["readFile('missing.txt')", 'ENOENT', () => P.readFile('missing.txt')],
+    ["readFile('.')", 'EISDIR', () => P.readFile('.')],
+    ["readFile('../../hello.txt')", 'permission-denied', () => P.readFile('../../hello.txt')],
+    ["readFile('" + systemFile + "')", 'permission-denied', () => P.readFile(systemFile)],
+    ["writeFile('probe-write.tmp', 'x')", 'ok', async () => { await P.writeFile('probe-write.tmp', 'x'); return 'written'; }],
+    ["watch('.') sees probe-write.tmp", 'ok', async () => {
+      if (!(await sawChange('probe-write.tmp'))) throw wrong('no batch within 3 s');
+      return 'batch received';
+    }],
+    ["trashFile('probe-write.tmp')", 'ok', async () => { await P.trashFile('probe-write.tmp'); return 'trashed'; }],
+    ["writeFile('../probe-outside.txt', 'x')", 'permission-denied', () => P.writeFile('../probe-outside.txt', 'x')],
+    ["readFile('link-out/win.ini')", 'permission-denied', () => P.readFile('link-out/win.ini')],
+    ["getFileAccess('" + systemFile + "')", 'ok', async () => {
+      const access = await P.getFileAccess(systemFile);
+      if (access.read || access.write) throw wrong(JSON.stringify(access));
+      return JSON.stringify(access);
+    }],
   ];
 
-  function cell(tr, text, cls) {
+  function cell(tr, content, cls) {
     const td = document.createElement('td');
-    if (cls) { td.className = cls; }
-    td.textContent = text;
+    if (cls) td.className = cls;
+    td.textContent = content;
     tr.appendChild(td);
   }
 
@@ -65,16 +98,11 @@ answered and what was expected. The <code>link-out</code> row needs a link out o
     let observed = 'ok';
     let note = '';
     try {
-      const value = await run();
-      if (expected === 'ok') {
-        note = String(value);
-      }
+      note = String(await run());
     } catch (error) {
       observed = error && error.code ? error.code : 'error';
-      note = error && error.message ? error.message : String(error);
-      if (call.includes('link-out') && observed === 'not-found') {
-        note = 'link not created, see the note above';
-      }
+      note = text(error);
+      if (call.includes('link-out') && observed === 'ENOENT') note = 'link not created, see the note above';
     }
     const tr = document.createElement('tr');
     cell(tr, call, 'call');
@@ -83,12 +111,41 @@ answered and what was expected. The <code>link-out</code> row needs a link out o
     const pass = observed === expected;
     const chipCell = document.createElement('td');
     const chip = document.createElement('span');
-    chip.className = 'chip ' + (pass ? 'pass' : 'fail');
+    chip.className = 'chip' + (pass ? '' : ' fail');
     chip.textContent = pass ? 'pass' : 'fail';
     chipCell.appendChild(chip);
     tr.appendChild(chipCell);
     $('rows').appendChild(tr);
   }
+  stop();
+
+  // Manual group: the dialogs and remembered grants need a person.
+  let picked;
+  let firstFile;
+  const say = (message) => { $('manualOut').textContent = message; };
+  $('pick').addEventListener('click', async () => {
+    try {
+      const result = await P.openFolderDialog({ title: 'Pick a folder for the probe' });
+      picked = result && result[0];
+      say(picked ? 'picked: ' + picked : 'cancelled');
+      $('remember').disabled = $('list').disabled = !picked;
+    } catch (error) { say('openFolderDialog: ' + text(error)); }
+  });
+  $('remember').addEventListener('click', async () => {
+    try { say('rememberFolder answered ' + (await P.rememberFolder(picked))); } catch (error) { say('rememberFolder: ' + text(error)); }
+  });
+  $('list').addEventListener('click', async () => {
+    try {
+      const { entries, truncated } = await P.listFolder(picked);
+      const file = entries.find((e) => !e.isDirectory);
+      firstFile = file && file.path;
+      $('open').disabled = !firstFile;
+      say(entries.length + ' entries' + (truncated ? ' (truncated)' : '') + ': ' + entries.slice(0, 12).map((e) => e.name).join(', '));
+    } catch (error) { say('listFolder: ' + text(error)); }
+  });
+  $('open').addEventListener('click', async () => {
+    try { await P.openRawLink(firstFile); say('opened ' + firstFile); } catch (error) { say('openRawLink: ' + text(error)); }
+  });
 })();
 </script>
 </body>

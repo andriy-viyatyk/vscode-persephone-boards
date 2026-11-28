@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>persephone exec</title>
+</head>
+<body>
+<p>persephone exec fixture</p>
+<script>
+(async () => {
+  const report = {};
+  const P = window.persephone;
+  const expectedByte = (index) => index % 256;
+  try {
+    report.members = { execute: typeof P.execute, executeNode: typeof P.executeNode, getJobs: typeof P.getJobs, setBoardBusy: typeof P.setBoardBusy };
+
+    // 1. binary output, host -> page, byte exact (70000 bytes, several chunks)
+    const bytes = await P.executeNode('scripts/bytes.js', ['70000']).getBytes();
+    let intact = bytes.length === 70000 && bytes instanceof Uint8Array;
+    for (let i = 0; intact && i < bytes.length; i++) {
+      intact = bytes[i] === expectedByte(i);
+    }
+    report.binary = { length: bytes.length, intact };
+
+    // 2. stdin round trip with text and bytes, page -> host
+    const echo = P.executeNode('scripts/stdin-hex.js');
+    echo.write('hi');
+    echo.write(new Uint8Array([0, 1, 254, 255]));
+    echo.endStdin();
+    report.stdin = await echo.getText();
+
+    // 3. one-shot getJson, the env of a job, default cwd and a relative cwd
+    report.env = await P.executeNode('scripts/env.js', [], { env: { MY_VAR: 'mine', PERSEPHONE_BOARD_DATA: 'caller' } }).getJson();
+    report.envCwd = (await P.executeNode('scripts/env.js', [], { cwd: 'scripts' }).getJson()).cwd;
+
+    // 4. a shell command (the default shell) and shell:false
+    report.shell = (await P.execute('echo hello').getText()).trim();
+
+    // 5. error event: a missing node script
+    const missing = P.executeNode('scripts/nope.js');
+    report.missing = await new Promise((resolve) => missing.on('error', (info) => resolve(info.message)));
+
+    // 6. getJobs, kill, exit by signal
+    const sleeper = P.executeNode('scripts/hold.js', [], { name: 'sleeper' });
+    const exited = new Promise((resolve) => sleeper.on('exit', resolve));
+    await new Promise((resolve) => {
+      sleeper.on('stdout', () => resolve());
+    });
+    const jobs = await P.getJobs();
+    report.jobs = jobs.map((job) => ({ id: job.jobId === sleeper.jobId, name: job.name, keys: Object.keys(job).sort() }));
+    sleeper.kill();
+    const exitInfo = await exited;
+    report.killed = { code: exitInfo.code, signalType: typeof exitInfo.signal };
+    report.jobsAfter = (await P.getJobs()).length;
+
+    // 5. flow control: 24 MiB streamed through the acknowledging page, a checksum of every byte
+    const total = 24 * 1024 * 1024;
+    let received = 0;
+    let wrong = 0;
+    const flood = P.executeNode('scripts/bytes.js', [String(total)]);
+    flood.on('stdout', (chunk) => {
+      for (let i = 0; i < chunk.length; i++) {
+        if (chunk[i] !== expectedByte(received + i)) {
+          wrong++;
+        }
+      }
+      received += chunk.length;
+    });
+    await new Promise((resolve) => flood.on('exit', resolve));
+    report.flood = { received, wrong };
+  } catch (error) {
+    report.failure = String(error && error.stack ? error.stack : error);
+  }
+  await P.storage.set('__report', report);
+})();
+</script>
+</body>
+</html>

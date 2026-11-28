@@ -44,6 +44,17 @@ suite('debugProtocol', () => {
     assert.strictEqual(parsePageMessage({ ...answer('L1', 1, 0), id: 'x' }), undefined);
   });
 
+  test('accepts app messages (register, notify) and rejects other events', () => {
+    const base = { channel: DEBUG_CHANNEL, v: 1, type: 'app', load: 'L1' };
+    const parsed = parsePageMessage({ ...base, event: 'register', data: { schemaVersion: 1 } });
+    assert.ok(parsed?.type === 'app' && parsed.event === 'register');
+    assert.deepStrictEqual(parsed.data, { schemaVersion: 1 });
+    assert.ok(parsePageMessage({ ...base, event: 'notify', data: { text: 'x' } })?.type === 'app');
+    assert.strictEqual(parsePageMessage({ ...base, event: 'other', data: {} }), undefined);
+    assert.strictEqual(parsePageMessage({ ...base, data: {} }), undefined);
+    assert.strictEqual(parsePageMessage({ ...base, load: '', event: 'notify' }), undefined);
+  });
+
   test('re-applies the caps', () => {
     const parsed = parsePageMessage(
       entries('L1', [

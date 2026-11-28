@@ -1,5 +1,15 @@
 // Per-watch change merging, overflow and debounce. Pure: the timer is injected.
-import type { BoardFsChange, BoardFsChangeBatch } from '../bridge/protocol';
+
+export interface BoardFsChange {
+  path: string;
+  kind: 'created' | 'changed' | 'deleted';
+}
+
+export interface BoardFsChangeBatch {
+  changes: BoardFsChange[];
+  /** More changes happened than fit in `changes`: rescan. */
+  overflow: boolean;
+}
 
 export interface BatchTimers<Handle = unknown> {
   set(callback: () => void, ms: number): Handle;

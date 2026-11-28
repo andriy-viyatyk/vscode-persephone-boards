@@ -21,6 +21,13 @@ export type BoardSource = 'workspace' | 'folders' | 'user';
 export type OpenAs = 'tab' | 'sidebar' | 'panel' | 'editor';
 export type AssociationTarget = 'user' | 'workspace';
 
+export interface PermissionFlagsRecord {
+  fileSystem: false | 'board' | 'full';
+  execute: boolean;
+  network: false | 'internet' | 'full';
+  openExternal: boolean;
+}
+
 /** A board as plain data, built from a registry entry and the services (synchronously). */
 export interface BoardRecord {
   key: string;
@@ -31,6 +38,8 @@ export interface BoardRecord {
   source: BoardSource;
   status: 'ok' | 'invalid';
   error?: string;
+  /** Persephone's compatibility reason (the board is listed but cannot open). */
+  incompatible?: string;
   hasEntryHtml: boolean;
   folder: string;
   description?: string;
@@ -40,9 +49,20 @@ export interface BoardRecord {
   folderMasks: string[];
   editorPriority: number;
   editorName?: string;
+  editorKind: string;
+  editorSources: string;
+  minBridgeVersion?: string;
   settings: string[];
-  issues: { field?: string; message: string }[];
-  permissions: { state: string; requested: string[]; granted: string[] };
+  issues: { level: 'warning' | 'error'; field?: string; message: string }[];
+  permissions: {
+    state: string;
+    /** The prompt lines of what the manifest asks / what is granted now. */
+    requested: string[];
+    granted: string[];
+    /** The same as manifest flags, so an agent can write a manifest from it. */
+    requestedFlags: PermissionFlagsRecord;
+    grantedFlags: PermissionFlagsRecord;
+  };
   defaultEditorFor: { mask: string; target: AssociationTarget }[];
   /** The sidebar/panel slot showing it. */
   slot?: string;
@@ -118,9 +138,9 @@ export function createUnavailableBoardsPort(): BoardsPort {
 const HELP = [
   'Boards: HTML/JS mini-apps in this VS Code window. They open as editor tabs, as sidebar/panel views, or as editors for file types. This node lists them, creates new ones from a template, opens and reloads them, and reaches their live pages.',
   '- boards.list(): read-only. Every board: { total, shown, items: [{ id, name, ref, source, status, issues, opensAs, fileMasks?, pages?, slot? }], note }. Max 200. It rescans the board folders first, so a board you just wrote is found.',
-  '- boards.search(query?, limit = 25): read-only. Words match name, id, description, folder name and file masks. Filters: source:workspace|folders|user, status:ok|invalid|noEntry, kind:tab|editor|view, mask:<ext>; the word `open` keeps boards with a live page. Open boards come first.',
+  '- boards.search(query?, limit = 25): read-only. Words match name, id, description, folder name and file masks. Filters: source:workspace|folders|user, status:ok|invalid|incompatible|noEntry, kind:tab|editor|view, mask:<ext>; the word `open` keeps boards with a live page. Open boards come first.',
   '- boards.templates: the skeletons create() can write: [{ name, summary, files }] (basic, editor, view).',
-  '- boards.create(name, { template?, location?, fileMask? }): CONFIRMED. Writes board-manifest.json, index.html and app.js into <workspace>/.boards/<name>/ (location "workspace", the default) or the extension\'s global storage (location "user"), then waits until the board is registered. template: "basic" (default), "editor" (file editor; fileMask defaults to "*.example"), "view" (narrow sidebar view). It does not open the board and never overwrites an existing folder. Edit the files afterwards with your own file tools.',
+  '- boards.create(name, { template?, location?, fileMask? }): CONFIRMED. Writes board-manifest.json, index.html, app.js and board-base.css into <workspace>/.boards/<name>/ (location "workspace", the default) or the extension\'s global storage (location "user"), then waits until the board is registered. template: "basic" (default), "editor" (content-host file editor; fileMask defaults to "*.example"), "view" (narrow sidebar view). Every template uses window.persephone and --p-* colours. It does not open the board and never overwrites an existing folder. Edit the files afterwards with your own file tools.',
   '- boards.pages: the live pages of every board (see boards.pages.$help).',
   '- boards["<id|name|folder>"]: one board: folder, manifest summary, issues, requested vs granted permissions in words, default-editor bindings, its pages. A name shared by two boards is an error that lists the ids.',
   '  - .files(path?, { recursive?, limit? }): read-only. The board folder listing (path relative to it; depth 4 when recursive; 100 items by default, max 300).',
@@ -135,22 +155,26 @@ const HELP = [
 ].join('\n');
 
 const BOARD_HELP = [
-  'One board. A plain read returns: { id, name, ref, source, status, folder, description?, version?, author?, opensAs, error?, issues, manifest: { fileMasks, folderMasks, editorPriority, editorName?, settings }, permissions: { state, requested, granted, note }, defaultEditorFor, slot?, pages }.',
-  'permissions.state: none | unprivileged | granted | ungranted (the user has not answered the prompt) | denied (this session) | restricted (untrusted workspace). Only the user can grant permissions.',
+  'One board. A plain read returns: { id, name, ref, source, status, folder, description?, version?, author?, opensAs, error?, incompatible?, issues: [{ level, field?, message }], manifest: { minBridgeVersion?, fileMasks, folderMasks, editorPriority, editorName?, editorKind, editorSources, settings }, permissions: { state, requested, granted, requestedFlags, grantedFlags, note }, defaultEditorFor, slot?, pages }.',
+  'status: ok | invalid | incompatible (listed but refused by the Persephone compatibility rules, see incompatible and the error issue) | noEntry. permissions.requested / granted are the prompt lines; requestedFlags / grantedFlags are { fileSystem: false | "board" | "full", execute, network: false | "internet" | "full", openExternal }.',
+  'permissions.state: none | granted | ungranted (the user has not answered the prompt) | denied (this session) | restricted (untrusted workspace). Only the user can grant permissions.',
   '- files(path?, { recursive?, limit? }): read-only listing of the board folder.',
   '- open({ as?, file? }): CONFIRMED. tab (default) | sidebar | panel | editor + file. An editor board needs { file } or { as: "tab" }.',
   '- reload(): CONFIRMED. Re-read index.html of the live pages; a changed manifest reopens a tab.',
   '- associate(mask, { target?, replace? }) / dissociate(mask?): CONFIRMED. Default-editor bindings.',
   '- pages: the live pages of this board; pages["p1"].errors, .snapshot(), .click(...).',
-  'Edit the board with your own file tools (board-manifest.json, index.html, app.js); this node does not write files.',
+  'Edit the board with your own file tools (board-manifest.json, index.html, app.js, board-base.css); this node does not write files.',
 ].join('\n');
 
 const OPENS_AS_FILES = ['editor', 'tab', 'view'];
 const OPENS_AS_PLAIN = ['tab', 'view'];
 
-function statusOf(record: BoardRecord): 'ok' | 'invalid' | 'noEntry' {
+function statusOf(record: BoardRecord): 'ok' | 'invalid' | 'incompatible' | 'noEntry' {
   if (record.status === 'invalid') {
     return 'invalid';
+  }
+  if (record.incompatible !== undefined) {
+    return 'incompatible';
   }
   return record.hasEntryHtml ? 'ok' : 'noEntry';
 }
@@ -173,6 +197,9 @@ function itemOf(record: BoardRecord): Record<string, unknown> {
   };
   if (record.error !== undefined) {
     item.error = truncateText(record.error, 300);
+  }
+  if (record.incompatible !== undefined) {
+    item.incompatible = true;
   }
   item.issues = record.issues.length;
   item.opensAs = opensAs(record);
@@ -212,8 +239,14 @@ function summaryOf(record: BoardRecord): Record<string, unknown> {
   if (record.error !== undefined) {
     out.error = record.error;
   }
+  if (record.incompatible !== undefined) {
+    out.incompatible = record.incompatible;
+  }
   out.issues = record.issues;
   out.manifest = {
+    ...(record.minBridgeVersion !== undefined ? { minBridgeVersion: record.minBridgeVersion } : {}),
+    editorKind: record.editorKind,
+    editorSources: record.editorSources,
     fileMasks: record.fileMasks,
     folderMasks: record.folderMasks,
     editorPriority: record.editorPriority,
@@ -224,6 +257,8 @@ function summaryOf(record: BoardRecord): Record<string, unknown> {
     state: record.permissions.state,
     requested: record.permissions.requested,
     granted: record.permissions.granted,
+    requestedFlags: record.permissions.requestedFlags,
+    grantedFlags: record.permissions.grantedFlags,
     note: PERMISSION_NOTES[record.permissions.state] ?? '',
   };
   out.defaultEditorFor = record.defaultEditorFor;
@@ -343,7 +378,7 @@ const BOARDS_MEMBERS: AgentMember[] = [
     kind: 'method',
     signature: 'create(name: string, options?: { template?: "basic"|"editor"|"view", location?: "workspace"|"user", fileMask?: string })',
     summary: 'Write a working board skeleton from a template and wait until it is registered.',
-    caution: 'Writes a new folder with three files into the workspace .boards folder (or the extension\'s global storage).',
+    caution: 'Writes a new folder with four files into the workspace .boards folder (or the extension\'s global storage).',
   },
   { name: 'pages', kind: 'property', node: true, summary: 'The live pages of every board: console, snapshot, click, type, eval.' },
 ];
@@ -399,6 +434,9 @@ export function createBoardsNode(deps: BoardsNodeDeps): BoardsNode {
         if (record.status === 'invalid') {
           throw new Error(`${label} is invalid and cannot be opened: ${record.error ?? 'invalid manifest'}. Fix board-manifest.json (see boards["${record.ref}"].issues).`);
         }
+        if (record.incompatible !== undefined) {
+          throw new Error(`Board ${JSON.stringify(record.name)} is incompatible and cannot be opened: ${record.incompatible}`);
+        }
         if (!record.hasEntryHtml) {
           throw new Error(`${label} has no index.html and cannot be opened. Create index.html in ${record.folder}.`);
         }
@@ -413,7 +451,7 @@ export function createBoardsNode(deps: BoardsNodeDeps): BoardsNode {
           as = 'editor';
         } else if (hasMasks) {
           throw new Error(
-            `${label} is a file editor (${record.fileMasks.join(', ')}). Pass { file: "a.<ext>" }, or { as: "tab" } to open it without a document (boardApi.document is absent then).`,
+            `${label} is a file editor (${record.fileMasks.join(', ')}). Pass { file: "a.<ext>" }, or { as: "tab" } to open it without a document (persephone.host is unavailable then).`,
           );
         } else {
           as = 'tab';

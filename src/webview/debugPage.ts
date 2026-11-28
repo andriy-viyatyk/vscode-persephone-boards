@@ -61,6 +61,13 @@ export interface DebugPageOptions {
 
 export interface InstalledDebugPage {
   loadId: string;
+  /** Posts one `app` message (a registration or a note of the page's exposed model) with this document's load id. Never throws. */
+  emit(type: 'app', fields: Record<string, unknown>): void;
+  /**
+   * Adds a host command (`persephone.aiVision` answers `aiVision.request` this way). Refuses to shadow a built-in or a
+   * page command, or to register a name twice. Returns the function that removes it.
+   */
+  registerCommand(name: string, handler: CommandHandler): () => void;
   dispose(): void;
 }
 
@@ -111,6 +118,7 @@ export function installDebugPage(env: DebugPageEnv, options: DebugPageOptions = 
     send: (batch) => post({ type: 'entries', entries: batch.entries, ...(batch.suppressed ? { suppressed: batch.suppressed } : {}) }),
   });
   post({ type: 'hello' });
+  const extraCommands = new Map<string, CommandHandler>();
 
   let capturing = false;
   const report = (
@@ -236,7 +244,8 @@ export function installDebugPage(env: DebugPageEnv, options: DebugPageOptions = 
     if (command === 'ping') {
       return { ok: true, result: { load: loadId, ...env.describePage() } };
     }
-    const handler = Object.prototype.hasOwnProperty.call(options.commands ?? {}, command) ? options.commands?.[command] : undefined;
+    const handler =
+      extraCommands.get(command) ?? (Object.prototype.hasOwnProperty.call(options.commands ?? {}, command) ? options.commands?.[command] : undefined);
     if (!handler) {
       return { ok: false, error: { code: 'unknown-command', message: `unknown command "${command}"` } };
     }
@@ -258,6 +267,14 @@ export function installDebugPage(env: DebugPageEnv, options: DebugPageOptions = 
 
   return {
     loadId,
+    emit: (type, fields) => post({ ...fields, type }),
+    registerCommand: (name, handler) => {
+      if (name === 'ping' || extraCommands.has(name) || Object.prototype.hasOwnProperty.call(options.commands ?? {}, name)) {
+        throw new Error(`The debug command "${name}" is already taken.`);
+      }
+      extraCommands.set(name, handler);
+      return () => void extraCommands.delete(name);
+    },
     dispose: () => {
       env.target.removeEventListener('error', onError, true);
       env.target.removeEventListener('unhandledrejection', onRejection);

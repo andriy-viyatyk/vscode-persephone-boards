@@ -3,8 +3,9 @@
 <body>
 <script>
 (async () => {
-  const prior = (await boardApi.state.get("__has")) || [];
-  await boardApi.state.set("__has", [...prior, boardApi.has("execute")]);
+  // The page-start probe: whether `execute` exists (it always does: a denied call fails, it is not absent).
+  const prior = (await persephone.storage.get("__has")) || [];
+  await persephone.storage.set("__has", [...prior, typeof persephone.execute]);
 })();
 </script>
 </body></html>

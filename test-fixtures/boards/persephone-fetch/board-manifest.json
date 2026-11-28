@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "name": "Fixture Persephone Fetch",
+  "author": "test",
+  "minBridgeVersion": "1.30.0",
+  "permissions": { "network": "full" }
+}

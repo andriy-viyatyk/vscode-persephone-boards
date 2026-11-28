@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>persephone fetch</title>
+</head>
+<body>
+<p>persephone fetch fixture</p>
+<script>
+(async () => {
+  const report = {};
+  const P = window.persephone;
+  const expectedByte = (index) => (index * 7) % 256;
+  try {
+    const origin = await P.storage.get('origin');
+    report.member = typeof P.fetch;
+
+    // binary body, host -> page, 3 MiB byte exact
+    const big = await P.fetch(origin + '/bin?n=3145728');
+    const buffer = new Uint8Array(await big.arrayBuffer());
+    let intact = buffer.length === 3145728;
+    for (let i = 0; intact && i < buffer.length; i++) {
+      intact = buffer[i] === expectedByte(i);
+    }
+    report.binary = { status: big.status, statusText: big.statusText, type: big.headers.get('content-type'), length: buffer.length, intact, url: big.url, redirected: big.redirected, ok: big.ok };
+
+    // request body, page -> host: a view with an offset, binary values
+    const source = new Uint8Array(100000);
+    for (let i = 0; i < source.length; i++) {
+      source[i] = (i * 3) % 256;
+    }
+    const posted = await P.fetch(origin + '/echo-sum', { method: 'POST', headers: { 'x-board': 'yes' }, body: source.subarray(10, 90010) });
+    report.post = await posted.json();
+    const text = await P.fetch(origin + '/echo-sum', { method: 'POST', body: 'héllo' });
+    report.postText = await text.json();
+
+    // a wrong-typed body is dropped silently
+    const dropped = await P.fetch(origin + '/echo-sum', { method: 'POST', body: 12345 });
+    report.postDropped = await dropped.json();
+
+    // 204 has a null body
+    const none = await P.fetch(origin + '/none');
+    report.none = { status: none.status, body: none.body === null };
+
+    // duplicate headers are joined, no set-cookie
+    const headers = await P.fetch(origin + '/headers');
+    report.headers = { dup: headers.headers.get('x-dup'), cookie: headers.headers.get('set-cookie') };
+
+    // errors: a refused connection is a plain Error with the raw text; a non-string url is a TypeError
+    try {
+      await P.fetch('http://127.0.0.1:1/');
+    } catch (error) {
+      report.refused = { name: error.name, code: error.code === undefined, text: /ECONNREFUSED/.test(error.message) };
+    }
+    try {
+      await P.fetch(5);
+    } catch (error) {
+      report.badUrl = { type: error instanceof TypeError, message: error.message };
+    }
+    try {
+      await P.fetch(origin, { cache: 'no-store' });
+    } catch (error) {
+      report.badInit = { type: error instanceof TypeError, name: error.name, message: error.message };
+    }
+
+    // abort in flight
+    const controller = new AbortController();
+    const pending = P.fetch(origin + '/hang', { signal: controller.signal, timeout: 20000 });
+    setTimeout(() => controller.abort(), 100);
+    try {
+      await pending;
+    } catch (error) {
+      report.abort = error.name;
+    }
+  } catch (error) {
+    report.failure = String(error && error.stack ? error.stack : error);
+  }
+  await P.storage.set('__report', report);
+})();
+</script>
+</body>
+</html>

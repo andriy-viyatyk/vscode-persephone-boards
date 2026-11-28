@@ -6,10 +6,12 @@ import * as vscode from 'vscode';
 import type { BoardLogger } from '../../board/boardEntry';
 import { BoardRegistry } from '../../board/boardRegistry';
 import { createVsCodeEnvironment } from '../../board/boardSources';
+import { boardOpenBlocker } from '../../board/boardOpenability';
+import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
 
 const MANIFEST = 'board-manifest.json';
 const goodManifest = (name: string): string =>
-  JSON.stringify({ schemaVersion: 1, name, author: 'T', permissions: {} });
+  JSON.stringify({ schemaVersion: 1, name, author: 'T', minBridgeVersion: '1.30.0', permissions: {} });
 
 function writeBoard(container: string, folder: string, manifest: string | undefined, withIndex = true): string {
   const dir = path.join(container, folder);
@@ -166,5 +168,54 @@ suite('BoardRegistry integration', () => {
   test('refresh() calls are serialized and coalesce', async () => {
     await Promise.all([registry.refresh(), registry.refresh(), registry.refresh()]);
     assert.ok(registry.list().length > 0);
+  });
+});
+
+suite('BoardRegistry compatibility', () => {
+  const FIXTURES = path.resolve(__dirname, '../../../test-fixtures/boards');
+  let globalDir: string;
+  let registry: BoardRegistry;
+  const logLines: string[] = [];
+
+  suiteSetup(async () => {
+    globalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pboards-compat-'));
+    const folders = ['basic', 'incompatible', 'no-min-bridge'].map((name) => path.join(FIXTURES, name));
+    registry = new BoardRegistry(fixtureEnvironment(folders, globalDir), { info: () => undefined, warn: (message) => void logLines.push(message) });
+    await registry.refresh();
+  });
+
+  suiteTeardown(() => {
+    registry.dispose();
+    fs.rmSync(globalDir, { recursive: true, force: true });
+  });
+
+  const byName = (name: string) => registry.list().find((entry) => entry.name === name);
+
+  test('an incompatible board is listed with an error issue, the reason and no way to open', () => {
+    const entry = byName('Fixture Incompatible');
+    assert.ok(entry);
+    assert.strictEqual(entry.status, 'ok');
+    const reason = 'Requires bridge 9.0.0 or newer (current 1.67.0).';
+    assert.strictEqual(entry.incompatible, reason);
+    assert.deepStrictEqual(entry.issues.filter((issue) => issue.level === 'error'), [{ level: 'error', field: 'minBridgeVersion', message: reason }]);
+    assert.strictEqual(boardOpenBlocker(entry), reason);
+    assert.ok(logLines.some((line) => line.includes('Fixture Incompatible') && line.includes(reason)));
+  });
+
+  test('object permissions without minBridgeVersion are refused with the rule-1 reason', () => {
+    const entry = byName('Fixture No Min Bridge');
+    assert.ok(entry);
+    const reason = 'Object-form board permissions require minBridgeVersion 1.30.0 or newer.';
+    assert.strictEqual(entry.incompatible, reason);
+    assert.deepStrictEqual(entry.issues.filter((issue) => issue.level === 'error'), [{ level: 'error', field: 'permissions', message: reason }]);
+    assert.strictEqual(boardOpenBlocker(entry), reason);
+  });
+
+  test('a compatible board has no incompatible reason and can open', () => {
+    const entry = byName('Fixture Basic');
+    assert.ok(entry);
+    assert.strictEqual(entry.incompatible, undefined);
+    assert.ok(!entry.issues.some((issue) => issue.level === 'error'));
+    assert.strictEqual(boardOpenBlocker(entry), undefined);
   });
 });

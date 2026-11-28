@@ -6,15 +6,19 @@ import {
   normalizeBoardSettings,
   validateSettingValue,
   type BoardSettingDeclaration,
+  type BoardSettingsContext,
 } from '../../board/boardSettings';
 
+const IDENTITY: BoardSettingsContext = { author: 'me', name: 'board', minBridgeVersion: '1.67.0' };
 const decl = (extra: Record<string, unknown> = {}): unknown => ({ id: 'a', type: 'string', default: 'x', ...extra });
-const one = (extra: Record<string, unknown> = {}) => normalizeBoardSettings([decl(extra)]);
+const many = (raw: unknown, context: BoardSettingsContext = IDENTITY) => normalizeBoardSettings(raw, context);
+const one = (extra: Record<string, unknown> = {}, context: BoardSettingsContext = IDENTITY) => many([decl(extra)], context);
 const fields = (result: { issues: { field: string }[] }): string[] => result.issues.map((issue) => issue.field);
+const messages = (result: { issues: { message: string }[] }): string[] => result.issues.map((issue) => issue.message);
 
 suite('boardSettings normalization', () => {
   test('valid declarations get label fallback, trimmed text and keep order', () => {
-    const result = normalizeBoardSettings([
+    const result = many([
       { id: ' showCost ', type: 'boolean', default: false, label: ' Show cost ', description: ' d ' },
       { id: 'claude-executable', type: 'string', default: '' },
       { id: 'n', type: 'number', default: 0 },
@@ -28,11 +32,24 @@ suite('boardSettings normalization', () => {
   });
 
   test('not an array / entry not an object', () => {
-    assert.deepStrictEqual(normalizeBoardSettings('x'), { declarations: [], issues: [{ field: 'settings', message: '"settings" should be an array; ignored.' }] });
-    assert.deepStrictEqual(normalizeBoardSettings(undefined), { declarations: [], issues: [] });
-    const result = normalizeBoardSettings([null, 3, [], decl()]);
+    assert.deepStrictEqual(many('x'), { declarations: [], issues: [{ field: 'settings', message: '"settings" should be an array; ignored.' }] });
+    assert.deepStrictEqual(many(undefined), { declarations: [], issues: [] });
+    const result = many([null, 3, [], decl()]);
     assert.strictEqual(result.declarations.length, 1);
     assert.deepStrictEqual(fields(result), ['settings', 'settings', 'settings']);
+  });
+
+  test('identity precondition: author and name must both be non-empty; absent settings is not an error', () => {
+    const raw = [decl()];
+    assert.deepStrictEqual(many(raw, {}), {
+      declarations: [],
+      issues: [{ field: 'settings', message: 'Board settings require a stable board identity; missing author and name.' }],
+    });
+    assert.deepStrictEqual(messages(many(raw, { name: 'n' })), ['Board settings require a stable board identity; missing author.']);
+    assert.deepStrictEqual(messages(many(raw, { author: 'a' })), ['Board settings require a stable board identity; missing name.']);
+    assert.deepStrictEqual(messages(many(raw, { author: ' ', name: ' ' })), ['Board settings require a stable board identity; missing author and name.']);
+    assert.strictEqual(many(raw, { author: ' a ', name: ' n ' }).declarations.length, 1);
+    assert.deepStrictEqual(many(undefined, {}), { declarations: [], issues: [] });
   });
 
   test('id pattern', () => {
@@ -47,14 +64,14 @@ suite('boardSettings normalization', () => {
   });
 
   test('duplicate id: first wins', () => {
-    const result = normalizeBoardSettings([decl({ default: 'first' }), decl({ default: 'second' })]);
+    const result = many([decl({ default: 'first' }), decl({ default: 'second' })]);
     assert.deepStrictEqual(result.declarations.map((d) => d.default), ['first']);
     assert.deepStrictEqual(fields(result), ['settings.a']);
   });
 
   test('type and default must match; there is no implicit default', () => {
     const bads = [
-      { type: 'enum' },
+      { type: 'object' },
       { type: undefined },
       { default: undefined },
       { default: 5 },
@@ -87,63 +104,113 @@ suite('boardSettings normalization', () => {
     assert.strictEqual(one({ description: 4 }).declarations[0].description, undefined);
   });
 
-  test('options: trimmed, deduplicated, typed; default must be a member', () => {
-    const ok = one({ default: 'b', options: [' a ', 'b', 'b', '', 3] });
-    assert.deepStrictEqual(ok.declarations[0].options, ['a', 'b']);
-    assert.deepStrictEqual(fields(ok), ['settings.a']);
-    const numbers = one({ type: 'number', default: 2, options: [1, 2, NaN, '3'] });
-    assert.deepStrictEqual(numbers.declarations[0].options, [1, 2]);
-    assert.strictEqual(numbers.issues.length, 1);
-    assert.strictEqual(one({ default: 'z', options: ['a'] }).declarations.length, 0);
-    const none = one({ options: [3, ''] });
-    assert.strictEqual(none.declarations[0].options, undefined);
-    assert.ok(none.issues.length >= 1);
-    const notArray = one({ options: 'a' });
-    assert.strictEqual(notArray.declarations[0].options, undefined);
-    assert.strictEqual(notArray.issues.length, 1);
-    const bool = one({ type: 'boolean', default: true, options: [true] });
-    assert.strictEqual(bool.declarations[0].options, undefined);
-    assert.strictEqual(bool.issues.length, 1);
-    const many = one({ default: 'o0', options: Array.from({ length: 150 }, (_, i) => `o${i}`) });
-    assert.strictEqual(many.declarations[0].options?.length, 100);
-    assert.strictEqual(many.issues.length, 1);
+  test('enum: options required, trimmed and de-duplicated; the default must be one of them', () => {
+    const ok = one({ type: 'enum', default: 'b', options: [' a ', 'b', 'b', '', 3] });
+    assert.deepStrictEqual(ok.issues, []);
+    assert.deepStrictEqual(ok.declarations[0].options, [{ value: 'a' }, { value: 'b' }]);
+    assert.strictEqual(ok.declarations[0].type, 'enum');
+    for (const bad of [
+      { type: 'enum', default: 'a' },
+      { type: 'enum', default: 'a', options: [] },
+      { type: 'enum', default: 'a', options: [1, ''] },
+      { type: 'enum', default: 'a', options: 'a' },
+      { type: 'enum', default: 'z', options: ['a'] },
+      { type: 'enum', default: 3, options: ['a'] },
+    ]) {
+      const result = one(bad);
+      assert.strictEqual(result.declarations.length, 0, JSON.stringify(bad));
+      assert.deepStrictEqual(fields(result), ['settings.a']);
+    }
+    const capped = one({ type: 'enum', default: 'o0', options: Array.from({ length: 150 }, (_, i) => `o${i}`) });
+    assert.strictEqual(capped.declarations[0].options?.length, 100);
+    assert.strictEqual(capped.issues.length, 1);
   });
 
-  test('secret rules', () => {
-    assert.strictEqual(one({ secret: true, default: '' }).declarations[0].secret, true);
+  test('multiselect: string only, options required, default tokens must be options, value is a comma string', () => {
+    const ok = one({ format: 'multiselect', default: 'a, c', options: ['a', { value: ' b ', label: ' Bee ' }, { value: 'c' }] });
+    assert.deepStrictEqual(ok.issues, []);
+    assert.deepStrictEqual(ok.declarations[0].options, [{ value: 'a' }, { value: 'b', label: 'Bee' }, { value: 'c' }]);
+    assert.strictEqual(ok.declarations[0].format, 'multiselect');
+    assert.strictEqual(one({ format: 'multiselect', default: '', options: ['a'] }).declarations.length, 1);
+    for (const bad of [
+      { format: 'multiselect', default: '' },
+      { format: 'multiselect', default: '', options: [] },
+      { format: 'multiselect', default: 'z', options: ['a'] },
+      { format: 'multiselect', default: '', options: ['a', ' a '] },
+      { format: 'multiselect', default: '', options: [''] },
+      { format: 'multiselect', default: '', options: [{ value: 'a', label: ' ' }] },
+      { format: 'multiselect', default: '', options: [{ value: 3 }] },
+      { format: 'multiselect', default: '', options: [7] },
+      { format: 'multiselect', type: 'number', default: 1, options: ['a'] },
+      { format: 'multiselect', type: 'boolean', default: true, options: ['a'] },
+    ]) {
+      const result = one(bad);
+      assert.strictEqual(result.declarations.length, 0, JSON.stringify(bad));
+      assert.deepStrictEqual(fields(result), ['settings.a'], JSON.stringify(bad));
+    }
+  });
+
+  test('format is kept trimmed for any type; multiline and multiselect warn below their version floors', () => {
+    const folder = one({ format: ' folderPath ' });
+    assert.strictEqual(folder.declarations[0].format, 'folderPath');
+    assert.deepStrictEqual(folder.issues, []);
+    assert.strictEqual(one({ format: '  ' }).declarations[0].format, undefined);
+    assert.strictEqual(one({ type: 'number', default: 1, format: 'whatever' }).declarations[0].format, 'whatever');
+    assert.deepStrictEqual(one({ format: 'multiline' }, IDENTITY).issues, []);
+    assert.deepStrictEqual(messages(one({ format: 'multiline' }, { ...IDENTITY, minBridgeVersion: '1.41.0' })), [
+      '"format" multiline needs minBridgeVersion 1.42.0 to stay portable.',
+    ]);
+    assert.deepStrictEqual(messages(one({ format: 'multiselect', default: '', options: ['a'] }, { ...IDENTITY, minBridgeVersion: undefined })), [
+      '"format" multiselect needs minBridgeVersion 1.43.0 to stay portable.',
+    ]);
+    assert.deepStrictEqual(one({ format: 'multiline' }, { ...IDENTITY, minBridgeVersion: '1.42.0' }).issues, []);
+  });
+
+  test('options on string / number / boolean are ignored with a warning', () => {
+    for (const extra of [
+      { default: 'a', options: ['a', 'b'] },
+      { type: 'number', default: 2, options: [1, 2] },
+      { type: 'boolean', default: true, options: [true] },
+    ]) {
+      const result = one(extra);
+      assert.strictEqual(result.declarations.length, 1);
+      assert.strictEqual(result.declarations[0].options, undefined);
+      assert.deepStrictEqual(messages(result), ['"options" only applies to enum and multiselect settings; use type "enum".']);
+    }
+  });
+
+  test('secret: true drops the whole entry with a warning', () => {
+    const result = one({ secret: true, default: '' });
+    assert.deepStrictEqual(result.declarations, []);
+    assert.deepStrictEqual(fields(result), ['settings.a']);
+    assert.match(result.issues[0].message, /"secret" settings are not supported; use persephone\.var for secrets\. This setting is ignored\./);
     const withDefault = one({ secret: true, default: 'hunter2' });
-    assert.strictEqual(withDefault.declarations[0].default, '');
-    assert.strictEqual(withDefault.issues.length, 1);
     assert.ok(!JSON.stringify(withDefault.declarations).includes('hunter2'));
-    const withOptions = one({ secret: true, default: '', options: ['a'] });
-    assert.strictEqual(withOptions.declarations[0].options, undefined);
-    assert.strictEqual(withOptions.issues.length, 1);
-    const notString = one({ type: 'number', default: 1, secret: true });
-    assert.strictEqual(notString.declarations[0].secret, undefined);
-    assert.strictEqual(notString.issues.length, 1);
-    assert.strictEqual(one({ secret: false }).declarations[0].secret, undefined);
+    assert.strictEqual(one({ secret: false }).declarations.length, 1);
   });
 
   test('at most 50 settings', () => {
-    const many = Array.from({ length: 60 }, (_, i) => ({ id: `s${i}`, type: 'boolean', default: true }));
-    const result = normalizeBoardSettings(many);
+    const lots = Array.from({ length: 60 }, (_, i) => ({ id: `s${i}`, type: 'boolean', default: true }));
+    const result = many(lots);
     assert.strictEqual(result.declarations.length, 50);
     assert.deepStrictEqual(fields(result), ['settings']);
   });
 
-  test('the real Persephone claude-agent settings: only the enum one is dropped', () => {
+  test('the real Persephone claude-agent settings all load, the enum included', () => {
     const file = path.resolve(__dirname, '../../../test-fixtures/manifests/claude-agent.json');
-    const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as { settings: unknown };
-    const result = normalizeBoardSettings(manifest.settings);
-    assert.strictEqual(result.declarations.length, 6);
-    assert.deepStrictEqual(fields(result), ['settings.cross-board-permission-ceiling']);
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as { settings: unknown; author: string; name: string; minBridgeVersion?: string };
+    const result = many(manifest.settings, { author: manifest.author, name: manifest.name, minBridgeVersion: manifest.minBridgeVersion });
+    assert.strictEqual(result.declarations.length, 7);
+    assert.ok(result.declarations.some((declaration) => declaration.type === 'enum'));
+    assert.deepStrictEqual(result.issues, []);
   });
 });
 
 suite('boardSettings values', () => {
-  const choice = normalizeBoardSettings([decl({ id: 'c', default: 'b', options: ['a', 'b'] })]).declarations[0];
-  const num = normalizeBoardSettings([{ id: 'n', type: 'number', default: 3 }]).declarations[0];
-  const flag = normalizeBoardSettings([{ id: 'f', type: 'boolean', default: true }]).declarations[0];
+  const choice = many([decl({ id: 'c', type: 'enum', default: 'b', options: ['a', 'b'] })]).declarations[0];
+  const tags = many([decl({ id: 't', format: 'multiselect', default: 'a', options: ['a', 'b', 'c'] })]).declarations[0];
+  const num = many([{ id: 'n', type: 'number', default: 3 }]).declarations[0];
+  const flag = many([{ id: 'f', type: 'boolean', default: true }]).declarations[0];
 
   test('effectiveValue falls back to the default for a missing, mistyped or out-of-options value', () => {
     assert.strictEqual(effectiveValue(num, 7), 7);
@@ -155,6 +222,14 @@ suite('boardSettings values', () => {
     assert.strictEqual(effectiveValue(flag, 'false'), true);
     assert.strictEqual(effectiveValue(choice, 'a'), 'a');
     assert.strictEqual(effectiveValue(choice, 'z'), 'b');
+    assert.strictEqual(effectiveValue(choice, 5), 'b');
+  });
+
+  test('multiselect: a stored value with an unknown token falls back to the default; "" is a valid empty selection', () => {
+    assert.strictEqual(effectiveValue(tags, 'b,c'), 'b,c');
+    assert.strictEqual(effectiveValue(tags, ''), '');
+    assert.strictEqual(effectiveValue(tags, 'a,zzz'), 'a');
+    assert.strictEqual(effectiveValue(tags, 7), 'a');
   });
 
   test('validateSettingValue', () => {
@@ -168,11 +243,14 @@ suite('boardSettings values', () => {
     assert.match(failure(num, NaN).message, /"n".*finite number/);
     assert.strictEqual(failure(flag, 1).code, 'invalid-params');
     assert.strictEqual(failure(choice, 'z').code, 'invalid-params');
+    assert.match(failure(choice, 'z').message, /one of/);
+    assert.strictEqual(failure(choice, 3).code, 'invalid-params');
     assert.ok(validateSettingValue(choice, 'a').ok);
-    const secret = normalizeBoardSettings([{ id: 's', type: 'string', default: '', secret: true }]).declarations[0];
-    assert.strictEqual(failure(secret, 'x'.repeat(8 * 1024 + 1)).code, 'limit-exceeded');
-    assert.ok(validateSettingValue(secret, 'x'.repeat(8 * 1024)).ok);
-    const plain = normalizeBoardSettings([decl()]).declarations[0];
+    assert.ok(validateSettingValue(tags, 'a,b').ok);
+    assert.ok(validateSettingValue(tags, '').ok);
+    assert.strictEqual(failure(tags, 'a,z').code, 'invalid-params');
+    assert.match(failure(tags, 'a,z').message, /comma-separated list of/);
+    const plain = many([decl()]).declarations[0];
     assert.strictEqual(failure(plain, 'x'.repeat(64 * 1024 + 1)).code, 'limit-exceeded');
     assert.ok(validateSettingValue(plain, 'x'.repeat(64 * 1024)).ok);
   });

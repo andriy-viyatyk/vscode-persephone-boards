@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { EditorAssociations } from '../board/boardResolution';
 import { OPEN_BOARD_COMMAND } from '../host/openBoardCommand';
+import { defaultEditorRowUri } from './boardDecoration';
 import {
   buildBoardTree,
   escapeMarkdown,
@@ -105,6 +106,10 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
     item.iconPath = toIcon(node.icon);
     item.tooltip = toTooltip(node.tooltip);
     item.contextValue = node.contextValue;
+    if (node.defaultEditor) {
+      // Picked up by BoardDecorationProvider: a coloured "D" badge and a tinted label.
+      item.resourceUri = defaultEditorRowUri(node.key);
+    }
     if (node.state === 'ok') {
       item.command = { command: OPEN_BOARD_COMMAND, title: 'Open Board', arguments: [node.key] };
     }

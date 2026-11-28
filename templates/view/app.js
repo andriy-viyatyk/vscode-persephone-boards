@@ -2,13 +2,7 @@
 (async () => {
   const $ = (id) => document.getElementById(id);
 
-  if (!boardApi.has("state")) {
-    $("missing").hidden = false;
-    $("app").hidden = true;
-    return;
-  }
-
-  const state = boardApi.state;
+  const state = persephone.storage;
   let items = [];
   try {
     items = JSON.parse((await state.get("items")) ?? "[]");
@@ -32,6 +26,7 @@
       text.textContent = item.text;
       const remove = document.createElement("button");
       remove.type = "button";
+      remove.className = "p-btn sm";
       remove.textContent = "Remove";
       remove.setAttribute("aria-label", "Remove: " + item.text);
       remove.addEventListener("click", () => { items.splice(index, 1); render(); save(); });

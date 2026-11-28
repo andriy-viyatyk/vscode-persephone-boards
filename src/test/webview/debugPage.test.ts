@@ -216,12 +216,34 @@ suite('installDebugPage: page commands', () => {
       random: () => 0.5,
       describePage: () => ({ readyState: 'complete', visibility: 'visible' }),
     };
-    installDebugPage(env, options);
+    const installed = installDebugPage(env, options);
     const send = (id: number, command: string, args?: unknown) =>
       target.fire('message', { data: { channel: DEBUG_CHANNEL, v: DEBUG_PROTOCOL_VERSION, type: 'command', id, command, args } });
     const answers = () => posted.map((message) => parsePageMessage(message)).filter((message) => message?.type === 'answer');
-    return { target, posted, send, answers };
+    return { target, posted, send, answers, installed };
   }
+
+  test('emit posts an app message with the load id; registerCommand answers, refuses to shadow, unregisters', () => {
+    const { send, answers, posted, installed } = build({ commands: { snapshot: () => 'page command' } });
+    installed.emit('app', { event: 'notify', data: { text: 'hi' } });
+    const parsed = parsePageMessage(posted[posted.length - 1]);
+    assert.ok(parsed?.type === 'app' && parsed.event === 'notify' && parsed.load === installed.loadId);
+    assert.deepStrictEqual((parsed as { data: unknown }).data, { text: 'hi' });
+    const off = installed.registerCommand('aiVision.request', (args) => ({ ok: true, echo: args }));
+    send(1, 'aiVision.request', { a: 1 });
+    const [first] = answers();
+    assert.ok(first?.type === 'answer' && first.ok && JSON.stringify(first.result) === '{"ok":true,"echo":{"a":1}}');
+    assert.throws(() => installed.registerCommand('ping', () => 0), /already taken/);
+    assert.throws(() => installed.registerCommand('snapshot', () => 0), /already taken/);
+    assert.throws(() => installed.registerCommand('aiVision.request', () => 0), /already taken/);
+    off();
+    send(2, 'aiVision.request');
+    const second = answers()[1];
+    assert.ok(second?.type === 'answer' && !second.ok && second.error.code === 'unknown-command');
+    send(3, 'snapshot');
+    const third = answers()[2];
+    assert.ok(third?.type === 'answer' && third.ok && third.result === 'page command');
+  });
 
   test('a handler gets the args; its result or its thrown PageCommandError becomes the answer', () => {
     const { send, answers } = build({

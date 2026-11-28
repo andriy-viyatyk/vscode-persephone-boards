@@ -43,13 +43,24 @@ export function createVsCodeSettingsPagePorts(extensionUri: vscode.Uri): Setting
       const reset = 'Reset All';
       const answer = await vscode.window.showWarningMessage(
         `Reset all settings of "${entry.name.slice(0, 80)}"?`,
-        { modal: true, detail: 'Every setting returns to its default and stored secrets are cleared.' },
+        { modal: true, detail: 'Every setting returns to its default.' },
         reset,
       );
       return answer === reset;
     },
     openManifest: async (entry) => {
       await vscode.window.showTextDocument(vscode.Uri.joinPath(entry.folder, 'board-manifest.json'));
+    },
+    pickFolder: async (entry) => {
+      const picked = await vscode.window.showOpenDialog({
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        defaultUri: entry.folder,
+        title: 'Select a folder',
+      });
+      const uri = picked?.[0];
+      return uri?.scheme === 'file' ? uri.fsPath : undefined;
     },
     isTrusted: () => vscode.workspace.isTrusted,
   };

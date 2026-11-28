@@ -5,6 +5,7 @@ import type { BoardRegistry } from '../board/boardRegistry';
 import { boardKeyOf, pickBoardEntry } from '../host/boardPicker';
 import type { SlotManager } from './slotViewProvider';
 import { SLOTS, planPlacement, removeCommandOf, type SlotArea, type SlotDefinition } from './slotTable';
+import { boardOpenBlocker } from '../board/boardOpenability';
 
 export const SHOW_IN_SIDEBAR_COMMAND = 'persephoneBoards.showBoardInSidebar';
 export const SHOW_IN_PANEL_COMMAND = 'persephoneBoards.showBoardInPanel';
@@ -20,9 +21,9 @@ async function resolveEntry(registry: Pick<BoardRegistry, 'get' | 'list'>, argum
     void vscode.window.showErrorMessage(`Board not found: ${key}`);
     return undefined;
   }
-  if (entry.status !== 'ok' || !entry.hasEntryHtml) {
-    const reason = entry.status !== 'ok' ? (entry.error ?? 'invalid manifest') : 'index.html is missing';
-    void vscode.window.showErrorMessage(`Cannot open board "${entry.name}": ${reason}`);
+  const blocker = boardOpenBlocker(entry);
+  if (blocker) {
+    void vscode.window.showErrorMessage(`Cannot open board "${entry.name}": ${blocker}`);
     return undefined;
   }
   return entry;

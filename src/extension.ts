@@ -20,11 +20,15 @@ import { createVsCodeEnvironment } from './board/boardSources';
 import { ProcessRegistry } from './execute/processRegistry';
 import { BoardSettingsService } from './settings/boardSettingsService';
 import { BoardStateStore } from './bridge/boardStateStore';
-import { boardFeatures, buildBootMeta, themeKindName } from './bridge/bootContext';
+import { themeKindName } from './bridge/themeKindName';
 import type { BridgeServices } from './bridge/bridgeMethods';
+import { createVsCodeFileDialogs, commonFolderRoots } from './files/fileDialogs';
+import { VsCodeLinkOpener } from './opening/linkOpener';
 import { attachBoardBridge } from './host/boardBridgeAttach';
 import { BoardEditorChoices } from './host/boardEditorChoices';
 import { BoardEditorProvider, EDITOR_VIEW_TYPE } from './host/boardEditorProvider';
+import { createPersephoneBootFragment } from './host/persephoneBootFragment';
+import { createVsCodePersephoneServices } from './host/persephonePorts';
 import { BoardHost } from './host/boardHost';
 import { RETAIN_CONTEXT_WHEN_HIDDEN } from './host/boardLoader';
 import { PageRegistry } from './debug/pageRegistry';
@@ -37,11 +41,13 @@ import { PermissionService } from './permissions/permissionService';
 import { registerResetPermissionsCommand } from './permissions/resetPermissionsCommand';
 import { showPermissionToast, showTrustPrompt } from './permissions/trustPrompt';
 import { createVsCodeTrustState } from './permissions/workspaceTrust';
+import { loadAiVision } from './agent/aiVisionLoader';
 import { SettingsPageController } from './settingsPage/settingsPageController';
 import { registerSettingsPageCommands } from './settingsPage/settingsPageCommands';
 import { createVsCodeSettingsPagePorts } from './settingsPage/settingsPagePorts';
 import { registerSlotCommands } from './slots/slotCommands';
 import { registerSlotViews } from './slots/slotViewProvider';
+import { BoardDecorationProvider } from './views/boardDecoration';
 import { BoardsTreeProvider } from './views/boardsTreeProvider';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -56,13 +62,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     toast: showPermissionToast,
     log,
   });
+  // The file and opening members of `window.persephone`: dialog memory per workspace; temp PNGs of `openRawLink` die with the extension.
+  const linkOpener = new VsCodeLinkOpener();
+  const fileDialogs = createVsCodeFileDialogs(context.workspaceState, commonFolderRoots(context.globalStorageUri));
   const livePanels = new LivePanelRegistry();
   // Live board pages and their debug buffers; the agent reaches them through the boards node.
-  const pages = new PageRegistry();
+  // `aiVision` loads the ESM library for board models; trust gates their methods and assignments a second time.
+  const pageTrust = createVsCodeTrustState();
+  const pages = new PageRegistry({ aiVision: loadAiVision, isTrusted: () => pageTrust.isTrusted() });
   // Every process a board starts; its dispose (deactivation) kills them all, synchronously.
   const processes = new ProcessRegistry();
   // Setting values are per machine: never pass them to globalState.setKeysForSync.
-  const settings = new BoardSettingsService(context.globalState, context.secrets);
+  const settings = new BoardSettingsService(context.globalState);
   const settingsPages = new SettingsPageController({
     registry,
     settings,
@@ -74,21 +85,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const services: BridgeServices = {
     state: new BoardStateStore(context.globalState),
     settings,
-    // Beside the board, so it stays visible and shows its own onChange live.
-    settingsPage: { open: (entry) => settingsPages.open(entry, { beside: true }) },
     themeKind: () => themeKindName(vscode.window.activeColorTheme.kind),
     permissions,
+    persephone: createVsCodePersephoneServices(context.secrets),
   };
+  const persephoneBoot = createPersephoneBootFragment({ language: () => vscode.env.language, themeKind: () => services.themeKind(), log });
   const hooks: BoardPanelHooks = {
     beforeLoad: (entry, host) => permissions.ensure(entry, host.mode ?? 'ask'),
-    headFragments: (entry, host) => [
-      buildBootMeta({ themeKind: services.themeKind(), features: boardFeatures(host.kind, permissions.effective(entry), entry) }),
-    ],
-    networkAccess: (entry) => permissions.effective(entry).effective.network,
+    themeKind: () => services.themeKind(),
+    headFragments: async (entry) => [await persephoneBoot(entry)],
     attach: (panel, entry, host, page) =>
       attachBoardBridge(panel, entry, host, services, log, {
         processes,
+        files: { dialogs: fileDialogs, link: linkOpener },
         extensionVersion: String(context.extension.packageJSON.version),
+        boardDataRoot: context.globalStorageUri.fsPath,
         onBridgeError: page ? (info) => page.recordBridgeError(info) : undefined,
       }),
   };
@@ -109,6 +120,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     log,
     processes,
+    linkOpener,
     pages,
     settings,
     settingsPages,
@@ -148,6 +160,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     log: (message) => log.info(message),
   });
   const pageReloader = createPageReloader({ pages, registry, host });
+  const pagesPort = createVsCodePagesPort({ pages, reloader: pageReloader });
   const agentRoot = createAgentTree(undefined, {
     boards: createVsCodeBoardsPort({
       registry,
@@ -164,13 +177,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       },
       reloader: pageReloader,
     }),
-    pages: createVsCodePagesPort({ pages, reloader: pageReloader }),
+    pages: pagesPort,
     testInstance: testInstance.port,
     screen: createVsCodeScreenPort({ launcher: testInstance.launcher, testInstance: testInstance.port }),
   });
-  const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession() });
+  // `pageLookup` names the board in the untrusted envelope around results under `pages["pN"].app`.
+  const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
   // Only a window the launcher started (token in its environment) gets the hook; it has its own seen-kinds session.
-  const forwardAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession() });
+  const forwardAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
   context.subscriptions.push(
     registerForwardHook({
       env: process.env,
@@ -202,6 +216,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     treeProvider,
     vscode.window.createTreeView('persephoneBoards.boards', { treeDataProvider: treeProvider, showCollapseAll: false }),
+    vscode.window.registerFileDecorationProvider(new BoardDecorationProvider()),
   );
 }
 

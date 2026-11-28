@@ -4,7 +4,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as zlib from 'node:zlib';
 import type { Readable } from 'node:stream';
-import { FetchFailure, classifyNetworkError } from './fetchErrors';
+import { FetchFailure, classifyNetworkError, responseTooLarge } from './fetchErrors';
 import type { LookupFunction } from './checkedLookup';
 import type { HopRequest } from './networkPolicy';
 
@@ -114,7 +114,7 @@ export function performRequest(spec: HopSpec, deps: HopDeps): Promise<HopResult>
         finish(new FetchFailure('io-error', 'unsupported content-encoding'), undefined, [response]);
         return;
       }
-      const tooBig = (): FetchFailure => new FetchFailure('limit-exceeded', `response is larger than ${deps.maxBytes} bytes`);
+      const tooBig = (): FetchFailure => responseTooLarge(deps.maxBytes);
       const declared = Number(responseHeaders['content-length']);
       if (decode === 'identity' && Number.isFinite(declared) && declared > deps.maxBytes) {
         finish(tooBig(), undefined, [response]);

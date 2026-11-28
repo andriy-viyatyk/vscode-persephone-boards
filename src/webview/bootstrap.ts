@@ -1,12 +1,12 @@
 // Runs as a classic synchronous script at the top of the board's <head>, before any board script.
 import { vscodeApi } from './vscodeApi';
-import { BOARD_API_GLOBAL, FALLBACK_BOOT, createBoardApi, parseBootContext } from './boardApi';
 import { BridgeClient } from './bridgeClient';
-import { themeKindFromClasses } from './themeKind';
-import { createBodyThemeSource } from './themeWatcher';
-import { installDebugPage } from './debugPage';
+import { createAppChannel } from './appChannel';
+import { installDebugPage, type InstalledDebugPage } from './debugPage';
 import { createPageCommands } from './pageCommands';
 import { createPageDomEnv } from './pageDomEnv';
+import { installPersephone } from './persephone/installPersephone';
+import { createDomPageState } from './persephone/pageStateDom';
 
 function readMeta(name: string): string {
   return document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') ?? '';
@@ -33,30 +33,19 @@ function installAnchorFix(): void {
   );
 }
 
-function installBridge(): void {
-  const parsed = parseBootContext(readMeta('board-boot'));
-  if (!parsed) {
-    console.warn('boardApi: boot context missing or invalid; no features available');
-  }
-  const boot = parsed ?? { ...FALLBACK_BOOT, themeKind: themeKindFromClasses(document.body?.className ?? '') ?? 'dark' };
-  const client = new BridgeClient(vscodeApi);
-  window.addEventListener('message', (event) => client.handleMessage(event.data));
-  const api = createBoardApi({ boot, client, theme: createBodyThemeSource() });
-  Object.defineProperty(window, BOARD_API_GLOBAL, { value: api, writable: false, configurable: false, enumerable: true });
-  // Pull handshake in the background (also what makes the bridge usable after a panel restore).
-  client.request('hello', { clientVersion: boot.version }).then(
-    (result) => {
-      const features = (result as { features?: unknown }).features;
-      if (JSON.stringify(features) !== JSON.stringify(boot.features)) {
-        console.warn('boardApi: host feature list differs from the boot context', features, boot.features);
-      }
-    },
-    (error: unknown) => console.warn('boardApi: hello failed', error),
+/**
+ * Tells the host a new page loaded (`hello`: it kills the old page's processes and watchers). The answer is empty and
+ * ignored; the signal is the call itself.
+ */
+function announcePage(client: BridgeClient): void {
+  client.request('hello', {}).then(
+    () => undefined,
+    (error: unknown) => console.warn('persephone: hello failed', error),
   );
 }
 
 /** Console / error capture for `board-debug`; must run before anything else so nothing the page does is missed. */
-function installDebug(): void {
+function installDebug(): InstalledDebugPage | undefined {
   try {
     // Page commands (US-028) share the debug channel; a failure here must not stop capture either.
     let commands: ReturnType<typeof createPageCommands> | undefined;
@@ -65,7 +54,7 @@ function installDebug(): void {
     } catch {
       commands = undefined;
     }
-    installDebugPage(
+    return installDebugPage(
       {
         target: window,
         console,
@@ -82,18 +71,24 @@ function installDebug(): void {
     );
   } catch {
     // Capture is best effort: it must never stop the bridge from installing.
+    return undefined;
   }
 }
 
 function main(): void {
   // 0. Debug capture (US-027).
-  installDebug();
-  // 1. Tell the host which board this document is (restored after a window reload).
-  vscodeApi.setState({ boardKey: readMeta('board-key'), boardId: readMeta('board-id') });
+  const debugPage = installDebug();
+  // 1. Tell the host which board this document is (restored after a window reload). Merged, never replaced:
+  //    the webview state also holds the page's `persephone.pageState`.
+  const pageState = createDomPageState();
+  pageState.mergeRoot({ boardKey: readMeta('board-key'), boardId: readMeta('board-id') });
   // 2. In-page anchors.
   installAnchorFix();
-  // 3. Bridge and `window.boardApi` (US-006).
-  installBridge();
+  // 3. One bridge client; the page-start signal, then `window.persephone`.
+  const client = new BridgeClient(vscodeApi);
+  window.addEventListener('message', (event) => client.handleMessage(event.data));
+  announcePage(client);
+  installPersephone(client, pageState, createAppChannel(debugPage));
 }
 
 main();

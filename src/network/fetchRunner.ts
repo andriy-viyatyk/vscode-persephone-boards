@@ -20,6 +20,8 @@ export interface FetchResult {
   url: string;
   redirected: boolean;
   body: string;
+  /** The body undecoded (what the page of `window.persephone.fetch` gets). */
+  raw: Buffer;
   /** Size of the body in bytes (for the log). */
   bytes: number;
   /** Redirects followed. */
@@ -35,6 +37,8 @@ export interface RunnerDeps {
   signal?: AbortSignal;
   /** Called with the host of every redirect hop (for the log). */
   onRedirect?(host: string): void;
+  /** `window.persephone.fetch`: no text decode (`body` stays empty) and a 3xx without `Location` is an error, as in Persephone. */
+  binary?: boolean;
 }
 
 class AbortReason {
@@ -82,9 +86,13 @@ export async function runFetch(request: FetchRequest, deps: RunnerDeps): Promise
         { url, ...current },
         { lookup, signal: controller.signal, maxBytes: request.maxBytes, userAgent: deps.userAgent },
       );
+      if (deps.binary && isRedirectStatus(result.status) && !result.location) {
+        const text = `Redirect ${result.status} without Location header`;
+        throw new FetchFailure('io-error', text, 'other', undefined, text);
+      }
       if (isRedirectStatus(result.status) && result.location) {
-        if (hops >= MAX_REDIRECTS) {
-          throw new FetchFailure('io-error', 'too many redirects', 'too many redirects');
+        if (hops >= (request.maxRedirects ?? MAX_REDIRECTS)) {
+          throw new FetchFailure('io-error', 'too many redirects', 'too many redirects', undefined, 'Too many redirects');
         }
         let next: URL;
         try {
@@ -107,7 +115,8 @@ export async function runFetch(request: FetchRequest, deps: RunnerDeps): Promise
         headers: result.headers,
         url: url.href,
         redirected: hops > 0,
-        body: decoder.decode(result.bytes),
+        body: deps.binary ? '' : decoder.decode(result.bytes),
+        raw: result.bytes,
         bytes: result.bytes.length,
         hops,
       };

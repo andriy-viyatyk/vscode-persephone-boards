@@ -5,8 +5,9 @@ import type { BoardEntry } from '../board/boardEntry';
 import type { BridgeErrorInfo } from '../bridge/boardBridge';
 import type { EnsureMode } from '../permissions/permissionService';
 import { DebugBuffer, type ReadOptions, type ReadResult } from './debugBuffer';
-import { MAX_TEXT_CHARS, clampText } from './debugProtocol';
+import { MAX_TEXT_CHARS, clampText, type DebugLevel } from './debugProtocol';
 import { DebugRequestTracker, REAL_REQUEST_TIMERS, type RequestTimers } from './debugRequests';
+import { PageApp, type PageAppLib } from './pageApp';
 import { PageDebugChannel, type DebugWebview } from './pageDebugChannel';
 
 export type PageKind = 'tab' | 'editor' | 'view';
@@ -27,6 +28,10 @@ export interface PageRegistration {
 export interface LivePageDeps {
   timers?: RequestTimers;
   now?: () => number;
+  /** Loads `ai-vision` for the page's exposed model (US-043); without it a registration is ignored with a warning entry. */
+  aiVision?: () => Promise<PageAppLib>;
+  /** Workspace trust, read on every model request; without it nothing but reads is allowed. */
+  isTrusted?: () => boolean;
   onDispose(page: LivePage): void;
 }
 
@@ -38,6 +43,7 @@ const WARN_CODES: ReadonlySet<string> = new Set(['not-found', 'wrong-type', 'not
 export class LivePage implements vscode.Disposable {
   private readonly buffer = new DebugBuffer();
   private readonly channel: PageDebugChannel;
+  private readonly appModel: PageApp;
   private readonly now: () => number;
   private disposed = false;
   private buildToken: string | undefined;
@@ -48,8 +54,17 @@ export class LivePage implements vscode.Disposable {
     private readonly deps: LivePageDeps,
   ) {
     this.now = deps.now ?? Date.now;
+    this.appModel = new PageApp({
+      requester: (command, args, timeoutMs) => this.channel.request(command, args, timeoutMs),
+      now: this.now,
+      isTrusted: deps.isTrusted ?? (() => false),
+      lib: deps.aiVision,
+      log: (level, text) => this.logApp(level, text),
+      page: { id, board: registration.entry.name },
+    });
     this.channel = new PageDebugChannel(registration.webview, this.buffer, new DebugRequestTracker(deps.timers ?? REAL_REQUEST_TIMERS), {
       now: this.now,
+      onApp: (event, data) => this.appModel.onApp(event, data),
     });
   }
 
@@ -88,6 +103,11 @@ export class LivePage implements vscode.Disposable {
     return this.buildToken || undefined;
   }
 
+  /** The page's exposed model (`persephone.aiVision.expose`), if the board registered one. */
+  get app(): PageApp {
+    return this.appModel;
+  }
+
   get closed(): boolean {
     return this.disposed;
   }
@@ -109,6 +129,13 @@ export class LivePage implements vscode.Disposable {
   noteReload(build?: string): void {
     this.buildToken = build;
     this.channel.noteReload();
+    this.appModel.clear();
+  }
+
+  private logApp(level: DebugLevel, text: string): void {
+    if (!this.disposed) {
+      this.buffer.push({ time: this.now(), kind: 'app', level, text: clampText(text, MAX_TEXT_CHARS) });
+    }
   }
 
   recordBridgeError(info: BridgeErrorInfo): void {
@@ -119,7 +146,7 @@ export class LivePage implements vscode.Disposable {
       time: this.now(),
       kind: 'bridge',
       level: WARN_CODES.has(info.code) ? 'warn' : 'error',
-      text: clampText(`boardApi ${info.method}: ${info.code}: ${info.message}`, MAX_TEXT_CHARS),
+      text: clampText(`persephone ${info.method}: ${info.code}: ${info.message}`, MAX_TEXT_CHARS),
     });
   }
 
@@ -129,6 +156,7 @@ export class LivePage implements vscode.Disposable {
     }
     this.disposed = true;
     this.channel.dispose();
+    this.appModel.dispose();
     this.deps.onDispose(this);
   }
 }

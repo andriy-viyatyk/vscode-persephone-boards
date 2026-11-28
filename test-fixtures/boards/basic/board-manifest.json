@@ -1,1 +1,1 @@
-{ "schemaVersion": 1, "name": "Fixture Basic", "author": "test", "version": "1.0.0", "permissions": {} }
+{ "schemaVersion": 1, "name": "Fixture Basic", "author": "test", "version": "1.0.0", "minBridgeVersion": "1.30.0", "permissions": {} }

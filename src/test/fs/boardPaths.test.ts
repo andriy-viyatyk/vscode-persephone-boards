@@ -151,10 +151,10 @@ suite('boardPaths', () => {
   });
 
   test('protected write segments, any depth and case', () => {
-    for (const bad of [['.git', 'hooks', 'x'], ['a', '.GIT'], ['.vscode', 'tasks.json'], ['x', '.claude'], ['.boards', 'b'], ['a', 'board-manifest.json'], ['A', 'Board-Manifest.JSON']]) {
+    for (const bad of [['.git', 'hooks', 'x'], ['a', '.GIT'], ['x', '.git', 'config']]) {
       assert.ok(isProtectedWritePath(bad), bad.join('/'));
     }
-    for (const fine of [['doc', 'a.md'], ['.github', 'x.yml'], ['git', 'x'], ['board-manifest.json.bak']]) {
+    for (const fine of [['doc', 'a.md'], ['.github', 'x.yml'], ['git', 'x'], ['board-manifest.json.bak'], ['.vscode', 'tasks.json'], ['x', '.claude'], ['.boards', 'b'], ['a', 'board-manifest.json']]) {
       assert.strictEqual(isProtectedWritePath(fine), undefined, fine.join('/'));
     }
   });

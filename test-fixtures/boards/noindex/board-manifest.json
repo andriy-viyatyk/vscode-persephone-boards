@@ -1,1 +1,1 @@
-{ "schemaVersion": 1, "name": "Fixture NoIndex", "author": "test", "permissions": {} }
+{ "schemaVersion": 1, "name": "Fixture NoIndex", "author": "test", "minBridgeVersion": "1.30.0", "permissions": {} }

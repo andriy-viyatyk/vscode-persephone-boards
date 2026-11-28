@@ -10,15 +10,13 @@ import {
   type BoardSettingValue,
 } from '../board/boardSettings';
 import { BridgeFailure } from '../bridge/protocol';
-import { BoardSettingsStore, ownStoredValue, type SecretsPort } from './boardSettingsStore';
+import { BoardSettingsStore, ownStoredValue } from './boardSettingsStore';
 
 export interface SettingItem {
   declaration: BoardSettingDeclaration;
-  /** A secret's value is always '' here; `secretIsSet` tells. */
   value: BoardSettingValue;
   /** No usable stored value: the declaration's default is in effect. */
   isDefault: boolean;
-  secretIsSet?: boolean;
 }
 
 export interface SettingsChange {
@@ -57,47 +55,42 @@ export class BoardSettingsService implements vscode.Disposable {
   readonly onDidChange: vscode.Event<SettingsChangeEvent> = this.emitter.event;
   private readonly store: BoardSettingsStore;
 
-  constructor(memento: Pick<vscode.Memento, 'get' | 'update'>, secrets: SecretsPort) {
-    this.store = new BoardSettingsStore(memento, secrets);
+  constructor(memento: Pick<vscode.Memento, 'get' | 'update'>) {
+    this.store = new BoardSettingsStore(memento);
   }
 
   dispose(): void {
     this.emitter.dispose();
   }
 
-  /** For the settings page: declarations with values; a secret's value is never included. */
+  /** For the settings page: declarations with values. */
   async list(entry: EntryRef): Promise<SettingItem[]> {
     const record = await this.store.readRecord(entry);
     const items: SettingItem[] = [];
     for (const declaration of declarationsOf(entry)) {
-      if (declaration.secret) {
-        const secretIsSet = (await this.store.getSecret(entry, declaration.id)) !== undefined;
-        items.push({ declaration, value: '', isDefault: !secretIsSet, secretIsSet });
-        continue;
-      }
       const stored = usableStoredValue(declaration, ownStoredValue(record, declaration.id));
       items.push({ declaration, value: stored ?? declaration.default, isDefault: stored === undefined });
     }
     return items;
   }
 
-  /** For the owning board: every declared id with its effective value, secrets included. */
+  /** For the owning board: every declared id with its effective value. */
   async getAll(entry: EntryRef): Promise<Record<string, BoardSettingValue>> {
     const record = await this.store.readRecord(entry);
     const values: Record<string, BoardSettingValue> = Object.create(null);
     for (const declaration of declarationsOf(entry)) {
-      values[declaration.id] = declaration.secret
-        ? ((await this.store.getSecret(entry, declaration.id)) ?? '')
-        : effectiveValue(declaration, ownStoredValue(record, declaration.id));
+      values[declaration.id] = effectiveValue(declaration, ownStoredValue(record, declaration.id));
     }
     return values;
   }
 
+  /** The stored value as written (`undefined` when never set): `persephone.settings.get` must tell "unset" from "stale". */
+  async readStored(entry: EntryRef, id: string): Promise<unknown> {
+    return ownStoredValue(await this.store.readRecord(entry), id);
+  }
+
   async get(entry: EntryRef, id: unknown): Promise<BoardSettingValue> {
     const declaration = findDeclaration(entry, id);
-    if (declaration.secret) {
-      return (await this.store.getSecret(entry, declaration.id)) ?? '';
-    }
     const record = await this.store.readRecord(entry);
     return effectiveValue(declaration, ownStoredValue(record, declaration.id));
   }
@@ -108,14 +101,6 @@ export class BoardSettingsService implements vscode.Disposable {
     const check = validateSettingValue(declaration, value);
     if (!check.ok) {
       throw new BridgeFailure(check.code, check.message);
-    }
-    if (declaration.secret) {
-      const secret = check.value as string;
-      const result = await this.store.writeSecret(entry, declaration.id, secret, (previous) => (previous ?? '') === secret);
-      if (result.written) {
-        this.fire(entry, [{ id: declaration.id, value: secret }], origin);
-      }
-      return;
     }
     const result = await this.store.writeValue(
       entry,
@@ -129,8 +114,8 @@ export class BoardSettingsService implements vscode.Disposable {
   }
 
   /**
-   * One setting back to "follows the default", or (id undefined) all of the board's settings, secrets
-   * included ("reset all" means defaults; the page confirms first).
+   * One setting back to "follows the default", or (id undefined) all of the board's settings
+   * ("reset all" means defaults; the page confirms first).
    */
   async reset(entry: EntryRef, id: unknown, origin?: unknown): Promise<void> {
     const changes: SettingsChange[] = [];
@@ -158,10 +143,6 @@ export class BoardSettingsService implements vscode.Disposable {
     declaration: BoardSettingDeclaration,
     cleared: Record<string, unknown> | undefined,
   ): Promise<SettingsChange | undefined> {
-    if (declaration.secret) {
-      const previous = await this.store.deleteSecret(entry, declaration.id);
-      return previous !== undefined && previous !== declaration.default ? { id: declaration.id, value: declaration.default } : undefined;
-    }
     const previous = cleared ? ownStoredValue(cleared, declaration.id) : await this.store.deleteValue(entry, declaration.id);
     return effectiveValue(declaration, previous) !== declaration.default ? { id: declaration.id, value: declaration.default } : undefined;
   }

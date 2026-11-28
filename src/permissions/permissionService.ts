@@ -7,6 +7,7 @@ import type { BoardEntry } from '../board/boardEntry';
 import { describeRequest, type PrivilegedRequest } from '../board/boardPermissions';
 import { computeEffectiveGrant, type EffectiveGrant } from './effectiveGrant';
 import { GrantStore, grantKeyFor, requestHash, type ListedGrant } from './grantStore';
+import { SessionPicks } from './sessionPicks';
 import type { PromptFn, ToastFn } from './trustPrompt';
 import { toastMessage } from './trustPromptText';
 import type { TrustState } from './workspaceTrust';
@@ -45,6 +46,7 @@ const REVIEW_ACTION = 'Review...';
 
 export class PermissionService implements vscode.Disposable {
   private readonly denied = new Map<string, { hash: string; entry: BoardEntry }>();
+  private readonly sessionPicks = new Map<string, SessionPicks>();
   private readonly toasted = new Set<string>();
   private readonly pending = new Map<string, Promise<void>>();
   private readonly listeners = new Set<(change: PermissionChange) => unknown>();
@@ -77,6 +79,36 @@ export class PermissionService implements vscode.Disposable {
     );
   }
 
+  /**
+   * The files and folders the user picked in this board's dialogs this session (one set per board
+   * place, in memory). Cleared by `reset` and by a Deny. US-041 calls this and `GrantStore` path grants:
+   * remembered folder grants are read + list only, file grants read + write that exact file.
+   * Canonicalisation (realpath) is the caller's job: this takes canonical strings.
+   */
+  picks(entry: BoardEntry): SessionPicks {
+    const key = grantKeyFor(entry);
+    let picks = this.sessionPicks.get(key);
+    if (!picks) {
+      picks = new SessionPicks();
+      this.sessionPicks.set(key, picks);
+    }
+    return picks;
+  }
+
+  /**
+   * Remembers a canonical folder (read + list) or file (read + write) for this board place. Resolves false (nothing
+   * stored) when the place has no grant record or reached the cap. Fires a change without a reload so open watches re-check.
+   */
+  async rememberPath(entry: BoardEntry, kind: 'folder' | 'file', canonicalPath: string): Promise<boolean> {
+    const stored =
+      kind === 'folder' ? await this.options.store.addFolderGrant(entry, canonicalPath) : await this.options.store.addFileGrant(entry, canonicalPath);
+    if (stored) {
+      const grantKey = grantKeyFor(entry);
+      this.fire({ matches: (candidate) => grantKeyFor(candidate) === grantKey });
+    }
+    return stored;
+  }
+
   /** Called before a board page is built. Never opens a modal in `toast` / `silent` mode. */
   async ensure(entry: BoardEntry, mode: EnsureMode): Promise<void> {
     if (mode === 'silent') {
@@ -99,6 +131,7 @@ export class PermissionService implements vscode.Disposable {
     if (target === 'all') {
       await this.options.store.clearAll();
       this.denied.clear();
+      this.clearPicks();
       this.toasted.clear();
       this.options.log.info('Permissions reset for all boards');
       this.fire({ matches: () => true, reloadMode: 'silent' });
@@ -107,6 +140,7 @@ export class PermissionService implements vscode.Disposable {
     const grantKey = 'grantKey' in target ? target.grantKey : grantKeyFor(target);
     await this.options.store.clearKey(grantKey);
     this.denied.delete(grantKey);
+    this.clearPicks(grantKey);
     for (const key of [...this.toasted]) {
       if (key.startsWith(`${grantKey}|`)) {
         this.toasted.delete(key);
@@ -145,6 +179,14 @@ export class PermissionService implements vscode.Disposable {
   dispose(): void {
     this.trustSubscription.dispose();
     this.listeners.clear();
+  }
+
+  private clearPicks(grantKey?: string): void {
+    for (const [key, picks] of this.sessionPicks) {
+      if (grantKey === undefined || key === grantKey) {
+        picks.clear();
+      }
+    }
   }
 
   private fire(change: PermissionChange): void {
@@ -190,6 +232,7 @@ export class PermissionService implements vscode.Disposable {
       this.options.log.info(`Permissions granted to ${entry.name} (${grantKey})`);
     } else {
       this.denied.set(grantKey, { hash: requestHash(request), entry });
+      this.clearPicks(grantKey);
       this.options.log.info(`Permissions denied for ${entry.name} for this session`);
     }
     this.fire({ matches: (candidate) => grantKeyFor(candidate) === grantKey });

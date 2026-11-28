@@ -6,7 +6,6 @@ import * as vscode from 'vscode';
 import { BoardRegistry } from '../../board/boardRegistry';
 import { BoardBridge } from '../../bridge/boardBridge';
 import { BoardStateStore } from '../../bridge/boardStateStore';
-import { boardFeatures, buildBootMeta } from '../../bridge/bootContext';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../../bridge/bridgeMethods';
 import { attachBoardBridge } from '../../host/boardBridgeAttach';
 import { BoardHost } from '../../host/boardHost';
@@ -53,8 +52,7 @@ suite('BoardBridge integration', () => {
       extension.extensionUri,
       log,
       {
-        headFragments: () => [buildBootMeta({ themeKind: services.themeKind() })],
-        attach: (panel, entry) => {
+                attach: (panel, entry) => {
           attached++;
           const bridge = new BoardBridge(panel.webview, entry, BRIDGE_METHODS, services, log);
           return { dispose: () => { disposed++; bridge.dispose(); } };
@@ -100,19 +98,18 @@ suite('BoardBridge integration', () => {
     host.get(entry.key)?.dispose();
   });
 
-  test('boardApi shape, acquireVsCodeApi guard, local fetch and CSP in a real webview', async () => {
+  test('window.persephone shape, no legacy global, acquireVsCodeApi guard, local fetch and CSP in a real webview', async () => {
     const entry = entryNamed('Fixture Api');
     await host.open(entry);
     const report = (await waitFor(async () => {
       const found = await store.get(entry.id, '__report');
       return found.found ? found.value : undefined;
     })) as Record<string, unknown>;
-    assert.deepStrictEqual(report.early, { version: '0.4.0', host: 'vscode', features: ['state', 'theme'], themeKind: report.early && (report.early as { themeKind: string }).themeKind });
-    assert.ok(['light', 'dark', 'high-contrast', 'high-contrast-light'].includes((report.early as { themeKind: string }).themeKind));
-    assert.strictEqual(report.hasFs, false);
-    assert.strictEqual(report.fsUndefined, true);
-    assert.strictEqual(report.frozen, true);
-    assert.strictEqual(report.acquire, 'boards use window.boardApi; acquireVsCodeApi is reserved by the host');
+    assert.strictEqual(report.persephone, 'object');
+    assert.strictEqual(report.legacyGlobal, 'undefined', 'the removed legacy global is gone');
+    assert.strictEqual(report.hasStorage, 'object');
+    assert.strictEqual(report.hasFileApi, 'function');
+    assert.strictEqual(report.acquire, 'acquireVsCodeApi is reserved by the host; use window.persephone');
     assert.deepStrictEqual(report.fetched, { hello: 'data' });
     assert.strictEqual(report.violations, 0);
     host.get(entry.key)?.dispose();
@@ -142,9 +139,6 @@ suite('BoardBridge privileged methods (real BoardHost, test-only method)', () =>
       log,
       {
         beforeLoad: (entry, hostContext) => perms.service.ensure(entry, hostContext.mode ?? 'ask'),
-        headFragments: (entry, hostContext) => [
-          buildBootMeta({ themeKind: 'dark', features: boardFeatures(hostContext.kind, perms.service.effective(entry), entry) }),
-        ],
         attach: (panel, entry, hostContext) => {
           // The page cannot call an arbitrary method, so a second message source is teed into the real bridge.
           const injected = new vscode.EventEmitter<unknown>();
@@ -186,13 +180,7 @@ suite('BoardBridge privileged methods (real BoardHost, test-only method)', () =>
     return entry;
   };
 
-  const hasReports = (entry: { id: string }, count: number) =>
-    waitFor(async () => {
-      const found = await store.get(entry.id, '__has');
-      return found.found && Array.isArray(found.value) && found.value.length >= count ? found.value : undefined;
-    });
-
-  test('ungranted, granted, reset: the check follows the grant; has(execute) follows it too', async () => {
+  test('ungranted, granted, reset: the check follows the grant', async () => {
     const entry = entryNamed('Fixture Perm');
     // Deny on first open.
     perms.answers.prompt = false;
@@ -201,7 +189,6 @@ suite('BoardBridge privileged methods (real BoardHost, test-only method)', () =>
     const refused = await calls.get(entry.key)!('test.privileged');
     assert.strictEqual(refused.error?.code, 'permission-denied');
     assert.match(refused.error?.message ?? '', /denied for this session/);
-    assert.deepStrictEqual(await hasReports(entry, 1), [false]);
     host.get(entry.key)?.dispose();
 
     // A user open asks again; Allow grants.
@@ -209,7 +196,6 @@ suite('BoardBridge privileged methods (real BoardHost, test-only method)', () =>
     await host.open(entry);
     assert.strictEqual(perms.prompts.length, 2);
     assert.strictEqual((await calls.get(entry.key)!('test.privileged')).result, 'ran');
-    assert.deepStrictEqual(await hasReports(entry, 2), [false, true]);
 
     // Reset: refused again, with the open panel unchanged.
     await perms.service.reset(entry);

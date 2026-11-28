@@ -3,45 +3,38 @@
 <head>
 <meta charset="UTF-8">
 <title>Todo Board</title>
+<link rel="stylesheet" href="board-base.css">
 <style>
   /* `hidden` must win over the display rules below (form { display: flex } would otherwise show a hidden form). */
   [hidden] { display: none !important; }
-  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 16px 24px; max-width: 640px; }
+  body { padding: var(--p-space-xl) var(--p-space-xxl); max-width: 640px; }
   header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
   h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
-  .meta { color: var(--vscode-descriptionForeground); }
-  .dirty { color: var(--vscode-editorWarning-foreground); }
+  .meta { color: var(--p-text-muted); }
   ul { list-style: none; padding: 0; margin: 0 0 12px; }
-  li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 2px; }
-  li:hover { background: var(--vscode-list-hoverBackground); }
-  li.done span { text-decoration: line-through; color: var(--vscode-disabledForeground); }
+  li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--p-radius-xs); }
+  li:hover { background: var(--p-hover); }
+  li.done span { text-decoration: line-through; color: var(--p-text-muted); }
   li span { flex: 1; }
   li button.remove { visibility: hidden; }
   li:hover button.remove { visibility: visible; }
-  input[type=checkbox] { accent-color: var(--vscode-checkbox-background); }
   form { display: flex; gap: 8px; }
-  input[type=text] { flex: 1; font-family: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 4px 6px; }
-  input[type=text]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; cursor: pointer; border-radius: 2px; }
-  button:hover { background: var(--vscode-button-hoverBackground); }
-  button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-  button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-  .other { color: var(--vscode-descriptionForeground); font-style: italic; }
-  .error { color: var(--vscode-errorForeground); }
+  input[type=text] { flex: 1; }
+  .other { color: var(--p-text-muted); font-style: italic; }
+  .error { color: var(--p-error); }
 </style>
 </head>
 <body>
 <header>
   <h1 id="title">Todo</h1>
   <span class="meta" id="summary"></span>
-  <span class="dirty" id="dirty" hidden>● unsaved</span>
 </header>
 <div id="notEditor" class="error" hidden>Open a <code>.todo</code> file with "Open With... → Persephone Board" to use this board.</div>
 <ul id="list"></ul>
 <form id="add" hidden>
-  <input type="text" id="newItem" placeholder="New item" aria-label="New item">
-  <button type="submit">Add</button>
-  <button type="button" id="save" class="secondary">Save</button>
+  <input type="text" id="newItem" class="p-input" placeholder="New item" aria-label="New item">
+  <button type="submit" class="p-btn primary">Add</button>
+  <button type="button" id="save" class="p-btn">Save</button>
 </form>
 
 <script>
@@ -49,17 +42,13 @@
   const $ = (id) => document.getElementById(id);
   // Never let the form submit natively: that navigates the webview away and leaves a blank page.
   $("add").addEventListener("submit", (event) => event.preventDefault());
-  if (!boardApi.has("document")) {
-    $("notEditor").hidden = false;
-    return;
-  }
-  const doc = boardApi.document;
+  const host = persephone.host;
   // A line is "[ ] text" or "[x] text"; any other line is kept as-is and shown read-only.
   const LINE = /^\[( |x|X)\] ?(.*)$/;
   let lines = [];
 
   const parse = (text) => {
-    const raw = text.split("\n");
+    const raw = text.split(/\r?\n/);
     if (raw.length && raw[raw.length - 1] === "") raw.pop();
     return raw.map((line) => {
       const m = LINE.exec(line);
@@ -87,7 +76,7 @@
         const span = document.createElement("span");
         span.textContent = line.text;
         const remove = document.createElement("button");
-        remove.className = "remove secondary";
+        remove.className = "remove p-btn sm";
         remove.textContent = "Remove";
         remove.addEventListener("click", () => { lines.splice(index, 1); commit(); });
         li.append(box, span, remove);
@@ -98,28 +87,31 @@
     $("summary").textContent = `${items.filter((l) => l.done).length} of ${items.length} done`;
   };
 
-  const commit = async () => {
+  // setContent is synchronous; the host writes the document with its own line endings.
+  const commit = () => {
     render();
-    try {
-      await doc.setText(serialize());
-    } catch (error) {
-      $("summary").textContent = "Could not edit: " + error.message;
-    }
+    host.setContent(serialize());
   };
 
-  const info = await doc.info();
-  $("title").textContent = info.fileName;
-  $("dirty").hidden = !info.isDirty;
-  lines = parse(await doc.getText());
+  // getContent rejects when this page is not the editor of a document (a plain tab).
+  let content;
+  try {
+    content = await host.getContent();
+  } catch {
+    $("notEditor").hidden = false;
+    return;
+  }
+  const filePath = await persephone.getFilePath();
+  if (filePath) $("title").textContent = filePath.split(/[\\/]/).pop();
+  lines = parse(content);
   render();
   $("add").hidden = false;
 
-  doc.onChange((change) => {
-    if (change.text === undefined) return; // too large to show
-    lines = parse(change.text);
+  // Not called for this board's own writes: a change here comes from the host (undo, another editor).
+  host.onContentChange((next) => {
+    lines = parse(next);
     render();
   });
-  doc.onDirtyChange((isDirty) => { $("dirty").hidden = !isDirty; });
 
   $("add").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -129,7 +121,7 @@
     $("newItem").value = "";
     commit();
   });
-  $("save").addEventListener("click", () => doc.save());
+  $("save").addEventListener("click", () => host.save());
 })();
 </script>
 </body>

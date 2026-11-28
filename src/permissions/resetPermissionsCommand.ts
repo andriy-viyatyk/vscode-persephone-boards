@@ -1,7 +1,6 @@
 // One job: the "Reset Board Permissions..." command and the pure builder of its quick pick items.
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
-import { describeRequest, type FileSystemScope } from '../board/boardPermissions';
 import type { DeniedBoard, PermissionService, ResetTarget } from './permissionService';
 import { grantKeyFor, type ListedGrant } from './grantStore';
 
@@ -14,14 +13,9 @@ export interface ResetPickItem {
   target: ResetTarget;
 }
 
-/** Plain words for a stored grant (same wording as the tooltip), parsed from its canonical form. */
+/** Plain words for a stored grant: the prompt lines saved with it; the canonical form for older records. */
 function describeGrant(grant: ListedGrant): string {
-  const parts = grant.requested.split(';');
-  const scope = parts.find((part) => part.startsWith('fs='))?.slice(3) as FileSystemScope | undefined;
-  const net = parts.find((part) => part.startsWith('net='))?.slice(4);
-  const network = net === 'internet' || net === 'full' ? net : false;
-  const words = describeRequest({ fileSystem: scope ?? false, fileSystemWrite: parts.includes('write'), execute: parts.includes('exec'), network });
-  return words.length > 0 ? words.join('; ') : grant.requested;
+  return grant.words || grant.requested;
 }
 
 /** "All boards", then one item per stored grant and per session-denied board (a denied board can be reset too). */

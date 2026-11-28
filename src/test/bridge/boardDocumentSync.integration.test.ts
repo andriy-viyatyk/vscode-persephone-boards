@@ -8,8 +8,8 @@ import type { BoardEntry } from '../../board/boardEntry';
 import { parseBoardManifest } from '../../board/boardManifest';
 import { BoardDocumentSync } from '../../bridge/boardDocumentSync';
 import { BoardStateStore } from '../../bridge/boardStateStore';
-import { featuresForHost } from '../../bridge/bootContext';
 import type { BridgeServices } from '../../bridge/bridgeMethods';
+import { PERSEPHONE_CONTENT_EVENT, PERSEPHONE_METHODS } from '../../bridge/protocol';
 import { attachBoardBridge } from '../../host/boardBridgeAttach';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { createTestPermissions } from '../helpers/testPermissions';
@@ -22,18 +22,23 @@ const services: BridgeServices = {
   permissions: createTestPermissions().service,
 };
 const DEBOUNCE = 10;
+const METHODS = PERSEPHONE_METHODS;
 
-const entry: BoardEntry = {
-  key: '/boards/b',
-  id: 'b',
-  folder: { fsPath: '/boards/b' } as vscode.Uri,
-  source: 'folders',
-  status: 'ok',
-  name: 'b',
-  manifest: parseBoardManifest({ schemaVersion: 1, name: 'b' }),
-  issues: [],
-  hasEntryHtml: true,
-};
+function boardEntry(extra: Record<string, unknown>): BoardEntry {
+  return {
+    key: '/boards/b',
+    id: 'b',
+    folder: { fsPath: '/boards/b' } as vscode.Uri,
+    source: 'folders',
+    status: 'ok',
+    name: 'b',
+    manifest: parseBoardManifest({ schemaVersion: 1, name: 'b', ...extra }),
+    issues: [],
+    hasEntryHtml: true,
+  };
+}
+const contentHostEntry = boardEntry({ editorKind: 'content-host' });
+const simpleEntry = boardEntry({});
 
 interface Reply {
   result?: any;
@@ -63,7 +68,7 @@ class FakePanel {
     },
   };
 
-  constructor(document: vscode.TextDocument | undefined) {
+  constructor(document: vscode.TextDocument | undefined, entry: BoardEntry = contentHostEntry) {
     this.attached = attachBoardBridge(
       { webview: this.webview as unknown as vscode.Webview },
       entry,
@@ -110,7 +115,7 @@ async function waitFor(condition: () => boolean, what: string, timeoutMs = 10000
 /** Negative assertions need the debounce window to pass. */
 const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, DEBOUNCE * 15));
 
-suite('BoardDocumentSync integration', () => {
+suite('BoardDocumentSync integration (content host)', () => {
   let dir: string;
   let counter = 0;
   const panels: FakePanel[] = [];
@@ -121,7 +126,11 @@ suite('BoardDocumentSync integration', () => {
 
   suiteTeardown(async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    fs.rmSync(dir, { recursive: true, force: true });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+      // temp folder: on Windows the editor's file watcher may still hold it
+    }
   });
 
   teardown(() => {
@@ -134,11 +143,13 @@ suite('BoardDocumentSync integration', () => {
     return { file, document: await vscode.workspace.openTextDocument(vscode.Uri.file(file)) };
   }
 
-  function panelFor(document: vscode.TextDocument): FakePanel {
-    const panel = new FakePanel(document);
+  function panelFor(document: vscode.TextDocument, entry: BoardEntry = contentHostEntry): FakePanel {
+    const panel = new FakePanel(document, entry);
     panels.push(panel);
     return panel;
   }
+
+  const content = async (panel: FakePanel): Promise<string> => (await panel.ok(METHODS.hostContent)).content;
 
   const foreignReplaceAll = (document: vscode.TextDocument, text: string): Thenable<boolean> => {
     const edit = new vscode.WorkspaceEdit();
@@ -146,118 +157,108 @@ suite('BoardDocumentSync integration', () => {
     return vscode.workspace.applyEdit(edit);
   };
 
-  test('setText changes the text, dirties, posts dirty and no change to the same panel', async () => {
+  test('setContent changes the text, dirties, and posts no content event to the same panel', async () => {
     const { document } = await open('base\nline2\n');
     const panel = panelFor(document);
-    assert.strictEqual(await panel.ok('document.getText').then((r) => r.text), 'base\nline2\n');
-    const result = await panel.ok('document.setText', { text: 'base\nchanged\n' });
-    assert.strictEqual(result.changed, true);
-    assert.strictEqual(result.version, document.version);
+    assert.strictEqual(await content(panel), 'base\nline2\n');
+    await panel.ok(METHODS.hostSetContent, { content: 'base\nchanged\n' });
     assert.strictEqual(document.getText(), 'base\nchanged\n');
     assert.strictEqual(document.isDirty, true);
-    await waitFor(() => panel.of('document.dirty').length > 0, 'dirty event');
-    assert.deepStrictEqual(panel.of('document.dirty'), [{ isDirty: true }]);
     await quiet();
-    assert.deepStrictEqual(panel.of('document.change'), []);
+    assert.deepStrictEqual(panel.of(PERSEPHONE_CONTENT_EVENT), []);
   });
 
   test('two panels on one document: the other gets the change, the author does not', async () => {
     const { document } = await open('a\n');
     const a = panelFor(document);
     const b = panelFor(document);
-    await a.ok('document.getText');
-    await b.ok('document.getText');
-    await a.ok('document.setText', { text: 'a\nb\n' });
-    await waitFor(() => b.of('document.change').length > 0, 'change on B');
-    assert.deepStrictEqual(b.of('document.change').map((c) => [c.reason, c.text]), [['edit', 'a\nb\n']]);
+    await content(a);
+    await content(b);
+    await a.ok(METHODS.hostSetContent, { content: 'a\nb\n' });
+    await waitFor(() => b.of(PERSEPHONE_CONTENT_EVENT).length > 0, 'change on B');
+    assert.deepStrictEqual(b.of(PERSEPHONE_CONTENT_EVENT).map((c) => c.content), ['a\nb\n']);
     await quiet();
-    assert.deepStrictEqual(a.of('document.change'), []);
+    assert.deepStrictEqual(a.of(PERSEPHONE_CONTENT_EVENT), []);
   });
 
   test('a foreign edit reaches every panel', async () => {
     const { document } = await open('one\n');
     const a = panelFor(document);
     const b = panelFor(document);
-    await a.ok('document.getText');
-    await b.ok('document.getText');
+    await content(a);
+    await content(b);
     assert.strictEqual(await foreignReplaceAll(document, 'two\n'), true);
-    await waitFor(() => a.of('document.change').length > 0 && b.of('document.change').length > 0, 'both panels');
+    await waitFor(() => a.of(PERSEPHONE_CONTENT_EVENT).length > 0 && b.of(PERSEPHONE_CONTENT_EVENT).length > 0, 'both panels');
     for (const panel of [a, b]) {
-      assert.deepStrictEqual(panel.of('document.change').map((c) => [c.reason, c.text]), [['edit', 'two\n']]);
+      assert.deepStrictEqual(panel.of(PERSEPHONE_CONTENT_EVENT).map((c) => c.content), ['two\n']);
     }
   });
 
-  test('undo and redo reach the board with their reason; dirty follows', async () => {
+  test('undo and redo reach the board', async () => {
     const { document } = await open('base\n');
     const panel = panelFor(document);
-    await panel.ok('document.getText');
+    await content(panel);
     await vscode.window.showTextDocument(document);
-    await panel.ok('document.setText', { text: 'changed\n' });
-    await waitFor(() => panel.of('document.dirty').length === 1, 'dirty true');
+    await panel.ok(METHODS.hostSetContent, { content: 'changed\n' });
     await vscode.commands.executeCommand('undo');
-    await waitFor(() => panel.of('document.change').length === 1, 'undo change');
-    assert.deepStrictEqual(panel.of('document.change').map((c) => [c.reason, c.text]), [['undo', 'base\n']]);
-    await waitFor(() => panel.of('document.dirty').length === 2, 'dirty false');
-    assert.deepStrictEqual(panel.of('document.dirty'), [{ isDirty: true }, { isDirty: false }]);
+    await waitFor(() => panel.of(PERSEPHONE_CONTENT_EVENT).length === 1, 'undo change');
+    assert.strictEqual(panel.of(PERSEPHONE_CONTENT_EVENT)[0].content, 'base\n');
     await vscode.commands.executeCommand('redo');
-    await waitFor(() => panel.of('document.change').length === 2, 'redo change');
-    assert.deepStrictEqual(panel.of('document.change')[1].reason, 'redo');
-    assert.strictEqual(panel.of('document.change')[1].text, 'changed\n');
-    assert.deepStrictEqual(panel.of('document.dirty')[2], { isDirty: true });
+    await waitFor(() => panel.of(PERSEPHONE_CONTENT_EVENT).length === 2, 'redo change');
+    assert.strictEqual(panel.of(PERSEPHONE_CONTENT_EVENT)[1].content, 'changed\n');
   });
 
-  test('no-op setText (also LF vs CRLF variants) neither dirties nor bumps the version', async () => {
+  test('a no-op setContent (also LF vs CRLF variants) neither dirties nor bumps the version', async () => {
     const { document } = await open('a\nb\n');
     const panel = panelFor(document);
     const version = document.version;
     for (const text of ['a\nb\n', 'a\r\nb\r\n', 'a\rb\r']) {
-      assert.deepStrictEqual(await panel.ok('document.setText', { text }), { changed: false, version });
+      await panel.ok(METHODS.hostSetContent, { content: text });
     }
     assert.strictEqual(document.isDirty, false);
     assert.strictEqual(document.version, version);
   });
 
-  test('CRLF document: LF text out, document EOL in, minimal replace', async () => {
+  test('CRLF document: raw text out (CRLF kept), the document EOL on write, minimal replace', async () => {
     const { document } = await open('l1\r\nl2\r\nl3\r\n');
     const panel = panelFor(document);
-    assert.strictEqual((await panel.ok('document.info')).eol, 'crlf');
-    assert.strictEqual((await panel.ok('document.getText')).text, 'l1\nl2\nl3\n');
-    await panel.ok('document.setText', { text: 'l1\nXX\nl3\n' });
+    assert.strictEqual(await content(panel), 'l1\r\nl2\r\nl3\r\n');
+    await panel.ok(METHODS.hostSetContent, { content: 'l1\nXX\nl3\n' });
     assert.strictEqual(document.getText(), 'l1\r\nXX\r\nl3\r\n');
-    const info = await panel.ok('document.info');
-    assert.deepStrictEqual(Object.keys(info).sort(), ['eol', 'fileName', 'isDirty', 'isUntitled', 'languageId', 'version']);
-    assert.ok(info.fileName.startsWith('doc') && !info.fileName.includes(path.sep));
   });
 
-  test('save writes the file, resolves true, posts dirty false', async () => {
+  test('the content reply carries the language and the version', async () => {
+    const { document } = await open('x\n');
+    const panel = panelFor(document);
+    assert.deepStrictEqual(await panel.ok(METHODS.hostContent), { content: 'x\n', language: document.languageId, version: document.version });
+  });
+
+  test('save writes the file and the document is clean again', async () => {
     const { file, document } = await open('x\n');
     const panel = panelFor(document);
-    await panel.ok('document.setText', { text: 'saved text\n' });
-    assert.deepStrictEqual(await panel.ok('document.save'), { saved: true });
+    await panel.ok(METHODS.hostSetContent, { content: 'saved text\n' });
+    await panel.ok(METHODS.hostSave);
     assert.strictEqual(fs.readFileSync(file, 'utf8'), 'saved text\n');
     assert.strictEqual(document.isDirty, false);
-    await waitFor(() => panel.of('document.dirty').length === 2, 'dirty events');
-    assert.deepStrictEqual(panel.of('document.dirty'), [{ isDirty: true }, { isDirty: false }]);
   });
 
-  test('races: concurrent foreign edit is reported; concurrent setTexts apply in order', async () => {
+  test('races: a concurrent foreign edit is reported; concurrent setContents apply in order', async () => {
     const { document } = await open('base\n');
     const panel = panelFor(document);
-    await panel.ok('document.getText');
-    const own = panel.call('document.setText', { text: 'own\n' });
+    await content(panel);
+    const own = panel.call(METHODS.hostSetContent, { content: 'own\n' });
     const foreign = foreignReplaceAll(document, 'foreign\n');
     const [ownReply] = await Promise.all([own, foreign]);
-    // VS Code refuses an edit computed against an older version (verify item e): the board sees `internal`.
-    assert.ok(!ownReply.error || (ownReply.error.code === 'internal' && /not applied/.test(ownReply.error.message)));
-    await waitFor(() => panel.of('document.change').length > 0, 'a change event');
+    // VS Code may refuse an edit computed against an older version: setContent swallows the failure (Persephone parity).
+    assert.strictEqual(ownReply.error, undefined);
+    await waitFor(() => panel.of(PERSEPHONE_CONTENT_EVENT).length > 0, 'a change event');
     await quiet();
-    const last = panel.of('document.change').at(-1);
+    const last = panel.of(PERSEPHONE_CONTENT_EVENT).at(-1);
     const lf = (text: string): string => text.replace(/\r\n/g, '\n');
-    assert.strictEqual(lf(last.text), lf(document.getText()));
-    console.log('VERIFY e: own setText racing a foreign edit ->', JSON.stringify(ownReply));
+    assert.strictEqual(lf(last.content), lf(document.getText()));
 
-    const first = panel.ok('document.setText', { text: 'first\n' });
-    const second = panel.ok('document.setText', { text: 'second\n' });
+    const first = panel.ok(METHODS.hostSetContent, { content: 'first\n' });
+    const second = panel.ok(METHODS.hostSetContent, { content: 'second\n' });
     await Promise.all([first, second]);
     assert.strictEqual(document.getText(), 'second\n');
   });
@@ -266,36 +267,72 @@ suite('BoardDocumentSync integration', () => {
     const mine = await open('mine\n');
     const other = await open('other\n');
     const panel = panelFor(mine.document);
-    await panel.ok('document.getText');
+    await content(panel);
     await foreignReplaceAll(other.document, 'changed\n');
     await quiet();
     assert.deepStrictEqual(panel.events, []);
   });
 
-  test('after dispose no events and later calls reject with internal', async () => {
+  test('after dispose no events and later reads reject with internal', async () => {
     const { document } = await open('d\n');
     const posted: unknown[] = [];
-    const sync = new BoardDocumentSync(document, (event) => posted.push(event), { debounceMs: DEBOUNCE });
-    await sync.getText();
+    const sync = new BoardDocumentSync(document, { debounceMs: DEBOUNCE, onContent: (change) => posted.push(change) });
+    await sync.readContent();
     sync.dispose();
     await foreignReplaceAll(document, 'e\n');
     await quiet();
     assert.deepStrictEqual(posted, []);
-    await assert.rejects(sync.getText(), (e: any) => e.code === 'internal' && /closed/.test(e.message));
+    await assert.rejects(sync.readContent(), (e: any) => e.code === 'internal' && /closed/.test(e.message));
   });
 
-  test('gating: tabs have no document methods; hello and boot features agree', async () => {
+  test('gating: a tab and a simple editor have no content host; a content host has', async () => {
     const { document } = await open('g\n');
-    const tab = new FakePanel(undefined);
+    const tab = new FakePanel(undefined, simpleEntry);
     panels.push(tab);
-    assert.strictEqual((await tab.call('document.getText')).error?.code, 'unknown-method');
-    assert.deepStrictEqual((await tab.ok('hello')).features, ['state', 'theme']);
+    assert.strictEqual((await tab.call(METHODS.hostContent)).error?.code, 'internal');
+    assert.deepStrictEqual(await tab.ok('hello'), {});
+    assert.strictEqual((await tab.ok(METHODS.init)).contentHost, false);
+    const simple = panelFor(document, simpleEntry);
+    const simpleInit = await simple.ok(METHODS.init);
+    assert.strictEqual(simpleInit.contentHost, false);
+    assert.strictEqual(typeof simpleInit.filePath, 'string');
+    assert.strictEqual((await simple.call(METHODS.hostContent)).error?.code, 'internal');
+    // A simple editor has no document sync at all: a foreign edit posts nothing.
+    await foreignReplaceAll(document, 'h\n');
+    await quiet();
+    assert.deepStrictEqual(simple.events, []);
     const editor = panelFor(document);
-    const hello = await editor.ok('hello');
-    assert.deepStrictEqual(hello.features, ['state', 'theme', 'document']);
-    assert.strictEqual(hello.version, '0.4.0');
-    assert.deepStrictEqual(featuresForHost('editor'), hello.features);
-    assert.deepStrictEqual(featuresForHost('tab'), ['state', 'theme']);
+    assert.strictEqual((await editor.ok(METHODS.init)).contentHost, true);
+  });
+
+  test('readContent is raw and the content event carries raw text, language and version', async () => {
+    const { document } = await open('l1\r\nl2\r\n');
+    const contents: any[] = [];
+    const sync = new BoardDocumentSync(document, { debounceMs: DEBOUNCE, onContent: (change) => contents.push(change) });
+    try {
+      const initial = await sync.readContent();
+      assert.deepStrictEqual(initial, { content: 'l1\r\nl2\r\n', language: document.languageId, version: document.version });
+
+      // an own write is echo-suppressed on the content event too
+      await sync.setText('l1\nown\n');
+      await quiet();
+      assert.strictEqual(contents.length, 0);
+
+      // undo is reported, with the raw text of the document (CRLF)
+      await vscode.window.showTextDocument(document);
+      await vscode.commands.executeCommand('undo');
+      await waitFor(() => contents.length > 0, 'content event after undo');
+      assert.strictEqual(contents[0].content, 'l1\r\nl2\r\n');
+      assert.strictEqual(contents[0].language, document.languageId);
+      assert.strictEqual(contents[0].version, document.version);
+
+      // an external edit is reported
+      await foreignReplaceAll(document, 'ext\r\n');
+      await waitFor(() => contents.length > 1, 'content event after an external edit');
+      assert.strictEqual(contents[1].content, 'ext\r\n');
+    } finally {
+      sync.dispose();
+    }
   });
 
   test('verify items: change-event order, applyEdit with identical text, EOL normalization', async () => {

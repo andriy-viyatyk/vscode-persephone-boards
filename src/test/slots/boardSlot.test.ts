@@ -238,6 +238,24 @@ suite('BoardSlot', () => {
     slot.dispose();
   });
 
+  test('a board that becomes incompatible stops and shows the unavailable page; it loads again when fixed', async () => {
+    const env = setup([a]);
+    const slot = env.slot();
+    const view = new FakeWebviewView();
+    slot.resolveWebviewView(view.asView());
+    await slot.assign(a);
+    await slot.idle();
+    env.registry.entries = [{ ...a, incompatible: 'Requires bridge 9.0.0 or newer (current 1.67.0).' }];
+    slot.onRegistryChanged();
+    assert.deepStrictEqual(env.detached, ['board-a']);
+    assert.strictEqual(view.title, 'Board unavailable');
+    env.registry.entries = [a];
+    slot.onRegistryChanged();
+    await slot.idle();
+    assert.strictEqual(view.title, 'Board A');
+    slot.dispose();
+  });
+
   test('a rename updates the title without reloading the page', async () => {
     const env = setup([a]);
     const slot = env.slot();

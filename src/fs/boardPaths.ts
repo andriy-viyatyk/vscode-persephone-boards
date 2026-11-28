@@ -21,9 +21,9 @@ export interface FsRoot {
   fsPath: string | undefined;
 }
 
-/** Names whose write is refused wherever they appear (lowercase). See US-013 Concerns 1. */
-export const PROTECTED_WRITE_SEGMENTS: readonly string[] = ['.git', '.vscode', '.claude', '.boards'];
-export const PROTECTED_WRITE_FILES: readonly string[] = ['board-manifest.json'];
+/** Names whose write is refused wherever they appear (lowercase): only `.git` (doc/persephone-subset.md, decision 6). */
+export const PROTECTED_WRITE_SEGMENTS: readonly string[] = ['.git'];
+export const PROTECTED_WRITE_FILES: readonly string[] = [];
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const WINDOWS_BAD_CHARS = /[<>"|?*]/;

@@ -27,9 +27,11 @@ export interface PageHandle {
 export interface SettingsPagePorts {
   createPanel(options: { title: string; entry: BoardEntry; beside: boolean }): PageHandle;
   executeCommand(command: string, ...args: unknown[]): PromiseLike<unknown>;
-  /** Modal confirmation that settings, secrets included, will be cleared. */
+  /** Modal confirmation that the board's settings will be cleared. */
   confirmResetAll(entry: BoardEntry): PromiseLike<boolean>;
   openManifest(entry: BoardEntry): PromiseLike<unknown>;
+  /** A folder picker; the chosen `file:` folder's path, or undefined when cancelled or not a local folder. */
+  pickFolder(entry: BoardEntry): PromiseLike<string | undefined>;
   isTrusted(): boolean;
 }
 
@@ -64,7 +66,7 @@ export class SettingsPageController implements vscode.Disposable {
     const { registry, settings, permissions } = options;
     this.subscriptions = [
       registry.onDidChange(() => this.refreshWhere(() => true)),
-      // The event carries values (secrets included) for the owning board: never use them here, re-read the list.
+      // The event carries values for the owning board: never use them here, re-read the list.
       settings.onDidChange((event) => this.refreshWhere((entry) => entry?.id === event.boardId)),
       permissions.onDidChange((change) => this.refreshWhere((entry) => entry !== undefined && change.matches(entry))),
     ];
@@ -183,7 +185,7 @@ export class SettingsPageController implements vscode.Disposable {
   }
 
   private failureMessage(command: PageCommand, error: unknown): HostMessage {
-    if (error instanceof BridgeFailure && (command.type === 'setSetting' || command.type === 'resetSetting')) {
+    if (error instanceof BridgeFailure && (command.type === 'setSetting' || command.type === 'resetSetting' || command.type === 'pickFolder')) {
       return { type: 'settingError', id: command.id, message: error.message };
     }
     this.options.log.warn(`Settings page command "${command.type}" failed: ${describeError(error)}`);
@@ -200,6 +202,18 @@ export class SettingsPageController implements vscode.Disposable {
       case 'resetSetting':
         await settings.reset(entry, command.id);
         return;
+      case 'pickFolder': {
+        // Only a declared folderPath string setting may be filled from the picker.
+        const declaration = entry.manifest?.manifest.settings.find((item) => item.id === command.id);
+        if (declaration?.type !== 'string' || declaration.format !== 'folderPath') {
+          return;
+        }
+        const folder = await ports.pickFolder(entry);
+        if (folder !== undefined) {
+          await settings.set(entry, command.id, folder);
+        }
+        return;
+      }
       case 'resetAllSettings':
         if (await ports.confirmResetAll(entry)) {
           await settings.reset(entry, undefined);

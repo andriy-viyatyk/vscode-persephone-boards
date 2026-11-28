@@ -3,5 +3,5 @@ out/
 dist/
 *.vsix
 .vscode-test/
-samples/workspace/link-out
-samples/workspace/probe-write.txt
+samples/workspace/.boards/fs-probe/link-out
+samples/workspace/.boards/fs-probe/probe-write.tmp

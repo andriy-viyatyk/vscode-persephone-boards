@@ -9,11 +9,11 @@ import { createFakeSettings } from '../helpers/fakeSettings';
 import { createTestPermissions, makeBoardEntry } from '../helpers/testPermissions';
 
 const tick = (ms = 25) => new Promise((resolve) => setTimeout(resolve, ms));
-const asks = { execute: true, fileSystem: 'workspace' };
+const asks = { execute: true, fileSystem: 'full' };
 const declarations = [
   { id: 'flag', type: 'boolean', default: false },
   { id: 'count', type: 'number', default: 1 },
-  { id: 'token', type: 'string', default: '', secret: true },
+  { id: 'folder', type: 'string', format: 'folderPath', default: '' },
 ];
 
 class FakePage implements PageHandle {
@@ -75,7 +75,7 @@ function setup(options: { confirm?: boolean } = {}) {
   const livePanels = new LivePanelRegistry();
   const pages: FakePage[] = [];
   const calls = { commands: [] as unknown[][], manifests: [] as string[], confirms: 0, beside: [] as boolean[] };
-  const state = { confirm: options.confirm ?? true, trusted: true };
+  const state = { confirm: options.confirm ?? true, trusted: true, folder: undefined as string | undefined };
   const ports: SettingsPagePorts = {
     createPanel: ({ beside }) => {
       calls.beside.push(beside);
@@ -89,6 +89,7 @@ function setup(options: { confirm?: boolean } = {}) {
       return state.confirm;
     },
     openManifest: async (entry) => void calls.manifests.push(entry.key),
+    pickFolder: async () => state.folder,
     isTrusted: () => state.trusted,
   };
   const warnings: string[] = [];
@@ -145,7 +146,7 @@ suite('SettingsPageController', () => {
     assert.strictEqual(state.sections!.settings.length, 3);
   });
 
-  test('setSetting calls set and re-renders; a secret never appears in any message', async () => {
+  test('setSetting calls set and re-renders', async () => {
     const t = setup();
     const a = makeBoardEntry('a', {}, { settings: declarations });
     t.registry.put(a);
@@ -154,16 +155,32 @@ suite('SettingsPageController', () => {
     page.send({ type: 'ready' });
     await tick();
     page.send({ type: 'setSetting', id: 'flag', value: true });
-    page.send({ type: 'setSetting', id: 'token', value: 'S3CRET-VALUE' });
     await tick(60);
     assert.strictEqual(await t.settings.get(a, 'flag'), true);
-    assert.strictEqual(await t.settings.get(a, 'token'), 'S3CRET-VALUE');
     const state = page.lastState();
     assert.ok(state.kind === 'board' && state.sections);
     const rows = state.sections!.settings;
     assert.strictEqual(rows[0].value, true);
-    assert.strictEqual(rows[2].secretIsSet, true);
-    assert.ok(!JSON.stringify(page.posts).includes('S3CRET-VALUE'));
+  });
+
+  test('pickFolder fills only a folderPath setting; a cancelled picker changes nothing', async () => {
+    const t = setup();
+    const a = makeBoardEntry('a', {}, { settings: declarations });
+    t.registry.put(a);
+    await t.controller.open(a);
+    const page = t.pages[0];
+    page.send({ type: 'ready' });
+    await tick();
+    page.send({ type: 'pickFolder', id: 'folder' });
+    await tick(60);
+    assert.strictEqual(await t.settings.get(a, 'folder'), '');
+    t.state.folder = '/picked/folder';
+    page.send({ type: 'pickFolder', id: 'count' });
+    await tick(60);
+    assert.strictEqual(await t.settings.get(a, 'count'), 1, 'a setting that is not a folderPath string is not filled');
+    page.send({ type: 'pickFolder', id: 'folder' });
+    await tick(60);
+    assert.strictEqual(await t.settings.get(a, 'folder'), '/picked/folder');
   });
 
   test('a BridgeFailure becomes settingError with its message; other failures are generic', async () => {
@@ -198,7 +215,7 @@ suite('SettingsPageController', () => {
     const page = t.pages[0];
     page.send({ type: 'ready' });
     await t.settings.set(a, 'count', 5);
-    await t.settings.set(a, 'token', 'x');
+    await t.settings.set(a, 'folder', '/x');
     page.send({ type: 'resetSetting', id: 'count' });
     await tick(60);
     assert.strictEqual(await t.settings.get(a, 'count'), 1);
@@ -207,12 +224,12 @@ suite('SettingsPageController', () => {
     await tick(60);
     assert.strictEqual(t.calls.confirms, 1);
     assert.strictEqual(await t.settings.get(a, 'count'), 6);
-    assert.strictEqual(await t.settings.get(a, 'token'), 'x');
+    assert.strictEqual(await t.settings.get(a, 'folder'), '/x');
     t.state.confirm = true;
     page.send({ type: 'resetAllSettings' });
     await tick(60);
     assert.strictEqual(await t.settings.get(a, 'count'), 1);
-    assert.strictEqual(await t.settings.get(a, 'token'), '');
+    assert.strictEqual(await t.settings.get(a, 'folder'), '');
   });
 
   test('Revoke clears the grant and the session deny and reloads a live panel silently', async () => {
@@ -319,10 +336,9 @@ suite('SettingsPageController', () => {
     await t.settings.set(b, 'flag', true);
     await tick(60);
     assert.strictEqual(page.posts.length, before);
-    await t.settings.set(a, 'token', 'LEAK-ME');
+    await t.settings.set(a, 'folder', '/some/folder');
     await tick(60);
     assert.ok(page.posts.length > before);
-    assert.ok(!JSON.stringify(page.posts).includes('LEAK-ME'));
   });
 
   test('a permission change for another board does not refresh', async () => {

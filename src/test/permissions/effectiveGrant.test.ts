@@ -1,25 +1,63 @@
 import * as assert from 'assert';
+import { createHash } from 'node:crypto';
 import { requestFromFlags } from '../../board/boardPermissions';
-import { computeEffectiveGrant } from '../../permissions/effectiveGrant';
+import { computeEffectiveGrant, permissionDeniedMessage } from '../../permissions/effectiveGrant';
 import { requestHash, type StoredGrant } from '../../permissions/grantStore';
 import { makeBoardEntry } from '../helpers/testPermissions';
 
 const grantFor = (permissions: unknown): StoredGrant => {
   const entry = makeBoardEntry('x', permissions);
   const flags = entry.manifest!.manifest.permissions.flags;
-  return { requested: '', hash: requestHash(requestFromFlags(flags)), grantedAt: '', boardId: 'x', folder: '' };
+  return { requested: '', hash: requestHash(requestFromFlags(flags)), grantedAt: '', boardId: 'x', folder: '', words: '', folderGrants: [], fileGrants: [] };
 };
 
 suite('effectiveGrant', () => {
-  test('none and unprivileged', () => {
+  test('none; "board" is privileged now: ungranted until the user answers, then read and write', () => {
     const none = computeEffectiveGrant(makeBoardEntry('a', {}), undefined, true, undefined);
     assert.strictEqual(none.state, 'none');
     assert.ok(!none.allows('fs.read'));
-    const board = computeEffectiveGrant(makeBoardEntry('a', { fileSystem: 'board' }), undefined, true, undefined);
-    assert.strictEqual(board.state, 'unprivileged');
-    assert.ok(board.allows('fs.read'));
+    const entry = makeBoardEntry('a', { fileSystem: 'board' });
+    const board = computeEffectiveGrant(entry, undefined, true, undefined);
+    assert.strictEqual(board.state, 'ungranted');
+    assert.ok(!board.allows('fs.read'));
     assert.ok(!board.allows('fs.write'));
-    assert.deepStrictEqual(board.features(), ['fs']);
+    assert.deepStrictEqual(board.features(), []);
+    const granted = computeEffectiveGrant(entry, grantFor({ fileSystem: 'board' }), true, undefined);
+    assert.strictEqual(granted.state, 'granted');
+    assert.ok(granted.allows('fs.read'));
+    assert.ok(granted.allows('fs.write'));
+    assert.deepStrictEqual(granted.features(), ['fs']);
+  });
+
+  test('openExternal is part of the request: asking it alone is ungranted; granting it allows it', () => {
+    const entry = makeBoardEntry('a', { openExternal: true });
+    assert.strictEqual(computeEffectiveGrant(entry, undefined, true, undefined).state, 'ungranted');
+    const granted = computeEffectiveGrant(entry, grantFor({ openExternal: true }), true, undefined);
+    assert.strictEqual(granted.state, 'granted');
+    assert.ok(granted.allows('openExternal'));
+    assert.strictEqual(computeEffectiveGrant(entry, grantFor({}), true, undefined).state, 'ungranted');
+  });
+
+  test('an old (pre-v2) stored grant never matches', () => {
+    const entry = makeBoardEntry('a', { fileSystem: 'full' });
+    const old: StoredGrant = { ...grantFor({ fileSystem: 'full' }), hash: createHash('sha256').update('fs=full').digest('hex') };
+    assert.strictEqual(computeEffectiveGrant(entry, old, true, undefined).state, 'ungranted');
+  });
+
+  test('remembered folder and file grants are exposed only when granted', () => {
+    const permissions = { fileSystem: 'board' };
+    const entry = makeBoardEntry('a', permissions);
+    const stored: StoredGrant = { ...grantFor(permissions), folderGrants: ['/a'], fileGrants: ['/b/c.txt'] };
+    const granted = computeEffectiveGrant(entry, stored, true, undefined);
+    assert.deepStrictEqual([granted.folderGrants, granted.fileGrants], [['/a'], ['/b/c.txt']]);
+    const stale = computeEffectiveGrant(makeBoardEntry('a', { fileSystem: 'full' }), stored, true, undefined);
+    assert.deepStrictEqual([stale.folderGrants, stale.fileGrants], [[], []]);
+    const restricted = computeEffectiveGrant(makeBoardEntry('a', permissions, { source: 'workspace' }), stored, false, undefined);
+    assert.deepStrictEqual([restricted.folderGrants, restricted.fileGrants], [[], []]);
+  });
+
+  test("permissionDeniedMessage is Persephone's exact text", () => {
+    assert.strictEqual(permissionDeniedMessage('fileSystem'), 'permission-denied: "fileSystem" is not enabled in board-manifest.json');
   });
 
   test('invalid entry or no manifest asks nothing', () => {
@@ -30,7 +68,7 @@ suite('effectiveGrant', () => {
   });
 
   test('ungranted, granted and denied', () => {
-    const permissions = { execute: true, fileSystem: 'workspace' };
+    const permissions = { execute: true, fileSystem: 'full' };
     const entry = makeBoardEntry('a', permissions);
     const ungranted = computeEffectiveGrant(entry, undefined, true, undefined);
     assert.strictEqual(ungranted.state, 'ungranted');
@@ -84,12 +122,12 @@ suite('effectiveGrant', () => {
   });
 
   test('Restricted Mode: workspace source only', () => {
-    const permissions = { execute: true, fileSystem: 'workspace' };
+    const permissions = { execute: true, fileSystem: 'full' };
     const stored = grantFor(permissions);
     const workspace = computeEffectiveGrant(makeBoardEntry('a', permissions, { source: 'workspace' }), stored, false, undefined);
     assert.strictEqual(workspace.state, 'restricted');
     assert.ok(!workspace.allows('execute'));
-    assert.ok(!workspace.allows('fs.read'), 'a workspace scope is dropped, not downgraded');
+    assert.ok(!workspace.allows('fs.read'), 'every file-system scope is dropped');
     for (const source of ['folders', 'global'] as const) {
       const other = computeEffectiveGrant(makeBoardEntry('a', permissions, { source }), stored, false, undefined);
       assert.strictEqual(other.state, 'granted', source);
@@ -98,15 +136,12 @@ suite('effectiveGrant', () => {
     assert.strictEqual(trusted.state, 'granted');
   });
 
-  test('Restricted Mode keeps the read-only board scope', () => {
+  test('Restricted Mode: a workspace board asking only for "board" is restricted too (decision 9.2)', () => {
     const entry = makeBoardEntry('a', { fileSystem: 'board' }, { source: 'workspace' });
     const grant = computeEffectiveGrant(entry, undefined, false, undefined);
-    assert.ok(grant.allows('fs.read'));
-    const withWrite = makeBoardEntry('a', { fileSystem: 'board', fileSystemWrite: true }, { source: 'workspace' });
-    const restricted = computeEffectiveGrant(withWrite, undefined, false, undefined);
-    assert.strictEqual(restricted.state, 'restricted');
-    assert.ok(restricted.allows('fs.read'));
-    assert.ok(!restricted.allows('fs.write'));
+    assert.strictEqual(grant.state, 'restricted');
+    assert.ok(!grant.allows('fs.read'));
+    assert.ok(!grant.allows('fs.write'));
   });
 
   test('explainDenial names each cause', () => {

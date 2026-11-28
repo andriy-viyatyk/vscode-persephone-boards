@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseBoardManifest } from '../../board/boardManifest';
-import { DEFAULT_FILE_MASK, TEMPLATE_NAMES, TEMPLATES, isTemplateName, renderTemplateText } from '../../agent/boardTemplates';
+import { DEFAULT_FILE_MASK, SHARED_DIRECTORY, SHARED_FILES, TEMPLATE_NAMES, TEMPLATES, isTemplateName, renderTemplateText } from '../../agent/boardTemplates';
 
 const TEMPLATES_DIR = path.resolve(__dirname, '../../../templates');
 
@@ -21,7 +21,8 @@ suite('boardTemplates', () => {
   });
 
   test('the table and the files on disk agree', () => {
-    assert.deepStrictEqual(fs.readdirSync(TEMPLATES_DIR).sort(), [...TEMPLATE_NAMES].sort());
+    assert.deepStrictEqual(fs.readdirSync(TEMPLATES_DIR).sort(), [...TEMPLATE_NAMES, SHARED_DIRECTORY].sort());
+    assert.deepStrictEqual(fs.readdirSync(path.join(TEMPLATES_DIR, SHARED_DIRECTORY)).sort(), [...SHARED_FILES].sort());
     for (const name of TEMPLATE_NAMES) {
       assert.deepStrictEqual(filesOf(name), [...TEMPLATES[name].files].sort(), name);
       assert.ok(TEMPLATES[name].summary.length > 0);
@@ -30,7 +31,7 @@ suite('boardTemplates', () => {
     assert.strictEqual(isTemplateName('nope'), false);
   });
 
-  test('every template file renders: only the two tokens, theme variables only, no external URL or inline handler', () => {
+  test('every template file renders: only the two tokens, --p-* variables only, no external URL, inline handler or legacy API', () => {
     for (const name of TEMPLATE_NAMES) {
       for (const file of TEMPLATES[name].files) {
         const text = fs.readFileSync(path.join(TEMPLATES_DIR, name, file), 'utf8');
@@ -43,8 +44,11 @@ suite('boardTemplates', () => {
         assert.ok(!/https?:\/\//.test(rendered), `${name}/${file} has an external URL`);
         assert.ok(!/\son[a-z]+\s*=/.test(rendered), `${name}/${file} has an inline handler`);
         assert.ok(!/\beval\s*\(|new Function/.test(rendered), `${name}/${file} uses eval`);
+        assert.ok(!rendered.includes('--vscode-'), `${name}/${file} uses a --vscode-* variable`);
+        assert.ok(!rendered.includes(['board', 'Api'].join('')), `${name}/${file} uses the legacy API`);
         if (file.endsWith('.html')) {
-          assert.ok(rendered.includes('var(--vscode-'), `${name}/${file} uses theme variables`);
+          assert.ok(rendered.includes('var(--p-'), `${name}/${file} uses --p-* variables`);
+          assert.ok(rendered.includes('<link rel="stylesheet" href="board-base.css">'), `${name}/${file} links board-base.css`);
           assert.ok(rendered.includes('<script src="app.js"></script>'), `${name}/${file} loads app.js`);
         }
       }
@@ -56,6 +60,8 @@ suite('boardTemplates', () => {
       const text = renderTemplateText(fs.readFileSync(path.join(TEMPLATES_DIR, name, 'board-manifest.json'), 'utf8'), { name: 'sample', fileMask: '*.note' });
       const parsed = parseBoardManifest(JSON.parse(text));
       assert.deepStrictEqual(parsed.issues, [], name);
+      assert.ok((parsed.manifest.minBridgeVersion ?? '0').localeCompare('1.30.0', undefined, { numeric: true }) >= 0, `${name} minBridgeVersion`);
+      assert.strictEqual(parsed.manifest.editorKind, name === 'editor' ? 'content-host' : 'simple', name);
       assert.strictEqual(parsed.manifest.name, 'sample');
       assert.strictEqual(parsed.manifest.author, 'local');
       assert.strictEqual(parsed.manifest.permissions.declared, true);

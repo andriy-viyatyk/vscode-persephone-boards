@@ -1,5 +1,6 @@
 // Fake `BoardsPort` / `PagesPort` for the node tests: plain data, recorded calls, controllable answers.
 import type { AssociateOutcome, BoardRecord, BoardReloadOutcome, BoardsPort, CreateOutcome, OpenOutcome } from '../../agent/nodes/boardsNode';
+import type { IAiVisible } from '../../agent/aiVisionLoader';
 import type { ConsoleEntry, ConsoleQuery, ConsoleRead, PageRecord, PageReloadOutcome, PagesPort } from '../../agent/nodes/pagesNode';
 import { TEMPLATES } from '../../agent/boardTemplates';
 
@@ -16,9 +17,11 @@ export function boardRecord(ref: string, extra: Partial<BoardRecord> = {}): Boar
     fileMasks: [],
     folderMasks: [],
     editorPriority: 0,
+    editorKind: 'simple',
+    editorSources: 'local',
     settings: [],
     issues: [],
-    permissions: { state: 'none', requested: [], granted: [] },
+    permissions: { state: 'none', requested: [], granted: [], requestedFlags: { fileSystem: false, execute: false, network: false, openExternal: false }, grantedFlags: { fileSystem: false, execute: false, network: false, openExternal: false } },
     defaultEditorFor: [],
     pageIds: [],
     ...extra,
@@ -26,7 +29,7 @@ export function boardRecord(ref: string, extra: Partial<BoardRecord> = {}): Boar
 }
 
 export function pageRecord(id: string, boardRef: string, extra: Partial<PageRecord> = {}): PageRecord {
-  return { id, boardKey: `/boards/${boardRef}`.toLowerCase(), board: boardRef, boardId: `local/${boardRef}`, kind: 'tab', visible: true, loaded: true, errorCount: 0, ...extra };
+  return { id, boardKey: `/boards/${boardRef}`.toLowerCase(), board: boardRef, boardId: `local/${boardRef}`, kind: 'tab', visible: true, loaded: true, errorCount: 0, app: false, ...extra };
 }
 
 export function consoleEntry(seq: number, extra: Partial<ConsoleEntry> = {}): ConsoleEntry {
@@ -140,6 +143,9 @@ export class FakePagesPort implements PagesPort {
     return this.reloadResult;
   };
   frameOf = (id: string) => this.frames[id] ?? { visible: true, loaded: false };
+  /** The exposed model per page id (a record needs `app: true` to list it). */
+  models: Record<string, IAiVisible> = {};
+  app = (id: string) => this.models[id];
 }
 
 export function codedError(code: string, message: string): Error & { code: string } {

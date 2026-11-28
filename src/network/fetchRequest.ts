@@ -22,9 +22,11 @@ export interface FetchRequest {
   body: Buffer | undefined;
   timeoutMs: number;
   maxBytes: number;
+  /** Redirect hops followed at most (default `MAX_REDIRECTS`; `window.persephone.fetch` lowers it). */
+  maxRedirects?: number;
 }
 
-const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+export const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 const REFUSED_HEADERS = new Set([
   'host',
   'content-length',
@@ -51,7 +53,7 @@ function fail(message: string): never {
   throw new BridgeFailure('invalid-params', message);
 }
 
-function parseHeaders(raw: unknown): Record<string, string> {
+export function parseHeaders(raw: unknown): Record<string, string> {
   if (raw === undefined) {
     return {};
   }

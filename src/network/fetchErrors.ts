@@ -21,6 +21,8 @@ export type FailureClass =
   | 'certificate error'
   | 'too many redirects'
   | 'cancelled'
+  | 'response too large'
+  | 'too many requests'
   | 'other';
 
 export const REFUSAL_MESSAGE = '"internet" access does not reach this address (loopback, private or link-local)';
@@ -32,9 +34,18 @@ export class FetchFailure extends BridgeFailure {
     readonly failureClass: FailureClass = 'other',
     /** Set for a policy refusal: the reason class, logged only. */
     readonly refusal?: string,
+    /**
+     * `window.persephone.fetch` only: the text its board sees for this failure (the raw Node message for a network error,
+     * or a Persephone-form text for a limit). `network.fetch` never shows it: it keeps the fixed class text.
+     */
+    readonly detail?: string,
   ) {
     super(code, message);
   }
+}
+
+export function responseTooLarge(maxBytes: number): FetchFailure {
+  return new FetchFailure('limit-exceeded', `response is larger than ${maxBytes} bytes`, 'response too large', undefined, `Response body is larger than ${maxBytes} bytes (VS Code limit).`);
 }
 
 export function refusalFailure(reason: string): FetchFailure {
@@ -59,7 +70,10 @@ export function classifyNetworkError(error: unknown): FetchFailure {
   }
   const inner = (error as { errors?: unknown[] } | null | undefined)?.errors?.[0];
   const code = codeOf(error) ?? codeOf(inner) ?? '';
-  const io = (text: FailureClass): FetchFailure => new FetchFailure('io-error', text, text);
+  const rawMessage = (error as { message?: unknown } | null | undefined)?.message;
+  const innerMessage = (inner as { message?: unknown } | null | undefined)?.message;
+  const detail = typeof rawMessage === 'string' && rawMessage !== '' ? rawMessage : typeof innerMessage === 'string' ? innerMessage : undefined;
+  const io = (text: FailureClass): FetchFailure => new FetchFailure('io-error', text, text, undefined, detail);
   if (code === 'ECONNREFUSED') {
     return io('connection refused');
   }

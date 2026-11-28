@@ -4,5 +4,6 @@
   "description": "Diagnostic board for the file API: tries allowed and forbidden reads and writes and shows what the host answered.",
   "author": "Persephone Boards",
   "version": "0.1.0",
-  "permissions": { "fileSystem": "workspace" }
+  "minBridgeVersion": "1.41.0",
+  "permissions": { "fileSystem": "board" }
 }

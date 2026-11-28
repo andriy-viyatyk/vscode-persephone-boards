@@ -17,6 +17,20 @@ function setup(options: { maxEntriesPerSecond?: number; now?: () => number } = {
 }
 
 suite('PageDebugChannel', () => {
+  test('an app message of the current load reaches onApp; one of an old load or before hello does not', () => {
+    const webview = new FakeDebugWebview();
+    const seen: [string, unknown][] = [];
+    new PageDebugChannel(webview, new DebugBuffer(), new DebugRequestTracker(new FakeTimers()), { onApp: (event, data) => seen.push([event, data]) });
+    const app = (load: string, event: string, data: unknown) => ({ channel: DEBUG_CHANNEL, v: DEBUG_PROTOCOL_VERSION, type: 'app', load, event, data });
+    webview.emit(app('L1', 'register', 'too early'));
+    webview.emit(hello('L1'));
+    webview.emit(app('L1', 'register', { a: 1 }));
+    webview.emit(app('OLD', 'notify', 'stale'));
+    webview.emit(app('L1', 'bogus', 'bad event'));
+    webview.emit(app('L1', 'notify', { text: 'x' }));
+    assert.deepStrictEqual(seen, [['register', { a: 1 }], ['notify', { text: 'x' }]]);
+  });
+
   test('entries of the current load reach the buffer', () => {
     const { webview, buffer, channel } = setup();
     assert.strictEqual(channel.loaded, false);

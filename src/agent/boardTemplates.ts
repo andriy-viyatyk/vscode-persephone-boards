@@ -4,6 +4,10 @@
 export const TEMPLATE_NAMES = ['basic', 'editor', 'view'] as const;
 export type TemplateName = (typeof TEMPLATE_NAMES)[number];
 
+/** Files every template shares: kept once in `templates/_shared/` and written into each new board unrendered. */
+export const SHARED_DIRECTORY = '_shared';
+export const SHARED_FILES = ['board-base.css'] as const;
+
 export interface TemplateInfo {
   name: TemplateName;
   summary: string;
@@ -13,12 +17,12 @@ export interface TemplateInfo {
 export const TEMPLATES: Readonly<Record<TemplateName, TemplateInfo>> = {
   basic: {
     name: 'basic',
-    summary: 'A tab board: heading, a counter saved with boardApi.state, and the theme kind. Opens as a tab, sidebar or panel view.',
+    summary: 'A tab board: heading, a counter saved with persephone.storage, and the theme. Opens as a tab, sidebar or panel view.',
     files: ['board-manifest.json', 'index.html', 'app.js'],
   },
   editor: {
     name: 'editor',
-    summary: 'A file editor board: a textarea bound to boardApi.document, with save and unsaved badge. Use { fileMask } (default "*.example").',
+    summary: 'A content-host file editor board: a textarea bound to persephone.host (getContent, setContent, save). Use { fileMask } (default "*.example").',
     files: ['board-manifest.json', 'index.html', 'app.js'],
   },
   view: {

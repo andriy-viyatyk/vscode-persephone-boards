@@ -11,10 +11,25 @@ suite('BoardStateStore', () => {
     await store.set('b', 'k', null);
     assert.deepStrictEqual(await store.get('b', 'k'), { found: true, value: null });
     await store.set('b', 'o', { a: [1] });
-    assert.deepStrictEqual((await store.keys('b')).sort(), ['k', 'o']);
+    assert.deepStrictEqual(await store.keys('b'), ['k', 'o']);
     assert.strictEqual(await store.delete('b', 'k'), true);
     assert.strictEqual(await store.delete('b', 'k'), false);
     assert.deepStrictEqual(await store.get('b', 'k'), { found: false });
+  });
+
+  test('keys() are sorted (Persephone: Object.keys().sort()), not in insertion order', async () => {
+    const store = new BoardStateStore(new FakeMemento());
+    for (const key of ['b', 'a', 'B', '10', '9', '']) {
+      await store.set('b', key, 1);
+    }
+    assert.deepStrictEqual(await store.keys('b'), ['', '10', '9', 'B', 'a', 'b']);
+  });
+
+  test('the empty key is a normal key', async () => {
+    const store = new BoardStateStore(new FakeMemento());
+    await store.set('b', '', 'empty');
+    assert.deepStrictEqual(await store.get('b', ''), { found: true, value: 'empty' });
+    assert.strictEqual(await store.delete('b', ''), true);
   });
 
   test('boards are isolated by id', async () => {
@@ -56,11 +71,20 @@ suite('BoardStateStore', () => {
     assert.deepStrictEqual(await store.get('b', 'k'), { found: true, value: 1 });
   });
 
-  test('the 1 MiB cap applies to the whole record', async () => {
+  test('the 1 MiB cap applies to the whole record, measured pretty-printed, with the Persephone message', async () => {
     const store = new BoardStateStore(new FakeMemento());
     await store.set('b', 'a', 'x'.repeat(MAX_STATE_BYTES / 2));
-    await assert.rejects(store.set('b', 'b', 'x'.repeat(MAX_STATE_BYTES / 2)), (e: unknown) => e instanceof BridgeFailure && e.code === 'limit-exceeded');
+    await assert.rejects(
+      store.set('b', 'b', 'x'.repeat(MAX_STATE_BYTES / 2)),
+      (e: unknown) => e instanceof BridgeFailure && e.code === 'limit-exceeded' && e.message === 'Board storage exceeds the 1048576-byte limit.',
+    );
     assert.deepStrictEqual(await store.keys('b'), ['a']);
+  });
+
+  test('the validation messages are Persephone', async () => {
+    const store = new BoardStateStore(new FakeMemento());
+    await assert.rejects(store.set('b', 5 as never, 1), (e: unknown) => e instanceof BridgeFailure && e.message === 'Board storage keys must be strings.');
+    await assert.rejects(store.set('b', 'k', NaN), (e: unknown) => e instanceof BridgeFailure && e.message === 'Invalid board storage value: numbers must be finite.');
   });
 
   test('a corrupt stored value reads as empty', async () => {
