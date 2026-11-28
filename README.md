@@ -92,9 +92,9 @@ the document text:
 
 This repository's own **Tasks board** (`.boards/tasks-board/`) is a worked example of the file API and `host` together: it is
 the editor for `doc/active-work.md`, reads the YAML frontmatter of `doc/tasks` and `doc/epics`, and shows a sortable,
-filterable grid that updates when a task document changes on disk. It uses `"fileSystem": "board"`: on first use it asks you to
-choose the repository folder (`openFolderDialog`, then `rememberFolder`), and VS Code remembers that read-only grant for the
-board. Make it the default for `active-work.md` with **Persephone Boards: Use Board as Default Editor...**; **Stop Using Board
+filterable grid that updates when a task document changes on disk. It uses `"fileSystem": "full"`, so after the trust prompt it reads the task
+documents next to the opened `active-work.md` without asking again. Opened as a plain tab (no file), it asks once for the
+repository folder. Make it the default for `active-work.md` with **Persephone Boards: Use Board as Default Editor...**; **Stop Using Board
 as Default Editor...** undoes it.
 
 ## Board views
@@ -337,10 +337,15 @@ VS Code allows an extension to do. If you like boards here, try them there — t
 
 Needs VS Code 1.106 or newer.
 
-The extension gives AI agents one language model tool, `persephone_call`, built on
-[ai-vision](https://github.com/andriy-viyatyk/ai-vision). In VS Code agent mode, reference it with `#persephone`.
-The agent starts with the tool and no path, and discovers what it can do from there. Extension tools are visible
-to models only when the setting `chat.extensionTools.enabled` is on.
+The extension gives AI agents one tool, built on [ai-vision](https://github.com/andriy-viyatyk/ai-vision), in two ways in:
+
+- the VS Code chat tool `persephone_call` (VS Code chat with Copilot; reference it with `#persephone`), and
+- the MCP server `persephone-vscode` (Claude Code in VS Code or in a terminal, Codex, any MCP client), where the tool
+  is called `call`.
+
+Both serve the same tree. The agent starts with the tool and no path, and discovers what it can do from there. Chat
+extension tools are visible to models only when the setting `chat.extensionTools.enabled` is on (this applies to the chat
+tool only).
 
 What it covers, as areas of the tree:
 
@@ -363,6 +368,40 @@ What it covers, as areas of the tree:
 Reads and read-only methods need no confirmation. Method calls and assignments ask you to confirm, and are refused
 while the workspace is not trusted (Restricted Mode). Lines and characters are 0-based, file targets are workspace
 paths, absolute paths or uris, and long lists are capped with `total` and `shown`.
+
+### MCP server for agents outside VS Code chat
+
+Some agents (the Claude Code extension for VS Code, Claude Code or Codex in a terminal) cannot see VS Code chat tools.
+They reach the extension through an MCP server named `persephone-vscode`. Do not confuse it with the Persephone app's
+own `persephone` server:
+
+| MCP server | What it controls | Tool as Claude Code shows it |
+|---|---|---|
+| `persephone` | The Persephone app | `mcp__persephone__call` |
+| `persephone-vscode` | This extension: one VS Code window, its boards and editor | `mcp__persephone-vscode__call` |
+
+**Settings page.** The gear in the header of the Boards view (or **Persephone Boards: Settings** in the Command Palette) opens
+the Persephone Boards Settings tab. It turns the MCP server on or off, shows whether it runs in this window and whether
+Claude Code (user scope) knows it, connects an agent, and manages the extra board folders and the editor associations. It
+also links to VS Code's Settings filtered to this extension.
+
+Run **Persephone Boards: Set up MCP for Agents** from the Command Palette. It turns the setting
+`persephoneBoards.mcp.enabled` on, copies a small bridge script to `~/.persephone-vscode/bin/persephone-vscode-mcp.js`,
+and offers four ways to connect your agent: add it to Claude Code (user scope) in a terminal, or copy the Claude Code
+command, a Codex `config.toml` snippet, or `.mcp.json` JSON. The bridge runs with `node` when it is on your PATH,
+otherwise with VS Code's own runtime (`ELECTRON_RUN_AS_NODE=1`; unverified on macOS). Restart your agent session
+afterwards. These steps are what the command does; client behaviour is expected, not yet tested with every client.
+
+- **What it opens.** Nothing until you run the command. Then each VS Code window listens on `127.0.0.1` at a random port,
+  protected by a random token, and writes `~/.persephone-vscode/windows/<pid>.json` (in your user profile) so
+  the bridge can find it. Turning the setting off removes the file and closes the port.
+- **Which window.** The bridge picks the window whose workspace folder contains the agent's working directory, then the
+  folders the client reports as MCP roots, then `--workspace <folder>` or `PERSEPHONE_VSCODE_WORKSPACE` (these two
+  outrank the others when given), then the only window. With several windows and no match it returns an error that lists them.
+- **Confirmations.** Reads run at once. A method call or assignment shows a modal dialog in VS Code (Allow once, Allow for
+  this session for low-risk board steps, Deny); no answer in 120 seconds is a deny. Calls are refused in Restricted Mode.
+  Keep the window visible while an agent works.
+- **Limits.** Local windows only: remote, WSL and container windows are not supported.
 
 ### Building boards with an agent
 

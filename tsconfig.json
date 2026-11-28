@@ -24,6 +24,7 @@
     "src/webview/vscodeApi.ts",
     "src/webview/themeWatcher.ts",
     "src/webview/settingsPage.ts",
+    "src/webview/extensionSettingsPage.ts",
     "src/webview/pageDomEnv.ts",
     "src/webview/persephone/themeDom.ts",
     "src/webview/persephone/pageStateDom.ts",

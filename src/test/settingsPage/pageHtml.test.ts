@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { buildCsp, buildSettingsPageHtml, newNonce } from '../../settingsPage/pageHtml';
+import { buildSettingsPageHtml } from '../../settingsPage/pageHtml';
+import { buildCsp, newNonce } from '../../pageShell/pageShell';
 
 suite('settings page html', () => {
   const html = buildSettingsPageHtml({ cspSource: 'vscode-resource:', nonce: 'N0nce', scriptSrc: 'vscode-resource:/dist/webview/settingsPage.js' });

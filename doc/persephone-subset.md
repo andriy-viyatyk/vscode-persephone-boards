@@ -1389,5 +1389,6 @@ Taken while running EPIC-008 autonomously; reported to the user at the end of th
     16 MiB VS Code cap; streaming later.
 14. **Nested frames:** measure in US-039. If a same-origin nested frame loads in a webview, add
     `frame-src <cspSource>`; otherwise document it as unsupported.
-15. The Persephone follow-ups stay out of scope. The Tasks board uses a folder pick +
-    `rememberFolder` (or `"full"`) in US-044.
+15. The Persephone follow-ups stay out of scope. The Tasks board used a folder pick +
+    `rememberFolder` in US-044; on 2026-11-28 the user switched it to `"full"`, so it reads the hosted file's folder
+    without a pick.

@@ -14,7 +14,7 @@ Bring two Persephone ideas into VS Code as **one extension**:
    and `board-manifest.json` shape is borrowed from
    [persephone-boards](https://github.com/andriy-viyatyk/persephone-boards). A board built here must
    also run in Persephone unchanged (decided 2026-11-28, see "Relation to Persephone boards").
-2. **Agent control** — one VS Code chat tool, `call`, built on
+2. **Agent control** — one `call` tool, served as a VS Code chat tool and as the `persephone-vscode` MCP server, built on
    the [ai-vision](https://github.com/andriy-viyatyk/ai-vision) object model (same engine as
    Persephone's `call`). Through it an agent can do what VS Code lets an extension do: run commands,
    change settings, open and arrange editors, use terminals, read diagnostics — and create, open,
@@ -83,6 +83,9 @@ code --user-data-dir <scratch>/profile --extensions-dir <scratch>/ext \
 | `BoardDebugChannel` | Console/errors, DOM snapshot, click/type/eval, reload — for the agent |
 | `PageApp` | One page's exposed model (`persephone.aiVision.expose`): validated registration, requests to it over the debug channel, notify limiter; mounted at `pages["pN"].app` |
 | `ChatTool` | VS Code language model tool `call` for VS Code's agent chat (no server) |
+| `McpWindowServer` | Per-window MCP server (localhost HTTP, token, registry file) over the same `CallTree`; off by default (`src/mcp/`) |
+| `McpBridge` | Stdio bridge `persephone-vscode` that agents start; picks the window by workspace and relays (`src/mcp/bridge/`) |
+| `McpConfirmation` | Confirms non-read MCP calls in VS Code; session allow for low-risk keys; timeout is a deny |
 | `CallTree` | ai-vision object model: `commands`, `settings`, `editors`, `tabs`, `terminals`, `debug`, `workspace`, `diagnostics`, `extensions`, `boards`, `screen`, `guides` |
 | `TestInstance` | Launches/stops the isolated CDP instance; `screen.*` uses it when present |
 
@@ -170,6 +173,16 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
   describe the subset, the absent list, the VS Code differences and the portability rules.
 - **Exit:** the samples and the Tasks board work in VS Code and, unchanged, in Persephone (US-045).
 
+### Phase 8 — MCP server `persephone-vscode`
+**Done:** [EPIC-009](epics/EPIC-009.md) (MCP server, confirmation, bridge, setup command, extension settings page), completed 2026-11-29.
+- The same `call` tree over MCP, for agents that do not see VS Code chat tools (Claude Code for VS Code, CLI agents).
+  Named `persephone-vscode` so agents tell it apart from the Persephone app's `persephone` server.
+- Per-window localhost server with a token, a stdio bridge that picks the window by workspace, non-read calls
+  confirmed in VS Code, a setup command (**Persephone Boards: Set up MCP for Agents**). Off until the setting
+  `persephoneBoards.mcp.enabled` is on; local windows only.
+- **Exit:** Claude Code for VS Code builds and debugs a board through MCP in an empty workspace; two windows route
+  correctly.
+
 ### Later
 - A board catalog of our own (install/update boards from a repo's releases).
 - Marketplace / Open VSX publishing.
@@ -185,6 +198,11 @@ chat tool first (Phase 4), the MCP server in Phase 5, both serving the same `Cal
 **Revised 2026-11-27 (user):** no MCP server. The extension is for VS Code, and the agents people use
 there (Copilot, Claude, Codex and others) are reached through VS Code chat, so the chat tool is the only agent
 endpoint. If MCP is ever needed it becomes its own epic; the earlier design notes are in the backlog.
+
+**Revised 2026-11-28 (user):** the Claude Code for VS Code extension does not see `languageModelTools`, so the chat
+tool does not reach it. The MCP server comes back as Phase 8 ([EPIC-009](epics/EPIC-009.md)), named
+`persephone-vscode`, serving the same `call` tree next to the chat tool: the chat tool and the MCP server are two
+transports over one tree (implemented in EPIC-009, exit check pending).
 
 ## Open questions
 

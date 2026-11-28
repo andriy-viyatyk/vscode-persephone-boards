@@ -8,5 +8,5 @@
     "moduleResolution": "Bundler",
     "noEmit": true
   },
-  "include": ["./**/*.ts", "../bridge/protocol.ts", "../bridge/jsonLimits.ts", "../settingsPage/pageProtocol.ts", "../debug/debugProtocol.ts", "../debug/pageCommandProtocol.ts"]
+  "include": ["./**/*.ts", "../bridge/protocol.ts", "../bridge/jsonLimits.ts", "../settingsPage/pageProtocol.ts", "../extensionSettings/pageProtocol.ts", "../debug/debugProtocol.ts", "../debug/pageCommandProtocol.ts"]
 }

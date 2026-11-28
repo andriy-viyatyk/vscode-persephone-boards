@@ -59,6 +59,10 @@ suite('callClassifier', () => {
       [{ path: 'thing["one"].run', args: [] }, 'method'],
       [{ path: 'thing["zzz"].search', args: [] }, 'method'],
       [{ path: 'a.[[[(' }, 'read'],
+      // A path ending in an index ignores `args` in the resolver: a read, whatever the args.
+      [{ path: 'thing["one"]', args: [] }, 'read'],
+      [{ path: 'thing["zzz"]', args: ['x'] }, 'read'],
+      [{ path: 'thing.search()["one"]', args: [] }, 'method'],
     ];
     for (const [input, expected] of cases) {
       assert.strictEqual(await classifyCall(input, root), expected, JSON.stringify(input));
@@ -77,6 +81,8 @@ suite('callClassifier', () => {
     const adapter = createCallAdapter({ root: fixture.root, isTrusted: () => false, session: new SeenKindsSession() });
     assert.strictEqual((await adapter.invoke({ path: 'thing.search', args: ['x'] })).isError, false);
     assert.strictEqual((await adapter.invoke({ path: 'thing.search("x")' })).isError, false);
+    assert.strictEqual((await adapter.invoke({ path: 'thing["one"]', args: [] })).isError, false);
+    assert.deepStrictEqual(fixture.calls, ['search', 'search']);
     const refused = await adapter.invoke({ path: 'thing.run', args: [] });
     assert.strictEqual(refused.isError, true);
     assert.deepStrictEqual(fixture.calls, ['search', 'search']);

@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { SLOTS } from '../../slots/slotTable';
 import { OPEN_BOARD_SETTINGS_COMMAND, settingsCommandOf } from '../../settingsPage/settingsPageCommands';
+import { OPEN_EXTENSION_SETTINGS_COMMAND } from '../../extensionSettings/extensionSettingsCommands';
 
 interface MenuEntry {
   command: string;
@@ -40,5 +41,28 @@ suite('package.json settings page', () => {
       assert.ok(manifest.contributes.menus.commandPalette.some((entry) => entry.command === command && entry.when === 'false'));
     }
     assert.strictEqual(new Set(SLOTS.map(settingsCommandOf)).size, SLOTS.length);
+  });
+});
+
+suite('package.json extension settings command', () => {
+  const commands = manifest.contributes.commands as { command: string; title: string; category?: string; icon?: string }[];
+
+  test('the gear command is contributed with its category and icon, and is not hidden in the palette', () => {
+    const command = commands.find((candidate) => candidate.command === OPEN_EXTENSION_SETTINGS_COMMAND);
+    assert.ok(command);
+    assert.strictEqual(command.icon, '$(gear)');
+    assert.strictEqual(command.category, 'Persephone Boards');
+    const hidden = (manifest.contributes.menus.commandPalette ?? []).some((entry) => entry.command === OPEN_EXTENSION_SETTINGS_COMMAND && entry.when === 'false');
+    assert.ok(!hidden);
+  });
+
+  test('it sits in the Boards view title after Refresh', () => {
+    const titleMenu = manifest.contributes.menus['view/title'];
+    const refresh = titleMenu.find((entry) => entry.command === 'persephoneBoards.refresh' && entry.when === 'view == persephoneBoards.boards');
+    const gear = titleMenu.find((entry) => entry.command === OPEN_EXTENSION_SETTINGS_COMMAND);
+    assert.ok(refresh && gear);
+    assert.strictEqual(gear.when, 'view == persephoneBoards.boards');
+    assert.strictEqual(refresh.group, 'navigation@1');
+    assert.strictEqual(gear.group, 'navigation@2');
   });
 });

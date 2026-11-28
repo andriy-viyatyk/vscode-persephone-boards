@@ -362,7 +362,7 @@ suite('tasks board: repo documents and guards', () => {
     assert.strictEqual(claims('active-work.md', 'doc'), true);
     assert.strictEqual(claims('active-work.md', '/repo/other'), false);
     assert.strictEqual(claims('notes.md', '/repo/doc'), false);
-    assert.strictEqual(manifest.permissions.flags.fileSystem, 'board');
+    assert.strictEqual(manifest.permissions.flags.fileSystem, 'full');
     assert.strictEqual(manifest.minBridgeVersion, '1.39.0');
     assert.strictEqual(manifest.editorKind, 'content-host');
     assert.strictEqual(manifest.standalone, true);

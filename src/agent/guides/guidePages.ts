@@ -1,8 +1,9 @@
 // One job: the static texts of the `guides` node. Recipe steps use the fixed line format
 // "path: `<path>` args: `<json>`" so the guides test can check every path against the real tree.
 const OVERVIEW = [
-  '# Using the persephone_call tool',
+  '# Using the call tool',
   '',
+  '- The tool is `persephone_call` in VS Code chat and `call` on the `persephone-vscode` MCP server (Claude Code shows it as `mcp__persephone-vscode__call`). Same tree, same paths.',
   '- Call with no path first: it returns the live VS Code window and its areas (nodes). Walk the tree with dotted paths.',
   '- Every node answers `<path>.$help`. An unknown member returns the valid member list ("Did you mean ...").',
   '- Find things: `<area>.$help` for the members; `commands.search(...)`, `settings.search(...)`, `tasks.search(...)`,',
@@ -12,6 +13,7 @@ const OVERVIEW = [
   '- Member lists are sent once per kind. After you lose context, call with no path again: that resets the memory.',
   '- Reads and read-only methods (`search`, `read`, `list`, `query`, `output`) run without confirmation.',
   '  Other method calls and assignments ask the user to confirm and are refused in Restricted Mode (untrusted workspace).',
+  '  Over MCP the confirmation is a modal dialog in VS Code, with the same refusals.',
   '',
   '## Areas',
   '',

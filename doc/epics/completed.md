@@ -2,6 +2,17 @@
 
 Completed epics with their task lists, newest first.
 
+## 2026-11-29
+
+- **EPIC-009** — [persephone-vscode MCP Server](EPIC-009.md)
+  - [x] US-047: Decisions recorded in the epic (no document)
+  - [x] US-048: [Window MCP server (localhost HTTP, token, registry file, `call` tool)](../tasks/US-048-mcp-window-server/README.md)
+  - [x] US-049: [Confirmation of non-read calls in VS Code](../tasks/US-049-mcp-confirmation/README.md)
+  - [x] US-050: [Bridge `persephone-vscode` (stdio, window selection)](../tasks/US-050-mcp-bridge/README.md)
+  - [x] US-051: [Setup command, README, guides, design rule](../tasks/US-051-mcp-setup-docs/README.md)
+  - [x] US-052: Exit check (partial: agent session and two windows left to the user)
+  - [x] US-053: [Extension settings page and gear button](../tasks/US-053-extension-settings-page/README.md)
+
 ## 2026-11-28
 
 - **EPIC-008** — [Persephone-Compatible Board API](EPIC-008.md)

@@ -43,6 +43,18 @@ const builds = [
     external: ['vscode'],
   },
   {
+    // The stdio bridge of the persephone-vscode MCP server: plain node, no `vscode`, no dependencies.
+    ...shared,
+    entryPoints: ['src/mcp/bridge/bridgeMain.ts'],
+    outfile: 'dist/mcp/persephone-vscode-mcp.js',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node18',
+    sourcemap: false,
+    banner: { js: '#!/usr/bin/env node' },
+    define: { BRIDGE_VERSION: JSON.stringify(require('./package.json').version) },
+  },
+  {
     ...shared,
     entryPoints: ['src/webview/bootstrap.ts'],
     outfile: 'dist/webview/bootstrap.js',
@@ -54,6 +66,14 @@ const builds = [
     ...shared,
     entryPoints: ['src/webview/settingsPage.ts'],
     outfile: 'dist/webview/settingsPage.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+  },
+  {
+    ...shared,
+    entryPoints: ['src/webview/extensionSettingsPage.ts'],
+    outfile: 'dist/webview/extensionSettingsPage.js',
     platform: 'browser',
     format: 'iife',
     target: 'es2022',

@@ -3,7 +3,8 @@
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import { boardIconFor } from '../host/boardLoader';
-import { buildSettingsPageHtml, newNonce } from './pageHtml';
+import { newNonce } from '../pageShell/pageShell';
+import { buildSettingsPageHtml } from './pageHtml';
 import type { PageHandle, SettingsPagePorts } from './settingsPageController';
 
 export const SETTINGS_VIEW_TYPE = 'persephoneBoards.settings';

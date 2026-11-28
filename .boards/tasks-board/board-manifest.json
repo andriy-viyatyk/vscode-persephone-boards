@@ -11,5 +11,5 @@
   "minBridgeVersion": "1.39.0",
   "editorKind": "content-host",
   "standalone": true,
-  "permissions": { "fileSystem": "board" }
+  "permissions": { "fileSystem": "full" }
 }

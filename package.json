@@ -1,7 +1,7 @@
 {
   "name": "persephone-boards",
   "displayName": "Persephone Boards",
-  "description": "Persephone boards (HTML/JS mini-apps) in VS Code, plus a chat tool that lets AI agents control VS Code.",
+  "description": "Persephone boards (HTML/JS mini-apps) in VS Code, plus a chat tool and an MCP server that let AI agents control VS Code.",
   "publisher": "andriy-viyatyk",
   "version": "0.0.1",
   "license": "MIT",
@@ -48,6 +48,12 @@
           "default": {},
           "scope": "window",
           "markdownDescription": "File masks that open with a specific board by default. Keys are file masks such as `*.todo`, values are board ids (`author/name`). Written by **Use Board as Default Editor** together with `workbench.editorAssociations`; this setting decides which board is shown, that one decides which editor opens the file."
+        },
+        "persephoneBoards.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Run the `persephone-vscode` MCP server in every VS Code window, so agents outside VS Code chat (Claude Code, Codex) can create and debug boards and control the window. It opens a localhost port protected by a random token, and non-read calls are confirmed in VS Code. Turned on by the **Persephone Boards: Set up MCP for Agents** command."
         }
       }
     },
@@ -57,6 +63,17 @@
         "title": "Refresh",
         "category": "Persephone Boards",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "persephoneBoards.setupMcp",
+        "title": "Set up MCP for Agents",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.openExtensionSettings",
+        "title": "Settings",
+        "category": "Persephone Boards",
+        "icon": "$(gear)"
       },
       {
         "command": "persephoneBoards.openBoard",
@@ -231,7 +248,12 @@
         {
           "command": "persephoneBoards.refresh",
           "when": "view == persephoneBoards.boards",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "persephoneBoards.openExtensionSettings",
+          "when": "view == persephoneBoards.boards",
+          "group": "navigation@2"
         },
         {
           "command": "persephoneBoards.removeFromSidebarSlot1",
@@ -376,8 +398,8 @@
         "toolReferenceName": "persephone",
         "canBeReferencedInPrompt": true,
         "displayName": "Persephone: call",
-        "userDescription": "Inspect and control this VS Code window (commands, settings, editors, tabs, terminals, tasks, diagnostics, boards) through one path-based call.",
-        "modelDescription": "Inspect and control the live VS Code window through a tree of nodes. Call with NO path first: it returns the overview of the areas. Then walk it with dotted paths and follow the hints. Every node answers `<path>.$help`. Examples: path \"\" (overview); path `guides[\"overview\"]` (read a guide); path `a.b.method` with `args: []` (CALL a method, even one with no arguments); path `a.b.setting` with `value: 1` (assign). Put method arguments in `args` and assignments in `value`; a path may also hold literals, `a.b(\"x\", 1)`. An unknown member returns the valid member list. Member lists are sent once per kind; after you lose context, call with no path again to reset that memory. Reads need no confirmation; method calls and assignments ask the user and are refused in an untrusted workspace (Restricted Mode). For common jobs read guides[\"recipes\"]; to see a board's layout read guides[\"vision\"].",
+        "userDescription": "Create, open, inspect and debug Persephone boards, and control this VS Code window (commands, settings, editors, tabs, terminals, tasks, diagnostics) through one path-based call.",
+        "modelDescription": "Create, open, inspect and debug Persephone boards (HTML/JS mini-apps with a board-manifest.json, shown in the Persephone Boards panel), and inspect and control the live VS Code window, through a tree of nodes. Use this tool, not file searches or hand-written files, whenever the user mentions a board or a Persephone board: the live boards are in `boards` (list, create from a template, open, reload, page snapshot/click/eval, errors), and the board API boards may use is in guides[\"boards-api\"]. Call with NO path first: it returns the overview of the areas. Then walk it with dotted paths and follow the hints. Every node answers `<path>.$help`. Examples: path \"\" (overview); path `guides[\"overview\"]` (read a guide); path `a.b.method` with `args: []` (CALL a method, even one with no arguments); path `a.b.setting` with `value: 1` (assign). Put method arguments in `args` and assignments in `value`; a path may also hold literals, `a.b(\"x\", 1)`. An unknown member returns the valid member list. Member lists are sent once per kind; after you lose context, call with no path again to reset that memory. Reads need no confirmation; method calls and assignments ask the user and are refused in an untrusted workspace (Restricted Mode). To build a board read guides[\"boards\"]; for common jobs read guides[\"recipes\"]; to see a board's layout read guides[\"vision\"].",
         "icon": "$(tools)",
         "tags": [
           "vscode",
@@ -406,6 +428,11 @@
             }
           }
         }
+      }
+    ],
+    "chatSkills": [
+      {
+        "path": "./skills/persephone-boards/SKILL.md"
       }
     ]
   },

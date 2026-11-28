@@ -14,6 +14,11 @@ import { classifyCall } from './agent/callClassifier';
 import { registerForwardHook } from './vision/forwardHook';
 import { registerDevInvokeHook } from './chatTool/devInvokeHook';
 import { SeenKindsSession } from './agent/seenKindsSession';
+import { ExtensionSettingsController } from './extensionSettings/extensionSettingsController';
+import { registerExtensionSettingsCommands } from './extensionSettings/extensionSettingsCommands';
+import { createVsCodeExtensionSettingsPorts } from './extensionSettings/extensionSettingsPorts';
+import { registerMcpServer } from './mcp/mcpServerController';
+import { registerSetupMcpCommand } from './mcp/setup/setupMcpCommand';
 import { registerPersephoneCallTool } from './chatTool/persephoneCallTool';
 import { BoardRegistry } from './board/boardRegistry';
 import { createVsCodeEnvironment } from './board/boardSources';
@@ -185,6 +190,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
   // Only a window the launcher started (token in its environment) gets the hook; it has its own seen-kinds session.
   const forwardAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
+  // Off until `persephoneBoards.mcp.enabled`; its adapter and confirmations are its own (a second transport over the same tree).
+  const mcpServer = registerMcpServer({
+    root: agentRoot,
+    isTrusted: () => trust.isTrusted(),
+    pageLookup: (id) => pagesPort.get(id),
+    log: (message) => log.info(message),
+    extensionVersion: String(context.extension.packageJSON.version),
+    extensionPath: context.extensionPath,
+  });
+  const extensionSettings = new ExtensionSettingsController({
+    registry,
+    mcp: mcpServer,
+    associationStore,
+    ports: createVsCodeExtensionSettingsPorts({
+      extensionUri: context.extensionUri,
+      extensionPath: context.extensionPath,
+      extensionId: context.extension.id,
+      log: (message) => log.info(message),
+    }),
+    log,
+  });
   context.subscriptions.push(
     registerForwardHook({
       env: process.env,
@@ -193,6 +219,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       log: (message) => log.info(message),
     }),
     registerPersephoneCallTool(callAdapter, agentRoot, () => trust.isTrusted()),
+    mcpServer,
+    extensionSettings,
+    registerExtensionSettingsCommands(extensionSettings),
+    registerSetupMcpCommand({ extensionPath: context.extensionPath, log: (message) => log.info(message) }),
     registerDevInvokeHook(context.extensionMode),
     { dispose: disposeVsCodeTerminalsPort },
     { dispose: testInstance.dispose },

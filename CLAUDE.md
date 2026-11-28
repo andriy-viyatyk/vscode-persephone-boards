@@ -10,7 +10,8 @@ A VS Code extension with two halves in one package:
    `window.persephone` is a strict subset of Persephone's board API (see [doc/persephone-subset.md](doc/persephone-subset.md)
    and EPIC-008). Persephone-only members are absent (`undefined`) and Persephone-only manifest keys are parsed and
    ignored with a warning.
-2. **Agent control**: one VS Code chat tool (`persephone_call`, `#persephone`) built on
+2. **Agent control**: one `call` tool, served as a VS Code chat tool (`persephone_call`, `#persephone`) and as the
+   `persephone-vscode` MCP server (a per-window localhost server plus a stdio bridge), built on
    [ai-vision](https://github.com/andriy-viyatyk/ai-vision). It covers VS Code commands, settings,
    editors, terminals and diagnostics, plus board create/inspect/debug and CDP screenshots from an
    isolated test instance.
@@ -124,7 +125,9 @@ Attribute every agent that produced any part of the work:
 - **One job per module.** See the roadmap's architecture table; a new feature gets a new
   collaborator rather than growing an existing file.
 - **Agent surface = ai-vision tree.** Add capability as nodes with `$help` under `call`, never as
-  extra tools. No MCP server (decided 2026-11-27): agents reach the extension through VS Code chat.
+  extra tools. The chat tool and the `persephone-vscode` MCP server (EPIC-009) are two
+  transports over the same tree; neither gets capabilities of its own. The MCP server is off by default, listens on
+  127.0.0.1 only with a token, and confirms non-read calls in VS Code.
 - **Vision never uses the user's own VS Code.** CDP only attaches to the isolated test instance
   (own `--user-data-dir`, random localhost port, user-approved launch).
 - **Board API = Persephone's names and signatures.** Never add a board-facing member Persephone does not have;
@@ -134,5 +137,5 @@ Attribute every agent that produced any part of the work:
   [doc/persephone-subset.md](doc/persephone-subset.md) section 5. The extension's own webviews (such as the Board
   Settings page) keep the VS Code `--vscode-*` variables. Never hardcode colors in either.
 - **TypeScript**, direct imports (no barrels), descriptive names.
-- **Layout.** `src/extension.ts` only wires modules; webview code goes in `src/webview/`; tests in
-  `src/test/`.
+- **Layout.** `src/extension.ts` only wires modules; webview code goes in `src/webview/`; the MCP server, bridge and
+  setup command in `src/mcp/`; tests in `src/test/`.

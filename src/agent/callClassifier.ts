@@ -42,6 +42,11 @@ export async function classifyCallDetailed(input: CallInput, root: unknown): Pro
   if (!hasCall) {
     return read;
   }
+  // `guides["boards"]` with `args: []`: the resolver only indexes a path that ends in an index and ignores `args`
+  // there, so nothing is invoked. Models often send `args: []` on a read; it must not ask for confirmation.
+  if (segments.length > 0 && segments[segments.length - 1].type === 'index' && !segments.some((segment) => segment.type === 'call')) {
+    return read;
+  }
   try {
     let current: unknown = root;
     for (let i = 0; i < segments.length; i++) {
