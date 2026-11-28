@@ -29,6 +29,7 @@ export class BoardPanel implements vscode.Disposable {
       context,
       host: (mode) => ({ kind: 'tab', mode }),
       attachTarget: panel,
+      visibility: panel,
       initialMode,
     });
     panel.onDidDispose(() => this.dispose());

@@ -4,6 +4,7 @@ import type { BoardRegistry } from '../board/boardRegistry';
 import type { BoardPanelContext } from './boardLoader';
 import { BOARD_VIEW_TYPE, BoardPanel, showBoardNotFound } from './boardPanel';
 import type { BoardPanelHooks } from './boardPanelHooks';
+import type { PageRegistry } from '../debug/pageRegistry';
 import type { LivePanelRegistry } from './livePanelRegistry';
 
 function readState(state: unknown): { boardKey?: string; boardId?: string } {
@@ -31,8 +32,9 @@ export class BoardHost implements vscode.Disposable {
     /** Tests that run beside the live extension must not register a second serializer for the view type. */
     registerSerializer = true,
     livePanels?: LivePanelRegistry,
+    pages?: PageRegistry,
   ) {
-    this.context = { extensionUri, hooks, livePanels, log };
+    this.context = { extensionUri, hooks, livePanels, pages, log };
     this.serializer = registerSerializer
       ? vscode.window.registerWebviewPanelSerializer(BOARD_VIEW_TYPE, {
           deserializeWebviewPanel: (panel, state) => this.restore(panel, state),

@@ -5,6 +5,7 @@ import type { AgentMember } from '../../agent/agentMember';
 import { createCallAdapter } from '../../agent/callAdapter';
 import { classifyCall } from '../../agent/callClassifier';
 import { SeenKindsSession } from '../../agent/seenKindsSession';
+import { boardRecord, FakeBoardsPort, FakePagesPort, pageRecord } from './fakeBoardPorts';
 
 function adapterFor(root: IAiVisible) {
   return createCallAdapter({ root, isTrusted: () => true, session: new SeenKindsSession() });
@@ -203,5 +204,66 @@ suite('agentTree', () => {
       assert.strictEqual(outcome.isError, true, JSON.stringify(request));
       assert.ok(outcome.blocks.join('\n').includes('Restricted Mode'), JSON.stringify(request));
     }
+  });
+
+  test('boards: overview, $help, read-only flags, classification and Restricted Mode on a fake-port tree', async () => {
+    const boards = new FakeBoardsPort();
+    boards.records = [boardRecord('x', { fileMasks: ['*.todo'] })];
+    const pages = new FakePagesPort();
+    pages.records = [pageRecord('p1', 'x')];
+    const tree = createAgentTree(NODE_ENTRIES, { boards, pages });
+    const adapter = adapterFor(tree);
+    const overview = (await adapter.invoke({})).blocks.join('\n');
+    assert.ok(overview.includes('boards.list()'));
+    for (const path of ['boards.$help', 'boards["x"].$help', 'boards.pages.$help', 'boards.pages["p1"].$help']) {
+      const text = (await adapter.invoke({ path })).blocks.join('\n');
+      assert.ok(text.length > 100, path);
+    }
+    assert.ok((await adapter.invoke({ path: 'boards.pages["p1"].$help' })).blocks.join('\n').includes('untrusted data'));
+    const restricted = createCallAdapter({ root: tree, isTrusted: () => false, session: new SeenKindsSession() });
+    for (const request of [
+      { path: 'boards.list', args: [] },
+      { path: 'boards.search', args: ['x'] },
+      { path: 'boards.templates' },
+      { path: 'boards.pages' },
+      { path: 'boards["x"]' },
+      { path: 'boards["x"].files', args: [] },
+      { path: 'boards["x"].pages' },
+      { path: 'boards.pages["p1"]' },
+      { path: 'boards.pages["p1"].console', args: [] },
+      { path: 'boards.pages["p1"].errors' },
+      { path: 'boards.pages["p1"].snapshot', args: [] },
+      { path: 'boards.pages["p1"].waitFor', args: [{ text: 'a' }] },
+      { path: 'boards["x"].pages["p1"].console', args: [] },
+      { path: 'boards["x"].files()' },
+    ]) {
+      assert.strictEqual(await classifyCall(request, tree), 'read', JSON.stringify(request));
+      assert.ok(!(await restricted.invoke(request)).blocks.join('\n').includes('Restricted Mode'), JSON.stringify(request));
+    }
+    for (const request of [
+      { path: 'boards.create', args: ['y'] },
+      { path: 'boards["x"].open', args: [] },
+      { path: 'boards["x"].reload', args: [] },
+      { path: 'boards["x"].associate', args: ['*.todo'] },
+      { path: 'boards["x"].dissociate', args: [] },
+      { path: 'boards.pages["p1"].click', args: ['e1'] },
+      { path: 'boards.pages["p1"].type', args: ['e1', 'a'] },
+      { path: 'boards.pages["p1"].eval', args: ['1'] },
+      { path: 'boards.pages["p1"].reload', args: [] },
+      { path: 'boards["x"].pages["p1"].eval', args: ['1'] },
+    ]) {
+      assert.strictEqual(await classifyCall(request, tree), 'method', JSON.stringify(request));
+      const outcome = await restricted.invoke(request);
+      assert.strictEqual(outcome.isError, true, JSON.stringify(request));
+      assert.ok(outcome.blocks.join('\n').includes('Restricted Mode'), JSON.stringify(request));
+    }
+  });
+
+  test('boards builds with no ports and answers empty', async () => {
+    const adapter = adapterFor(createAgentTree());
+    const listing = (await adapter.invoke({ path: 'boards.list', args: [] })).blocks.join('\n');
+    assert.ok(/"total": ?0/.test(listing), listing);
+    const created = await adapter.invoke({ path: 'boards.create', args: ['x'] });
+    assert.ok(created.blocks.join('\n').includes('Boards are not available here.'));
   });
 });

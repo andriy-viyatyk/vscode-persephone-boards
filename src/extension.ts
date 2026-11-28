@@ -3,6 +3,9 @@ import { registerAssociationCommands } from './associations/associationCommands'
 import { createAssociationsGetter } from './associations/boardAssociationReader';
 import { createVsCodeAssociationStore } from './associations/editorAssociationsSettings';
 import { createAgentTree } from './agent/agentTree';
+import { createVsCodeBoardsPort } from './agent/vscode/boardsPort';
+import { createPageReloader } from './agent/vscode/pageReloader';
+import { createVsCodePagesPort } from './agent/vscode/pagesPort';
 import { disposeVsCodeTerminalsPort } from './agent/vscode/terminalsPort';
 import { createCallAdapter } from './agent/callAdapter';
 import { registerDevInvokeHook } from './chatTool/devInvokeHook';
@@ -20,6 +23,7 @@ import { BoardEditorChoices } from './host/boardEditorChoices';
 import { BoardEditorProvider, EDITOR_VIEW_TYPE } from './host/boardEditorProvider';
 import { BoardHost } from './host/boardHost';
 import { RETAIN_CONTEXT_WHEN_HIDDEN } from './host/boardLoader';
+import { PageRegistry } from './debug/pageRegistry';
 import { LivePanelRegistry } from './host/livePanelRegistry';
 import type { BoardPanelHooks } from './host/boardPanelHooks';
 import { registerOpenBoardCommand } from './host/openBoardCommand';
@@ -49,6 +53,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     log,
   });
   const livePanels = new LivePanelRegistry();
+  // Live board pages and their debug buffers; the agent reaches them through the boards node.
+  const pages = new PageRegistry();
   // Every process a board starts; its dispose (deactivation) kills them all, synchronously.
   const processes = new ProcessRegistry();
   // Setting values are per machine: never pass them to globalState.setKeysForSync.
@@ -75,24 +81,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       buildBootMeta({ themeKind: services.themeKind(), features: boardFeatures(host.kind, permissions.effective(entry), entry) }),
     ],
     networkAccess: (entry) => permissions.effective(entry).effective.network,
-    attach: (panel, entry, host) =>
-      attachBoardBridge(panel, entry, host, services, log, { processes, extensionVersion: String(context.extension.packageJSON.version) }),
+    attach: (panel, entry, host, page) =>
+      attachBoardBridge(panel, entry, host, services, log, {
+        processes,
+        extensionVersion: String(context.extension.packageJSON.version),
+        onBridgeError: page ? (info) => page.recordBridgeError(info) : undefined,
+      }),
   };
-  const host = new BoardHost(registry, context.extensionUri, log, hooks, true, livePanels);
+  const host = new BoardHost(registry, context.extensionUri, log, hooks, true, livePanels, pages);
   const associationStore = createVsCodeAssociationStore();
   const associationsGetter = createAssociationsGetter(associationStore);
+  const editorChoices = new BoardEditorChoices(context.workspaceState);
   const editorProvider = new BoardEditorProvider({
     registry,
     extensionUri: context.extensionUri,
     log,
     hooks,
-    choices: new BoardEditorChoices(context.workspaceState),
+    choices: editorChoices,
     associations: associationsGetter,
     livePanels,
+    pages,
   });
   context.subscriptions.push(
     log,
     processes,
+    pages,
     settings,
     settingsPages,
     permissions,
@@ -120,12 +133,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // Slot choices and context keys do not depend on the registry: apply them before the first scan.
   const slots = await registerSlotViews({
     registry,
-    context: { extensionUri: context.extensionUri, hooks, livePanels, log },
+    context: { extensionUri: context.extensionUri, hooks, livePanels, pages, log },
     workspaceState: context.workspaceState,
   });
   context.subscriptions.push(slots, ...registerSlotCommands(slots, registry), ...registerSettingsPageCommands(settingsPages, registry, slots));
   const trust = createVsCodeTrustState();
-  const agentRoot = createAgentTree();
+  const pageReloader = createPageReloader({ pages, registry, host });
+  const agentRoot = createAgentTree(undefined, {
+    boards: createVsCodeBoardsPort({
+      registry,
+      host,
+      pages,
+      permissions,
+      slots,
+      associations: { store: associationStore, current: associationsGetter },
+      choices: editorChoices,
+      extensionUri: context.extensionUri,
+      locations: {
+        workspace: () => vscode.workspace.workspaceFolders?.[0]?.uri,
+        user: () => vscode.Uri.joinPath(context.globalStorageUri, 'boards'),
+      },
+      reloader: pageReloader,
+    }),
+    pages: createVsCodePagesPort({ pages, reloader: pageReloader }),
+  });
   const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession() });
   context.subscriptions.push(
     registerPersephoneCallTool(callAdapter, agentRoot, () => trust.isTrusted()),

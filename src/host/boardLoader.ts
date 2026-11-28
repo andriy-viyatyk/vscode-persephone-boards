@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
+import type { PageRegistry } from '../debug/pageRegistry';
 import type { LivePanelRegistry } from './livePanelRegistry';
 import { buildBoardDocument, errorPage, escapeHtml } from './boardHtml';
 import type { BoardHostContext, BoardPanelHooks } from './boardPanelHooks';
@@ -13,6 +15,8 @@ export interface BoardPanelContext {
   hooks?: BoardPanelHooks;
   /** Live panels, so a permission change can reload the affected ones. */
   livePanels?: LivePanelRegistry;
+  /** Live pages for the debug channel (US-027). */
+  pages?: PageRegistry;
   log: { warn(message: string): void };
 }
 
@@ -61,6 +65,8 @@ export async function loadBoardHtml(
     extra: [
       `<meta name="board-key" content="${escapeHtml(entry.key)}">`,
       `<meta name="board-id" content="${escapeHtml(entry.id)}">`,
+      // Unique per build: VS Code ignores an assignment of identical html, and every build must restart the page.
+      `<meta name="board-load" content="${randomBytes(8).toString('hex')}">`,
       ...(context.hooks?.headFragments?.(entry, host) ?? []),
     ],
   });

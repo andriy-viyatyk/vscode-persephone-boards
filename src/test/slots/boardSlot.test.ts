@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../../board/boardEntry';
 import type { BoardPanelHooks } from '../../host/boardPanelHooks';
+import { PageRegistry } from '../../debug/pageRegistry';
 import { LivePanelRegistry } from '../../host/livePanelRegistry';
 import { BoardSlot } from '../../slots/boardSlot';
 import { SlotChoices } from '../../slots/slotChoices';
@@ -52,6 +53,7 @@ function setup(entries: BoardEntry[], memento = new FakeMemento(), focused = tru
     },
   };
   const livePanels = new LivePanelRegistry();
+  const pages = new PageRegistry();
   const choices = new SlotChoices(memento);
   const contextKeys = new SlotContext((key, value) => void keys.set(key, value));
   const slot = (definition = SIDEBAR1) =>
@@ -59,10 +61,10 @@ function setup(entries: BoardEntry[], memento = new FakeMemento(), focused = tru
       registry,
       choices,
       contextKeys,
-      context: { extensionUri, hooks, livePanels, log: { warn: () => undefined } },
+      context: { extensionUri, hooks, livePanels, pages, log: { warn: () => undefined } },
       isFocused: () => focused,
     });
-  return { registry, keys, modes, attached, detached, livePanels, choices, slot, memento };
+  return { registry, keys, modes, attached, detached, livePanels, pages, choices, slot, memento };
 }
 
 suite('BoardSlot', () => {
@@ -119,6 +121,27 @@ suite('BoardSlot', () => {
     await focusedSlot.idle();
     assert.deepStrictEqual(focusedEnv.modes, ['ask-again', 'ask']);
     focusedSlot.dispose();
+  });
+
+  test('a resolved view registers a view page; hiding removes it; resolving again yields a new id', async () => {
+    const env = setup([a]);
+    const slot = env.slot();
+    await slot.assign(a);
+    const view = new FakeWebviewView();
+    slot.resolveWebviewView(view.asView());
+    await slot.idle();
+    assert.deepStrictEqual(
+      env.pages.list().map((page) => [page.id, page.kind, page.slot]),
+      [['p1', 'view', SIDEBAR1.id]],
+    );
+    view.hide();
+    assert.strictEqual(env.pages.list().length, 0);
+    const second = new FakeWebviewView();
+    slot.resolveWebviewView(second.asView());
+    await slot.idle();
+    assert.deepStrictEqual(env.pages.list().map((page) => page.id), ['p2']);
+    slot.dispose();
+    assert.strictEqual(env.pages.list().length, 0);
   });
 
   test('clear disposes the session, blanks the page, drops the key and the stored choice', async () => {

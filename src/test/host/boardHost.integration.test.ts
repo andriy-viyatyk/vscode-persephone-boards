@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { BoardLogger } from '../../board/boardEntry';
 import { BoardRegistry } from '../../board/boardRegistry';
+import { PageRegistry } from '../../debug/pageRegistry';
 import { BoardHost } from '../../host/boardHost';
 import { BOARD_VIEW_TYPE } from '../../host/boardPanel';
 import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
@@ -22,6 +23,7 @@ function boardTabs(): vscode.Tab[] {
 suite('BoardHost integration', () => {
   let registry: BoardRegistry;
   let host: BoardHost;
+  let pages: PageRegistry;
   let globalDir: string;
 
   suiteSetup(async () => {
@@ -31,7 +33,8 @@ suite('BoardHost integration', () => {
     const extension = vscode.extensions.getExtension('andriy-viyatyk.persephone-boards');
     assert.ok(extension);
     // A second host is fine only when the extension's own serializer is not registered for this viewType.
-    host = new BoardHost(registry, extension.extensionUri, log, undefined, false);
+    pages = new PageRegistry();
+    host = new BoardHost(registry, extension.extensionUri, log, undefined, false, undefined, pages);
   });
 
   suiteTeardown(async () => {
@@ -72,6 +75,18 @@ suite('BoardHost integration', () => {
     assert.ok(reopened);
     assert.strictEqual(boardTabs().length, 1);
     reopened.dispose();
+  });
+
+  test('a tab registers a tab page that goes away with the panel', async () => {
+    const entry = entryNamed('Fixture Basic');
+    const board = await host.open(entry);
+    assert.ok(board);
+    const [page] = pages.forBoard(entry.key);
+    assert.ok(page);
+    assert.strictEqual(page.kind, 'tab');
+    assert.strictEqual(page.file, undefined);
+    board.dispose();
+    assert.strictEqual(pages.forBoard(entry.key).length, 0);
   });
 
   test('invalid and index-less entries open no tab', async () => {

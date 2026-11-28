@@ -2,6 +2,8 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import type { BoardHostContext, BoardPanelHooks } from '../../host/boardPanelHooks';
 import { BoardWebviewSession } from '../../host/boardWebviewSession';
+import type { LivePage } from '../../debug/livePage';
+import { PageRegistry } from '../../debug/pageRegistry';
 import { LivePanelRegistry } from '../../host/livePanelRegistry';
 import { FakeWebview, boardEntryAt, makeBoardFolder } from '../helpers/fakeWebview';
 
@@ -14,7 +16,9 @@ suite('BoardWebviewSession', () => {
   function setup(options: { beforeLoad?: BoardPanelHooks['beforeLoad'] } = {}) {
     const webview = new FakeWebview();
     const livePanels = new LivePanelRegistry();
-    const seen = { attachHosts: [] as BoardHostContext[], beforeLoad: [] as BoardHostContext[], heads: [] as BoardHostContext[], attachDisposed: 0 };
+    const pages = new PageRegistry();
+    const visibility = { visible: true };
+    const seen = { attachPages: [] as unknown[], attachHosts: [] as BoardHostContext[], beforeLoad: [] as BoardHostContext[], heads: [] as BoardHostContext[], attachDisposed: 0 };
     const hooks: BoardPanelHooks = {
       beforeLoad: async (_entry, host) => {
         seen.beforeLoad.push(host);
@@ -24,7 +28,8 @@ suite('BoardWebviewSession', () => {
         seen.heads.push(host);
         return [];
       },
-      attach: (_target, _entry, host) => {
+      attach: (_target, _entry, host, page) => {
+        seen.attachPages.push(page);
         seen.attachHosts.push(host);
         return { dispose: () => void seen.attachDisposed++ };
       },
@@ -32,11 +37,12 @@ suite('BoardWebviewSession', () => {
     const session = new BoardWebviewSession({
       webview: webview as unknown as vscode.Webview,
       entry,
-      context: { extensionUri, hooks, livePanels, log },
+      context: { extensionUri, hooks, livePanels, pages, log },
       host: (mode) => ({ kind: 'view', slot: 'sidebar1', mode }),
       initialMode: 'ask-again',
+      visibility,
     });
-    return { webview, livePanels, seen, session };
+    return { webview, livePanels, pages, visibility, seen, session };
   }
 
   test('first reload shows the waiting page while beforeLoad is pending, then the board', async () => {
@@ -99,5 +105,54 @@ suite('BoardWebviewSession', () => {
     await livePanels.reloadWhere((candidate) => candidate.id === 'board-a', 'silent');
     assert.strictEqual(webview.htmlHistory.length, count + 1);
     session.dispose();
+  });
+
+  test('the session registers a page of the host kind, with slot and visibility; attach receives it', () => {
+    const { pages, visibility, seen, session } = setup();
+    const [page] = pages.list();
+    assert.ok(page);
+    assert.strictEqual(page.kind, 'view');
+    assert.strictEqual(page.slot, 'sidebar1');
+    assert.strictEqual(page.entry, entry);
+    assert.strictEqual(page.file, undefined);
+    assert.strictEqual(page.visible, true);
+    visibility.visible = false;
+    assert.strictEqual(page.visible, false);
+    assert.strictEqual(seen.attachPages[0], page as LivePage);
+    session.dispose();
+  });
+
+  test('noteReload happens at the html assignment, not while beforeLoad is pending', async () => {
+    let release: () => void = () => undefined;
+    let hold = true;
+    const { webview, pages, session } = setup({
+      beforeLoad: () => (hold ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve()),
+    });
+    const [page] = pages.list();
+    const notes: number[] = [];
+    const original = page.noteReload.bind(page);
+    page.noteReload = () => {
+      notes.push(webview.htmlHistory.length);
+      original();
+    };
+    const loading = session.reload();
+    assert.deepStrictEqual(notes, []);
+    hold = false;
+    release();
+    await loading;
+    assert.deepStrictEqual(notes, [1]); // only the waiting page was assigned so far
+    assert.strictEqual(webview.htmlHistory.length, 2);
+    await session.reload(); // every build restarts the page, so every assignment is noted
+    assert.deepStrictEqual(notes, [1, 2]);
+    session.dispose();
+  });
+
+  test('dispose removes the page from the registry', async () => {
+    const { pages, session } = setup();
+    await session.reload();
+    assert.strictEqual(pages.list().length, 1);
+    session.dispose();
+    assert.strictEqual(pages.list().length, 0);
+    assert.strictEqual(pages.wasClosed('p1'), true);
   });
 });

@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { BoardEntry, BoardLogger } from '../../board/boardEntry';
 import { BoardRegistry } from '../../board/boardRegistry';
+import { PageRegistry } from '../../debug/pageRegistry';
 import { BoardEditorChoices } from '../../host/boardEditorChoices';
 import { BoardEditorProvider, EDITOR_VIEW_TYPE } from '../../host/boardEditorProvider';
 import { BoardHost } from '../../host/boardHost';
@@ -47,7 +48,11 @@ suite('BoardEditorProvider integration', () => {
 
   const fixtureUri = (name: string) => vscode.Uri.file(path.join(FILES, name));
 
-  function makeProvider(registryToUse: BoardRegistry, pick?: (candidates: readonly BoardEntry[]) => BoardEntry | undefined) {
+  function makeProvider(
+    registryToUse: BoardRegistry,
+    pick?: (candidates: readonly BoardEntry[]) => BoardEntry | undefined,
+    pages?: PageRegistry,
+  ) {
     const picks: (readonly BoardEntry[])[] = [];
     const provider = new BoardEditorProvider({
       registry: registryToUse,
@@ -55,6 +60,7 @@ suite('BoardEditorProvider integration', () => {
       log: noLog,
       hooks,
       choices: new BoardEditorChoices(new FakeMemento()),
+      pages,
       pickBoard: (candidates) => {
         picks.push(candidates);
         return Promise.resolve(pick?.(candidates));
@@ -109,6 +115,23 @@ suite('BoardEditorProvider integration', () => {
     assert.strictEqual(hookCalls.disposed, 0);
     panel.dispose();
     assert.strictEqual(hookCalls.disposed, 1);
+  });
+
+  test('an editor registers an editor page with the document URI and visibility; closing the editor removes it', async () => {
+    const pages = new PageRegistry();
+    const { provider } = makeProvider(registry, undefined, pages);
+    const uri = fixtureUri('sample.fixture');
+    const panel = await resolve(provider, uri);
+    const [page] = pages.list();
+    assert.ok(page);
+    assert.strictEqual(page.kind, 'editor');
+    assert.strictEqual(page.file?.toString(), uri.toString());
+    assert.strictEqual(page.entry.name, 'Fixture Text');
+    assert.strictEqual(typeof page.visible, 'boolean');
+    panel.dispose();
+    assert.strictEqual(pages.list().length, 0);
+    assert.strictEqual(page.visible, false, 'a disposed webview reads as not visible');
+    pages.dispose();
   });
 
   test('editor panels are not tracked by BoardHost', async () => {

@@ -201,6 +201,7 @@ export class BoardSlot implements vscode.WebviewViewProvider, vscode.Disposable 
       context: this.deps.context,
       host: (hostMode) => ({ kind: 'view', slot: this.definition.id, mode: hostMode }),
       initialMode: mode,
+      visibility: view,
     });
     this.session = session;
     await session.reload();

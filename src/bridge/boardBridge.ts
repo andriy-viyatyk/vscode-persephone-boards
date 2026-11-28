@@ -8,6 +8,7 @@ import {
   BridgeFailure,
   isRequest,
   type BridgeError,
+  type BridgeErrorCode,
   type BridgeEvent,
   type BridgeRequest,
   type BridgeResponse,
@@ -26,9 +27,18 @@ export interface BridgeLog {
   debug?(message: string): void;
 }
 
+/** A failed bridge call as the debug buffer records it. Never carries params or results (file content, secrets). */
+export interface BridgeErrorInfo {
+  method: string;
+  code: BridgeErrorCode;
+  message: string;
+}
+
 export interface BoardBridgeHooks {
   /** Called synchronously when the page sends `hello` (a new page load in this panel). */
   onPageStart?(): void;
+  /** Called with every error answer, with the same code and message the page receives. */
+  onError?(info: BridgeErrorInfo): void;
 }
 
 export class BoardBridge implements vscode.Disposable {
@@ -68,7 +78,13 @@ export class BoardBridge implements vscode.Disposable {
     try {
       response = { channel: BRIDGE_CHANNEL, v: BRIDGE_PROTOCOL_VERSION, id: request.id, result: await this.dispatch(request) };
     } catch (error) {
-      response = { channel: BRIDGE_CHANNEL, v: BRIDGE_PROTOCOL_VERSION, id: request.id, error: this.toBridgeError(request, error) };
+      const bridgeError = this.toBridgeError(request, error);
+      response = { channel: BRIDGE_CHANNEL, v: BRIDGE_PROTOCOL_VERSION, id: request.id, error: bridgeError };
+      try {
+        this.hooks.onError?.({ method: request.method, code: bridgeError.code, message: bridgeError.message });
+      } catch {
+        // a failing observer must not stop the answer
+      }
     }
     this.send(response);
   }

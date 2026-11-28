@@ -4,6 +4,7 @@ import type { BoardEntry } from '../board/boardEntry';
 import type { BoardRegistry } from '../board/boardRegistry';
 import { resolveBoardForFile, type EditorAssociations } from '../board/boardResolution';
 import type { EnsureMode } from '../permissions/permissionService';
+import type { PageRegistry } from '../debug/pageRegistry';
 import type { BoardEditorChoices } from './boardEditorChoices';
 import { errorPage } from './boardHtml';
 import { boardWebviewOptions, loadBoardHtml, type BoardPanelContext } from './boardLoader';
@@ -36,6 +37,8 @@ export interface BoardEditorProviderOptions {
   pickBoard?: PickBoard;
   /** Live panels, so a permission change can reload the affected ones. */
   livePanels?: LivePanelRegistry;
+  /** Live pages for the debug channel. */
+  pages?: PageRegistry;
 }
 
 /** Hosts one board in one custom text editor tab. Panels are owned by VS Code, not tracked by `BoardHost`. */
@@ -43,7 +46,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly context: BoardPanelContext;
 
   constructor(private readonly options: BoardEditorProviderOptions) {
-    this.context = { extensionUri: options.extensionUri, hooks: options.hooks, livePanels: options.livePanels, log: options.log };
+    this.context = { extensionUri: options.extensionUri, hooks: options.hooks, livePanels: options.livePanels, pages: options.pages, log: options.log };
   }
 
   async resolveCustomTextEditor(
@@ -89,10 +92,19 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       return;
     }
     panel.webview.options = boardWebviewOptions(entry, this.context.extensionUri);
-    const attached = this.context.hooks?.attach?.(panel, entry, { kind: 'editor', document });
+    const page = this.context.pages?.register({
+      entry,
+      kind: 'editor',
+      file: document.uri,
+      webview: panel.webview,
+      visibility: panel,
+      reload: (mode) => loadInto(mode ?? 'ask'),
+    });
+    const attached = this.context.hooks?.attach?.(panel, entry, { kind: 'editor', document }, page);
     const loadInto = async (mode: EnsureMode): Promise<void> => {
       const { html } = await loadBoardHtml(panel.webview, entry, this.context, { kind: 'editor', document, mode });
       if (!disposed) {
+        page?.noteReload();
         panel.webview.html = html;
       }
     };
@@ -100,6 +112,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     panel.onDidDispose(() => {
       registration?.dispose();
       attached?.dispose();
+      page?.dispose();
     });
     // A restored editor resolves like a user open; while the window is unfocused it must not raise a modal.
     await loadInto(vscode.window.state.focused ? 'ask' : 'toast');

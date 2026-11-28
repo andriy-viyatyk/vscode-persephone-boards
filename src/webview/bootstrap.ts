@@ -4,6 +4,9 @@ import { BOARD_API_GLOBAL, FALLBACK_BOOT, createBoardApi, parseBootContext } fro
 import { BridgeClient } from './bridgeClient';
 import { themeKindFromClasses } from './themeKind';
 import { createBodyThemeSource } from './themeWatcher';
+import { installDebugPage } from './debugPage';
+import { createPageCommands } from './pageCommands';
+import { createPageDomEnv } from './pageDomEnv';
 
 function readMeta(name: string): string {
   return document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') ?? '';
@@ -52,7 +55,39 @@ function installBridge(): void {
   );
 }
 
+/** Console / error capture for `board-debug`; must run before anything else so nothing the page does is missed. */
+function installDebug(): void {
+  try {
+    // Page commands (US-028) share the debug channel; a failure here must not stop capture either.
+    let commands: ReturnType<typeof createPageCommands> | undefined;
+    try {
+      commands = createPageCommands(createPageDomEnv());
+    } catch {
+      commands = undefined;
+    }
+    installDebugPage(
+      {
+        target: window,
+        console,
+        post: (message) => vscodeApi.postMessage(message),
+        timers: {
+          setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+          clearTimeout: (handle) => window.clearTimeout(handle as number),
+        },
+        now: () => Date.now(),
+        random: () => Math.random(),
+        describePage: () => ({ readyState: document.readyState, visibility: document.visibilityState }),
+      },
+      commands ? { commands: commands.handlers, ignoreError: commands.ignoreError } : {},
+    );
+  } catch {
+    // Capture is best effort: it must never stop the bridge from installing.
+  }
+}
+
 function main(): void {
+  // 0. Debug capture (US-027).
+  installDebug();
   // 1. Tell the host which board this document is (restored after a window reload).
   vscodeApi.setState({ boardKey: readMeta('board-key'), boardId: readMeta('board-id') });
   // 2. In-page anchors.

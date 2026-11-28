@@ -2,7 +2,7 @@ import type * as childProcess from 'node:child_process';
 import * as nodeFs from 'node:fs/promises';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
-import { BoardBridge, type BridgeLog } from '../bridge/boardBridge';
+import { BoardBridge, type BridgeErrorInfo, type BridgeLog } from '../bridge/boardBridge';
 import { BoardDocumentSync } from '../bridge/boardDocumentSync';
 import { boardFeatures } from '../bridge/bootContext';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../bridge/bridgeMethods';
@@ -45,6 +45,8 @@ export interface AttachOptions {
   extensionVersion?: string;
   /** Test seam for `network.fetch`: a replacement `lookup` and the proxy hint. */
   network?: { lookup?: LookupFunction; proxyHint?: () => boolean };
+  /** Receives every failed bridge call of this page (the debug buffer; `extension.ts` passes it). */
+  onBridgeError?: (info: BridgeErrorInfo) => void;
 }
 
 /** A proxy looks configured: the `http.proxy` setting or a proxy environment variable. */
@@ -155,6 +157,7 @@ export function attachBoardBridge(
   };
   // A new page has no run handles: whatever the old page started is killed (and reports nothing).
   const hooks = {
+    onError: options.onBridgeError,
     onPageStart: () => {
       boardFs?.dropWatches();
       execute?.killAll('page reload', { silent: true });

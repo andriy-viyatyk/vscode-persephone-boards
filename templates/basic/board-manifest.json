@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "{{name}}",
+  "description": "A board with a saved counter and the current theme kind.",
+  "author": "local",
+  "version": "0.1.0",
+  "permissions": {}
+}

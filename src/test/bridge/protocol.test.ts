@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { BOARD_FEATURES, BRIDGE_API_VERSION, isBoardFeature, isEvent, isRequest, isResponse } from '../../bridge/protocol';
+import { BOARD_FEATURES, BRIDGE_API_VERSION, BRIDGE_CHANNEL, isBoardFeature, isEvent, isRequest, isResponse } from '../../bridge/protocol';
 
 const base = { channel: 'board', v: 1 };
 
@@ -20,6 +20,7 @@ suite('protocol', () => {
 
   test('version 0.4.0 registers the settings, fs and execute features', () => {
     assert.strictEqual(BRIDGE_API_VERSION, '0.4.0');
+    assert.strictEqual(BRIDGE_CHANNEL, 'board'); // the debug channel is a separate one (US-027)
     assert.ok(isBoardFeature('settings'));
     assert.ok(isBoardFeature('fs'));
     assert.ok(isBoardFeature('execute'));

@@ -11,6 +11,11 @@ export class FakeWebview {
   options: vscode.WebviewOptions = {};
   readonly cspSource = 'fake-csp';
   private current = '';
+  /** The debug channel subscribes here; nothing is ever sent by this double. */
+  readonly onDidReceiveMessage: vscode.Event<unknown> = () => ({ dispose: () => undefined });
+  async postMessage(): Promise<boolean> {
+    return true;
+  }
   get html(): string {
     return this.current;
   }

@@ -3,6 +3,7 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import type { BoardEntry } from '../board/boardEntry';
+import type { LivePage } from '../debug/livePage';
 import type { EnsureMode } from '../permissions/permissionService';
 import { waitingPage } from './boardHtml';
 import { loadBoardHtml, type BoardPanelContext } from './boardLoader';
@@ -18,12 +19,15 @@ export interface BoardWebviewSessionOptions {
   attachTarget?: { readonly webview: vscode.Webview };
   /** The permission mode of the first page build; later builds default to `ask`. */
   initialMode?: EnsureMode;
+  /** The panel or view that owns the webview, for the page's `visible` (read on demand). */
+  visibility?: { readonly visible: boolean };
 }
 
 export class BoardWebviewSession implements vscode.Disposable {
   private readonly webview: vscode.Webview;
   private readonly attached: vscode.Disposable | undefined;
   private readonly registration: vscode.Disposable | undefined;
+  private readonly page: LivePage | undefined;
   private readonly disposeEmitter = new vscode.EventEmitter<void>();
   private disposed = false;
   private nextMode: EnsureMode;
@@ -37,7 +41,17 @@ export class BoardWebviewSession implements vscode.Disposable {
     this.entry = options.entry;
     this.nextMode = options.initialMode ?? 'ask';
     const { context, entry } = options;
-    this.attached = context.hooks?.attach?.(options.attachTarget ?? { webview: this.webview }, entry, options.host(this.nextMode));
+    const hostContext = options.host(this.nextMode);
+    this.page = context.pages?.register({
+      entry,
+      kind: hostContext.kind,
+      file: hostContext.kind === 'editor' ? hostContext.document.uri : undefined,
+      slot: hostContext.kind === 'view' ? hostContext.slot : undefined,
+      webview: this.webview,
+      visibility: options.visibility,
+      reload: (mode) => this.reload(mode),
+    });
+    this.attached = context.hooks?.attach?.(options.attachTarget ?? { webview: this.webview }, entry, hostContext, this.page);
     this.registration = context.livePanels?.register(entry, (mode) => this.reload(mode));
   }
 
@@ -59,6 +73,7 @@ export class BoardWebviewSession implements vscode.Disposable {
     }
     const { html } = await loadBoardHtml(this.webview, this.entry, this.options.context, host);
     if (!this.disposed) {
+      this.page?.noteReload();
       this.webview.html = html;
     }
   }
@@ -71,6 +86,7 @@ export class BoardWebviewSession implements vscode.Disposable {
     this.disposed = true;
     this.registration?.dispose();
     this.attached?.dispose();
+    this.page?.dispose();
     this.disposeEmitter.fire();
     this.disposeEmitter.dispose();
   }

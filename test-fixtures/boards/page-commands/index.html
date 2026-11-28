@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>Page Commands</title>
+<style>
+body{background:var(--vscode-editor-background);color:var(--vscode-foreground)}
+#pointer{cursor:pointer;padding:4px;border:1px solid}
+#invisible{visibility:hidden}
+#nodisplay{display:none}
+#zero{width:0;height:0;padding:0;border:0;overflow:hidden}
+</style>
+<script>
+// Counters the integration test reads through `eval`: the page replaces these globals with working wrappers that
+// count their uses. The page commands must not use the replaced versions (they use intrinsics captured at install).
+var RealPromise = Promise;
+var realStringify = JSON.stringify;
+var realIsArray = Array.isArray;
+var realQuerySelector = document.querySelector;
+window.__uses = { promise: 0, stringify: 0, isArray: 0, querySelector: 0 };
+// Count only calls whose direct caller is the bootstrap bundle and which run under a page-command function (unminified
+// test build); the bridge client and VS Code's own handlers (focus, click) legitimately use these too.
+function fromBootstrap() {
+  var stack = new Error().stack;
+  var caller = stack.split(String.fromCharCode(10))[2] || '';
+  return caller.indexOf('bootstrap.js') >= 0 && /takeSnapshot|clickTarget|typeInto|startWait|createEvalRunner|runThunk|shapeResult|resolveTarget|formatArgs|createPageDomEnv/.test(stack);
+}
+window.sleep = function (ms) { return new RealPromise(function (resolve) { setTimeout(resolve, ms); }); };
+window.Promise = class HijackedPromise extends RealPromise {
+  constructor(executor) { if (fromBootstrap()) { window.__uses.promise++; } super(executor); }
+};
+JSON.stringify = function () { if (fromBootstrap()) { window.__uses.stringify++; } return realStringify.apply(this, arguments); };
+Array.isArray = function (value) { if (fromBootstrap()) { window.__uses.isArray++; } return realIsArray(value); };
+document.querySelector = function (selector) { if (fromBootstrap()) { window.__uses.querySelector++; } return realQuerySelector.call(document, selector); };
+</script>
+</head>
+<body>
+<h1>Page Commands</h1>
+<p>Count: <span id="count">0</span></p>
+<button id="inc">Increment</button>
+<div id="pointer">Pointer target</div>
+<p>Pointer count: <span id="pcount">0</span></p>
+<form id="f">
+  <label>Name <input id="name" type="text" placeholder="your name"></label>
+  <button type="submit" id="send">Send</button>
+</form>
+<p>Events: <span id="events"></span></p>
+<p>Submitted: <span id="submitted"></span></p>
+<label><input id="agree" type="checkbox"> I agree</label>
+<label for="color">Color</label>
+<select id="color"><option value="r">Red</option><option value="g">Green</option><option value="b">Blue</option></select>
+<p>Color value: <span id="colorvalue"></span></p>
+<a id="inpage" href="#section">In page</a>
+<a id="ext" href="https://example.invalid/">External</a>
+<button id="dis" disabled>Disabled one</button>
+<button id="removable">Removable</button>
+<input id="pw" type="password" aria-label="Password" value="hunter2">
+<p hidden>hidden-attr</p>
+<p aria-hidden="true">hidden-aria</p>
+<p id="nodisplay">hidden-display</p>
+<p id="invisible">hidden-visibility</p>
+<button id="zero">hidden-zero</button>
+<input type="hidden" id="hid" value="hidden-input">
+<iframe srcdoc="<p>frame text</p>" title="inner"></iframe>
+<div id="section">Section</div>
+<script>
+var events = [];
+function note(text) { events.push(text); document.getElementById('events').textContent = events.join(','); }
+var count = 0;
+document.getElementById('inc').addEventListener('click', function () {
+  count++;
+  document.getElementById('count').textContent = String(count);
+});
+var pcount = 0;
+document.getElementById('pointer').addEventListener('click', function () {
+  pcount++;
+  document.getElementById('pcount').textContent = String(pcount);
+});
+var nameInput = document.getElementById('name');
+nameInput.addEventListener('input', function () { note('input'); });
+nameInput.addEventListener('change', function () { note('change'); });
+document.getElementById('f').addEventListener('submit', function (event) {
+  event.preventDefault();
+  document.getElementById('submitted').textContent = nameInput.value;
+});
+document.getElementById('color').addEventListener('change', function (event) {
+  document.getElementById('colorvalue').textContent = event.target.value;
+});
+setTimeout(function () {
+  var late = document.createElement('p');
+  late.id = 'late';
+  late.textContent = 'Arrived late';
+  document.body.appendChild(late);
+}, 300);
+</script>
+</body></html>

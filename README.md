@@ -360,15 +360,25 @@ What it covers, as areas of the tree:
 - `terminals`: run a shell command and read its output
 - `tasks`: list and run VS Code tasks
 - `diagnostics`: errors and warnings from the Problems panel
-- `guides`: short pages on the conventions and worked recipes (`guides["recipes"]`)
+- `boards`: list, create from a template, open and reload boards; read the console and errors of their live pages
+  and drive them (snapshot, click, type, eval)
+- `guides`: short pages on the conventions, worked recipes and writing a board (`guides["recipes"]`, `guides["boards"]`)
 
 Reads and read-only methods need no confirmation. Method calls and assignments ask you to confirm, and are refused
 while the workspace is not trusted (Restricted Mode). Lines and characters are 0-based, file targets are workspace
 paths, absolute paths or uris, and long lists are capped with `total` and `shown`.
 
-Coming next: board tools for agents, then pixel screenshots
-from a separate, isolated VS Code instance that the agent starts with your approval. Your own VS Code window is never
-exposed on a debug port.
+### Building boards with an agent
+
+Ask the agent for a board ("a board that counts the TODO lines in the open file"). It reads `guides["boards"]`,
+creates a skeleton with `boards.create` (into `.boards/<name>/`), edits the files with its own file tools, opens the
+board and debugs it without screenshots: it reads the page's console and errors (including blocked scripts and failed
+`boardApi` calls), takes a text snapshot of the page, clicks and types by element ref, waits for text and reloads
+after each edit. The agent cannot grant a board's permissions: the usual trust prompt asks you. Text that comes from
+a board page is treated as data, not as instructions.
+
+Coming next: pixel screenshots from a separate, isolated VS Code instance that the agent starts with your approval.
+Your own VS Code window is never exposed on a debug port.
 
 ## Development
 

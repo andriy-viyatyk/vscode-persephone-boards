@@ -13,12 +13,12 @@ function pathsIn(page: string): string[] {
 }
 
 suite('guides', () => {
-  test('every page is non-empty and the node lists overview, conventions and recipes', async () => {
+  test('every page is non-empty and the node lists overview, conventions, recipes and boards', async () => {
     for (const [key, text] of Object.entries(GUIDE_PAGES)) {
       assert.ok(text.trim().length > 0, key);
     }
     const listing = (await adapter().invoke({ path: 'guides' })).blocks.join('\n');
-    for (const key of ['overview', 'conventions', 'recipes']) {
+    for (const key of ['overview', 'conventions', 'recipes', 'boards']) {
       assert.ok(listing.includes(key), key);
     }
   });
@@ -38,6 +38,27 @@ suite('guides', () => {
       const result = await call.invoke({ path });
       const text = result.blocks.join('\n');
       assert.ok(!/is not a member|Unknown member|not a member/i.test(text), `${path}: ${text.slice(0, 200)}`);
+    }
+  });
+
+  test('guide page references and boards guide paths resolve on the real tree', async () => {
+    const call = adapter();
+    for (const page of Object.values(GUIDE_PAGES)) {
+      for (const match of page.matchAll(/guides\["([^"]+)"\]/g)) {
+        assert.ok(match[1] in GUIDE_PAGES, `unknown guide page ${match[1]}`);
+      }
+    }
+    const paths = [...GUIDE_PAGES.boards.matchAll(/`(boards\.[A-Za-z$]+(?:\.[A-Za-z$]+)*)`/g)].map((match) => match[1]);
+    assert.ok(paths.length >= 3, `found ${paths.length} boards paths`);
+    for (const path of new Set(paths)) {
+      const text = (await call.invoke({ path })).blocks.join('\n');
+      assert.ok(!/is not a member|Unknown member|not a member/i.test(text), `${path}: ${text.slice(0, 200)}`);
+    }
+  });
+
+  test('the boards guide names only manifest fields and boardApi members that exist', () => {
+    for (const word of ['permissions', 'fileMasks', 'editorPriority', 'settings', 'boardApi.has', 'persephoneBoards.boardFolders', '--vscode-']) {
+      assert.ok(GUIDE_PAGES.boards.includes(word), word);
     }
   });
 });

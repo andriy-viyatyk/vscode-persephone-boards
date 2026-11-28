@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "{{name}}",
+  "description": "A small saved checklist for a sidebar or panel view.",
+  "author": "local",
+  "version": "0.1.0",
+  "permissions": {}
+}

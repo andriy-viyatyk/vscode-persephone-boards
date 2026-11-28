@@ -2,6 +2,14 @@
 
 Completed epics with their task lists, newest first.
 
+## 2026-11-28
+
+- **EPIC-006** — [Agent Board Workflow](EPIC-006.md)
+  - [x] US-027: [Debug channel and live page registry](../tasks/US-027-debug-channel/README.md)
+  - [x] US-028: [Page commands (`snapshot`, `click`, `type`, `eval`, `waitFor`)](../tasks/US-028-page-commands/README.md)
+  - [x] US-029: [`boards` node and templates](../tasks/US-029-boards-node/README.md)
+  - [x] US-030: [Board guides, README section and exit check](../tasks/US-030-board-guides-exit/README.md)
+
 ## 2026-11-27
 
 - **EPIC-005** — [Agent `call` in VS Code Chat](EPIC-005.md)

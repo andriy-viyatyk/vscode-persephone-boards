@@ -149,6 +149,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
   split editor and runs a task.
 
 ### Phase 5 — Agent board workflow
+**Done:** [EPIC-006](epics/EPIC-006.md) (the `boards` area, a debug channel into live board pages, page commands, board guides), completed 2026-11-28.
 - `boards` node: create from template, open, reload, associate file type, read console/errors,
   DOM snapshot, click/type/eval via `BoardDebugChannel`.
 - Agent-facing guides (how to write a board for VS Code).

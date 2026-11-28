@@ -187,6 +187,57 @@ suite('BoardBridge dispatcher', () => {
     assert.ok(warnings.some((w) => w.includes('secret path')));
   });
 
+  test('onError receives the code and message of every error answer, never the params, and nothing on success', async () => {
+    const errors: unknown[] = [];
+    const order: string[] = [];
+    const guarded: BridgeMethod = { name: 'secret', requires: 'execute', handler: () => 'ran' };
+    const boom: BridgeMethod = {
+      name: 'boom',
+      handler: () => {
+        throw new Error('hidden detail');
+      },
+    };
+    new BoardBridge(webview, makeEntry('plain'), [...BRIDGE_METHODS, guarded, boom], services, log, {
+      onPageStart: () => order.push('start'),
+      onError: (info) => {
+        errors.push(info);
+        order.push('error');
+      },
+    });
+    webview.receive(request(1, 'hello', { clientVersion: '0.4.0' }));
+    webview.receive(request(2, 'secret', { token: 'SECRET-PARAM' }));
+    webview.receive(request(3, 'nope', { token: 'SECRET-PARAM' }));
+    webview.receive(request(4, 'state.set', { key: 5, token: 'SECRET-PARAM' }));
+    webview.receive(request(5, 'boom', { token: 'SECRET-PARAM' }));
+    await webview.settle();
+    assert.deepStrictEqual(order, ['start', 'error', 'error', 'error', 'error']);
+    const infos = errors as { method: string; code: string; message: string }[];
+    assert.deepStrictEqual(
+      infos.map((info) => [info.method, info.code]).sort(),
+      [
+        ['boom', 'internal'],
+        ['nope', 'unknown-method'],
+        ['secret', 'permission-denied'],
+        ['state.set', 'invalid-params'],
+      ],
+    );
+    assert.strictEqual(infos.find((info) => info.method === 'boom')?.message, 'internal error');
+    assert.ok(infos.every((info) => Object.keys(info).sort().join() === 'code,message,method'));
+    assert.ok(!JSON.stringify(errors).includes('SECRET-PARAM'));
+    assert.ok(!JSON.stringify(errors).includes('hidden detail'));
+  });
+
+  test('a throwing onError does not stop the answer', async () => {
+    new BoardBridge(webview, makeEntry('plain'), BRIDGE_METHODS, services, log, {
+      onError: () => {
+        throw new Error('observer failed');
+      },
+    });
+    webview.receive(request(1, 'nope'));
+    await webview.settle();
+    assert.strictEqual(webview.sent[0].error?.code, 'unknown-method');
+  });
+
   test('malformed messages are ignored without a response', async () => {
     bridge();
     for (const message of [null, undefined, 'x', 5, {}, { channel: 'board' }, { channel: 'board', v: 1, id: 'a', method: 'hello' }, { channel: 'x', v: 1, id: 1, method: 'hello' }, { channel: 'board', v: 1, id: 1, result: {} }]) {

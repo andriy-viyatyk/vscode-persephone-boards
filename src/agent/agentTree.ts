@@ -4,11 +4,13 @@
 // RULE (binding for every node): reads run with no user confirmation, so a property getter or
 // `children()` must never do real work or have side effects. Only methods and assignments may.
 import type { IAiMember, IAiVisible } from './aiVisionLoader';
+import { createBoardsNode, createUnavailableBoardsPort, type BoardsPort } from './nodes/boardsNode';
 import { createCommandsNode } from './nodes/commandsNode';
 import { createDiagnosticsNode } from './nodes/diagnosticsNode';
 import { createExtensionsNode } from './nodes/extensionsNode';
 import { createEditorsNode } from './nodes/editorsNode';
 import { createGuidesNode } from './nodes/guidesNode';
+import { createUnavailablePagesPort, type PagesPort } from './nodes/pagesNode';
 import { createSettingsNode } from './nodes/settingsNode';
 import { createTabsNode } from './nodes/tabsNode';
 import { createTasksNode } from './nodes/tasksNode';
@@ -24,12 +26,18 @@ import { createVsCodeTasksPort } from './vscode/tasksPort';
 import { createVsCodeTerminalsPort } from './vscode/terminalsPort';
 import { createVsCodeWorkspacePort } from './vscode/workspacePort';
 
+/** Services some nodes need beyond the VS Code API; absent in tests and the guides check (the node then answers "not available"). */
+export interface AgentTreeDeps {
+  boards?: BoardsPort;
+  pages?: PagesPort;
+}
+
 export interface AgentNodeEntry {
   name: string;
   summary: string;
   /** An example path shown in the overview. */
   example?: string;
-  create: () => IAiVisible;
+  create: (deps?: AgentTreeDeps) => IAiVisible;
 }
 
 export const NODE_ENTRIES: readonly AgentNodeEntry[] = [
@@ -88,10 +96,16 @@ export const NODE_ENTRIES: readonly AgentNodeEntry[] = [
     example: 'diagnostics.summary',
     create: () => createDiagnosticsNode({ port: createVsCodeDiagnosticsPort() }),
   },
+  {
+    name: 'boards',
+    summary: 'Boards: list, create from a template, open, reload; debug their live pages.',
+    example: 'boards.list()',
+    create: (deps) => createBoardsNode({ port: deps?.boards ?? createUnavailableBoardsPort(), pages: deps?.pages ?? createUnavailablePagesPort() }),
+  },
 ];
 
-export function createAgentTree(entries: readonly AgentNodeEntry[] = NODE_ENTRIES): IAiVisible {
-  const nodes = new Map(entries.map((entry) => [entry.name, entry.create()]));
+export function createAgentTree(entries: readonly AgentNodeEntry[] = NODE_ENTRIES, deps: AgentTreeDeps = {}): IAiVisible {
+  const nodes = new Map(entries.map((entry) => [entry.name, entry.create(deps)]));
   const members: IAiMember[] = entries.map((entry) => ({
     name: entry.name,
     kind: 'property',
@@ -102,7 +116,7 @@ export function createAgentTree(entries: readonly AgentNodeEntry[] = NODE_ENTRIE
   const overview = [
     'The live VS Code window this agent is in. Areas:',
     ...areas,
-    'Every node answers `<path>.$help`. Reads and read-only methods (search, read, list, query, output) run at once; other method calls and assignments ask the user to confirm and are refused in Restricted Mode. Guides: guides["recipes"].',
+    'Every node answers `<path>.$help`. Reads and read-only methods (search, read, list, query, output, and for boards console, errors, snapshot, waitFor, files) run at once; other method calls and assignments ask the user to confirm and are refused in Restricted Mode. Guides: guides["recipes"].',
   ].join('\n');
   return {
     aiVision: {

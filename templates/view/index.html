@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{{name}}</title>
+<style>
+  /* Edit the markup here and the behaviour in app.js. A view sits on the sidebar background, so body has none. */
+  * { box-sizing: border-box; }
+  body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); margin: 0; padding: 8px 12px; }
+  [hidden] { display: none !important; }
+  h2 { font-size: 1.2em; font-weight: 600; margin: 0 0 8px; }
+  form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  input[type="text"] { flex: 1 1 8em; min-width: 0; font-family: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 4px 6px; }
+  input[type="text"]:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  button { font-family: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 3px 10px; cursor: pointer; border-radius: 2px; }
+  button:hover { background: var(--vscode-button-hoverBackground); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 6px; padding: 2px 0; overflow-wrap: anywhere; }
+  li.done span { text-decoration: line-through; color: var(--vscode-descriptionForeground); }
+  .error { color: var(--vscode-errorForeground); }
+</style>
+</head>
+<body>
+<h2>{{name}}</h2>
+<p id="missing" class="error" hidden>This host does not provide the "state" feature, so the list cannot be saved.</p>
+<div id="app">
+  <form id="form">
+    <input id="entry" type="text" placeholder="New item" aria-label="New item">
+    <button type="submit" aria-label="Add">Add</button>
+  </form>
+  <ul id="items" aria-label="Items"></ul>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

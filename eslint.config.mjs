@@ -52,7 +52,7 @@ export default defineConfig([
   },
   {
     // Boards are plain browser scripts (no build step); `boardApi` is injected by the bridge bootstrap.
-    files: ['.boards/**/*.js'],
+    files: ['.boards/**/*.js', 'templates/**/*.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
@@ -65,6 +65,14 @@ export default defineConfig([
         requestAnimationFrame: 'readonly',
         module: 'writable',
       },
+    },
+  },
+  {
+    // Browser scripts of the fixture boards (loaded by `<script src>` in real webviews).
+    files: ['test-fixtures/boards/*/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: { setTimeout: 'readonly' },
     },
   },
   {

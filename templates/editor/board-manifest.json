@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "name": "{{name}}",
+  "description": "A text editor for {{fileMask}} files.",
+  "author": "local",
+  "version": "0.1.0",
+  "fileMasks": ["{{fileMask}}"],
+  "editorPriority": 10,
+  "editorName": "{{name}}",
+  "permissions": {}
+}

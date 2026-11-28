@@ -376,7 +376,7 @@
         "toolReferenceName": "persephone",
         "canBeReferencedInPrompt": true,
         "displayName": "Persephone: call",
-        "userDescription": "Inspect and control this VS Code window (commands, settings, editors, tabs, terminals, tasks, diagnostics) through one path-based call.",
+        "userDescription": "Inspect and control this VS Code window (commands, settings, editors, tabs, terminals, tasks, diagnostics, boards) through one path-based call.",
         "modelDescription": "Inspect and control the live VS Code window through a tree of nodes. Call with NO path first: it returns the overview of the areas. Then walk it with dotted paths and follow the hints. Every node answers `<path>.$help`. Examples: path \"\" (overview); path `guides[\"overview\"]` (read a guide); path `a.b.method` with `args: []` (CALL a method, even one with no arguments); path `a.b.setting` with `value: 1` (assign). Put method arguments in `args` and assignments in `value`; a path may also hold literals, `a.b(\"x\", 1)`. An unknown member returns the valid member list. Member lists are sent once per kind; after you lose context, call with no path again to reset that memory. Reads need no confirmation; method calls and assignments ask the user and are refused in an untrusted workspace (Restricted Mode). For common jobs read guides[\"recipes\"].",
         "icon": "$(tools)",
         "tags": [
@@ -436,7 +436,7 @@
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3",
     "@vscode/vsce": "^4",
-    "ai-vision": "~1.5.0",
+    "ai-vision": "~1.5.1",
     "esbuild": "^0.28",
     "eslint": "^10",
     "typescript": "~5.9.3",
