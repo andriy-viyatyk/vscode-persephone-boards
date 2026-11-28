@@ -266,4 +266,43 @@ suite('agentTree', () => {
     const created = await adapter.invoke({ path: 'boards.create', args: ['x'] });
     assert.ok(created.blocks.join('\n').includes('Boards are not available here.'));
   });
+
+  test('screen: in the overview; snapshot and screenshot are reads (also in Restricted Mode), input is refused there; unavailable without a port', async () => {
+    const tree = createAgentTree();
+    const adapter = adapterFor(tree);
+    const overview = (await adapter.invoke({})).blocks.join('\n');
+    assert.ok(overview.includes('screen:') && overview.includes('screen.screenshot'));
+    assert.ok((await adapter.invoke({ path: 'screen.$help' })).blocks.join('\n').includes('Not a sandbox'));
+    const restricted = createCallAdapter({ root: tree, isTrusted: () => false, session: new SeenKindsSession() });
+    for (const path of ['screen.screenshot', 'screen.snapshot']) {
+      assert.strictEqual(await classifyCall({ path, args: [] }, tree), 'read', path);
+      const outcome = await restricted.invoke({ path, args: [] });
+      assert.ok(outcome.isError && outcome.blocks.join('\n').includes('not available here'), path);
+    }
+    for (const [path, args] of [['screen.click', ['w1']], ['screen.type', ['a']], ['screen.press', ['Enter']]] as const) {
+      assert.strictEqual(await classifyCall({ path, args: [...args] }, tree), 'method', path);
+      const outcome = await restricted.invoke({ path, args: [...args] });
+      assert.ok(outcome.isError && outcome.blocks.join('\n').includes('Restricted Mode'), path);
+    }
+    assert.ok(NODE_ENTRIES.some((entry) => entry.name === 'screen'));
+  });
+
+  test('testInstance: in the overview; status is a read (also in Restricted Mode), start and stop are confirmed methods', async () => {
+    const tree = createAgentTree();
+    const adapter = adapterFor(tree);
+    const overview = (await adapter.invoke({})).blocks.join('\n');
+    assert.ok(overview.includes('testInstance.status'));
+    assert.ok((await adapter.invoke({ path: 'testInstance.$help' })).blocks.join('\n').includes('not a sandbox'));
+    const restricted = createCallAdapter({ root: tree, isTrusted: () => false, session: new SeenKindsSession() });
+    assert.strictEqual(await classifyCall({ path: 'testInstance.status' }, tree), 'read');
+    const status = await restricted.invoke({ path: 'testInstance.status' });
+    assert.strictEqual(status.isError, false);
+    assert.ok(status.blocks.join('\n').includes('unavailable'));
+    for (const path of ['testInstance.start', 'testInstance.stop']) {
+      assert.strictEqual(await classifyCall({ path, args: [] }, tree), 'method', path);
+      const outcome = await restricted.invoke({ path, args: [] });
+      assert.strictEqual(outcome.isError, true, path);
+      assert.ok(outcome.blocks.join('\n').includes('Restricted Mode'), path);
+    }
+  });
 });

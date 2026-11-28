@@ -4,6 +4,12 @@ Completed epics with their task lists, newest first.
 
 ## 2026-11-28
 
+- **EPIC-007** — [Vision via Isolated Test Instance](EPIC-007.md)
+  - [x] US-031: [Minimum VS Code 1.106; image results in the chat tool](../tasks/US-031-vscode-1106-images/README.md)
+  - [x] US-032: [`TestInstance`: launcher, CDP client, `testInstance` node](../tasks/US-032-test-instance/README.md)
+  - [x] US-033: [Forwarded calls: token hook in the test instance, `testInstance.call`](../tasks/US-033-forwarded-calls/README.md)
+  - [x] US-034: [`screen` node: screenshot, workbench outline, click / type / keys](../tasks/US-034-screen-node/README.md)
+  - [x] US-035: [Guides, README section and exit check](../tasks/US-035-vision-guides-exit/README.md)
 - **EPIC-006** — [Agent Board Workflow](EPIC-006.md)
   - [x] US-027: [Debug channel and live page registry](../tasks/US-027-debug-channel/README.md)
   - [x] US-028: [Page commands (`snapshot`, `click`, `type`, `eval`, `waitFor`)](../tasks/US-028-page-commands/README.md)

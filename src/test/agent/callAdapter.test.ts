@@ -1,8 +1,11 @@
 import * as assert from 'assert';
 import type { IAiVisible } from '../../agent/aiVisionLoader';
 import { createCallAdapter } from '../../agent/callAdapter';
+import { MAX_IMAGE_BYTES } from '../../agent/resultImage';
 import { capBlocks } from '../../agent/resultText';
 import { SeenKindsSession } from '../../agent/seenKindsSession';
+
+const IMAGE_BYTES = Buffer.from('abcdefghij'.repeat(50));
 
 interface Fixture {
   root: IAiVisible;
@@ -20,6 +23,10 @@ function makeRoot(): Fixture {
         { name: 'name', kind: 'property', summary: 'A name', writable: true },
         { name: 'boom', kind: 'method', summary: 'Throws' },
         { name: 'big', kind: 'property', summary: 'Long text' },
+        { name: 'shot', kind: 'property', summary: 'An image' },
+        { name: 'shots', kind: 'property', summary: 'Images in an array' },
+        { name: 'badshot', kind: 'property', summary: 'Malformed image' },
+        { name: 'hugeshot', kind: 'property', summary: 'Oversized image' },
       ],
     },
   };
@@ -27,6 +34,10 @@ function makeRoot(): Fixture {
     run: { value: () => { calls.push('run'); return 'ran'; } },
     boom: { value: () => { throw new Error('kaput'); } },
     big: { value: 'x'.repeat(5000) },
+    shot: { value: { type: 'image', data: IMAGE_BYTES.toString('base64'), mimeType: 'image/png', path: 'x' } },
+    shots: { value: [{ type: 'image', data: IMAGE_BYTES.toString('base64'), mimeType: 'image/png' }] },
+    badshot: { value: { type: 'image', data: '', mimeType: 'image/png' } },
+    hugeshot: { value: { type: 'image', data: Buffer.alloc(MAX_IMAGE_BYTES + 1).toString('base64'), mimeType: 'image/png' } },
     name: { get: () => 'leafname', set: (value: string) => { calls.push(`name=${value}`); } },
   });
   const root: IAiVisible = {
@@ -142,5 +153,47 @@ suite('callAdapter', () => {
     const outcome = await adapterFor(makeRoot()).invoke({ path: 5 });
     assert.strictEqual(outcome.isError, true);
     assert.ok(outcome.blocks[0].includes('path'));
+  });
+
+  test('an image result becomes image bytes plus metadata text without the base64', async () => {
+    const outcome = await adapterFor(makeRoot(), () => true, { maxResultChars: 100 }).invoke({ path: 'leaf.shot' });
+    assert.strictEqual(outcome.isError, false);
+    assert.strictEqual(outcome.images.length, 1);
+    assert.deepStrictEqual(Array.from(outcome.images[0].bytes), Array.from(IMAGE_BYTES));
+    assert.strictEqual(outcome.images[0].mimeType, 'image/png');
+    const text = outcome.blocks.join(' ');
+    assert.ok(text.includes('"path":"x"') && text.includes(`"bytes":${IMAGE_BYTES.length}`), text);
+    assert.ok(!text.includes(IMAGE_BYTES.toString('base64').slice(0, 40)), text);
+  });
+
+  test('malformed and nested image-like values stay text', async () => {
+    const adapter = adapterFor(makeRoot());
+    for (const path of ['leaf.badshot', 'leaf.shots']) {
+      const outcome = await adapter.invoke({ path });
+      assert.deepStrictEqual(outcome.images, [], path);
+    }
+  });
+
+  test('an image over the limit is refused', async () => {
+    const outcome = await adapterFor(makeRoot()).invoke({ path: 'leaf.hugeshot' });
+    assert.deepStrictEqual(outcome.images, []);
+    assert.strictEqual(outcome.isError, true);
+    assert.deepStrictEqual(outcome.blocks, [`Image too large: ${MAX_IMAGE_BYTES + 1} bytes (limit 8 MiB)`]);
+  });
+
+  test('readsOnly refuses a method (nothing runs) and allows a read', async () => {
+    const fixture = makeRoot();
+    const adapter = adapterFor(fixture);
+    const refused = await adapter.invoke({ path: 'leaf.run', args: [] }, { readsOnly: true });
+    assert.strictEqual(refused.isError, true);
+    assert.ok(refused.blocks[0].includes('no longer one'));
+    assert.deepStrictEqual(fixture.calls, []);
+    const assign = await adapter.invoke({ path: 'leaf.name', value: 'z' }, { readsOnly: true });
+    assert.strictEqual(assign.isError, true);
+    assert.deepStrictEqual(fixture.calls, []);
+    assert.strictEqual((await adapter.invoke({ path: 'leaf.big' }, { readsOnly: true })).isError, false);
+    // without the option the method runs
+    assert.strictEqual((await adapter.invoke({ path: 'leaf.run', args: [] })).isError, false);
+    assert.deepStrictEqual(fixture.calls, ['run']);
   });
 });

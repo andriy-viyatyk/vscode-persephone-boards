@@ -9,6 +9,14 @@ export interface CallDescription {
   confirmation?: { title: string; message: string };
 }
 
+/** What the classifier learned about the target member, shown in the confirmation. */
+export interface CallExtras {
+  /** Member-supplied text that replaces the generic args preview (and may replace the title). */
+  detail?: { title?: string; text: string };
+  /** The member's `caution`, shown as a second line. */
+  caution?: string;
+}
+
 function preview(input: CallInput): string {
   const data = input.args ?? input.value;
   let text: string;
@@ -26,7 +34,7 @@ function plain(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f]+/g, ' ');
 }
 
-export function describeCall(input: CallInput, kind: CallKind, trusted: boolean): CallDescription {
+export function describeCall(input: CallInput, kind: CallKind, trusted: boolean, extras: CallExtras = {}): CallDescription {
   const shownPath = input.path === '' ? 'overview' : plain(input.path);
   if (kind === 'read') {
     return { invocationMessage: `Reading ${shownPath}` };
@@ -35,13 +43,20 @@ export function describeCall(input: CallInput, kind: CallKind, trusted: boolean)
   if (!trusted) {
     return { invocationMessage: `Refused: ${label} on ${shownPath}; the workspace is not trusted (Restricted Mode)` };
   }
-  const data = preview(input);
-  const dataText = data ? `; ${kind === 'method' ? 'args' : 'value'}: ${data}` : '';
+  const { detail, caution } = extras;
+  let dataText: string;
+  if (detail) {
+    dataText = `; ${detail.text}`;
+  } else {
+    const data = preview(input);
+    dataText = data ? `; ${kind === 'method' ? 'args' : 'value'}: ${data}` : '';
+  }
+  const first = plain(`${label} on path: ${input.path === '' ? '(none)' : input.path}${dataText}`);
   return {
     invocationMessage: `Running ${label} on ${shownPath}`,
     confirmation: {
-      title: 'Persephone: run a VS Code action',
-      message: plain(`${label} on path: ${input.path === '' ? '(none)' : input.path}${dataText}`),
+      title: detail?.title ?? 'Persephone: run a VS Code action',
+      message: caution ? `${first}\n${plain(caution)}` : first,
     },
   };
 }

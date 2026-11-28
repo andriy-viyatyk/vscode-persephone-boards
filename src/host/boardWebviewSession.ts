@@ -71,9 +71,9 @@ export class BoardWebviewSession implements vscode.Disposable {
         randomBytes(16).toString('base64'),
       );
     }
-    const { html } = await loadBoardHtml(this.webview, this.entry, this.options.context, host);
+    const { html, build } = await loadBoardHtml(this.webview, this.entry, this.options.context, host);
     if (!this.disposed) {
-      this.page?.noteReload();
+      this.page?.noteReload(build);
       this.webview.html = html;
     }
   }

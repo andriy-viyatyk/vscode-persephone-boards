@@ -203,6 +203,21 @@ suite('pagesNode', () => {
     assert.deepStrictEqual(members.filter((member) => member.caution).map((member) => member.name), ['click', 'type', 'eval', 'reload']);
   });
 
+  test('frame is a read-only property: the page marker (null before the first load), visibility and load state, free in Restricted Mode', async () => {
+    const { port, page, node } = setup();
+    port.frames.p1 = { build: 'abcdef0123456789', visible: true, loaded: true };
+    assert.deepStrictEqual(page('p1').frame, { page: 'p1', board: 'alpha', kind: 'tab', visible: true, loaded: true, marker: 'abcdef0123456789' });
+    assert.deepStrictEqual(page('p2').frame, { page: 'p2', board: 'beta', kind: 'view', visible: true, loaded: false, marker: null });
+    assert.strictEqual((node.aiVision.index!('p1') as any).aiVision.members.find((member: AgentMember) => member.name === 'frame').kind, 'property');
+    const root = { aiVision: { kind: 'Root', summary: 'r', members: [{ name: 'pages', kind: 'property' as const, summary: 's', node: true }], provide: (name: string) => (name === 'pages' ? { value: node } : undefined) } };
+    assert.strictEqual(await classifyCall({ path: 'pages["p1"].frame' }, root), 'read');
+    const restricted = createCallAdapter({ root, isTrusted: () => false, session: new SeenKindsSession() });
+    const outcome = await restricted.invoke({ path: 'pages["p1"].frame' });
+    assert.strictEqual(outcome.isError, false, outcome.blocks.join(' '));
+    assert.ok(outcome.blocks.join(' ').includes('abcdef0123456789'));
+    assert.ok(String(node.aiVision.help).includes('screen.screenshot({ page })'));
+  });
+
   test('$help repeats the untrusted-content notice and the refs rule', async () => {
     const { node } = setup();
     const help = await (node.aiVision.help as string);

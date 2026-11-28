@@ -41,7 +41,7 @@ export async function loadBoardHtml(
   entry: BoardEntry,
   context: BoardPanelContext,
   host: BoardHostContext,
-): Promise<{ html: string; ok: boolean }> {
+): Promise<{ html: string; ok: boolean; build: string }> {
   try {
     await context.hooks?.beforeLoad?.(entry, host);
   } catch (error) {
@@ -53,8 +53,9 @@ export async function loadBoardHtml(
     text = decoder.decode(await vscode.workspace.fs.readFile(indexUri));
   } catch (error) {
     context.log.warn(`Cannot read ${indexUri.fsPath}: ${error instanceof Error ? error.message : String(error)}`);
-    return { html: errorPage('Cannot load board', `index.html could not be read for "${entry.name}".`), ok: false };
+    return { html: errorPage('Cannot load board', `index.html could not be read for "${entry.name}".`), ok: false, build: '' };
   }
+  const build = randomBytes(8).toString('hex');
   const bootstrap = vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview', 'bootstrap.js');
   const html = buildBoardDocument({
     html: text,
@@ -66,9 +67,9 @@ export async function loadBoardHtml(
       `<meta name="board-key" content="${escapeHtml(entry.key)}">`,
       `<meta name="board-id" content="${escapeHtml(entry.id)}">`,
       // Unique per build: VS Code ignores an assignment of identical html, and every build must restart the page.
-      `<meta name="board-load" content="${randomBytes(8).toString('hex')}">`,
+      `<meta name="board-load" content="${build}">`,
       ...(context.hooks?.headFragments?.(entry, host) ?? []),
     ],
   });
-  return { html, ok: true };
+  return { html, ok: true, build };
 }

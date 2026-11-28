@@ -7,7 +7,11 @@ import { createVsCodeBoardsPort } from './agent/vscode/boardsPort';
 import { createPageReloader } from './agent/vscode/pageReloader';
 import { createVsCodePagesPort } from './agent/vscode/pagesPort';
 import { disposeVsCodeTerminalsPort } from './agent/vscode/terminalsPort';
+import { createVsCodeScreenPort } from './agent/vscode/screenPort';
+import { createVsCodeTestInstancePort, disposeVsCodeTestInstancePort } from './agent/vscode/testInstancePort';
 import { createCallAdapter } from './agent/callAdapter';
+import { classifyCall } from './agent/callClassifier';
+import { registerForwardHook } from './vision/forwardHook';
 import { registerDevInvokeHook } from './chatTool/devInvokeHook';
 import { SeenKindsSession } from './agent/seenKindsSession';
 import { registerPersephoneCallTool } from './chatTool/persephoneCallTool';
@@ -138,6 +142,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   context.subscriptions.push(slots, ...registerSlotCommands(slots, registry), ...registerSettingsPageCommands(settingsPages, registry, slots));
   const trust = createVsCodeTrustState();
+  const testInstance = createVsCodeTestInstancePort({
+    extensionPath: context.extensionPath,
+    storagePath: context.globalStorageUri.fsPath,
+    log: (message) => log.info(message),
+  });
   const pageReloader = createPageReloader({ pages, registry, host });
   const agentRoot = createAgentTree(undefined, {
     boards: createVsCodeBoardsPort({
@@ -156,12 +165,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       reloader: pageReloader,
     }),
     pages: createVsCodePagesPort({ pages, reloader: pageReloader }),
+    testInstance: testInstance.port,
+    screen: createVsCodeScreenPort({ launcher: testInstance.launcher, testInstance: testInstance.port }),
   });
   const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession() });
+  // Only a window the launcher started (token in its environment) gets the hook; it has its own seen-kinds session.
+  const forwardAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession() });
   context.subscriptions.push(
+    registerForwardHook({
+      env: process.env,
+      target: { classify: (input) => classifyCall(input, agentRoot), invoke: (input, options) => forwardAdapter.invoke(input, options) },
+      globalObject: globalThis as unknown as Record<string, unknown>,
+      log: (message) => log.info(message),
+    }),
     registerPersephoneCallTool(callAdapter, agentRoot, () => trust.isTrusted()),
     registerDevInvokeHook(context.extensionMode),
     { dispose: disposeVsCodeTerminalsPort },
+    { dispose: testInstance.dispose },
   );
   log.info('Persephone Boards activated');
   await registry.refresh();
@@ -185,4 +205,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 }
 
-export function deactivate(): void {}
+export function deactivate(): void {
+  disposeVsCodeTestInstancePort();
+}

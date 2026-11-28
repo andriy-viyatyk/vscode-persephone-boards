@@ -156,6 +156,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 - **Exit:** an agent builds a new board from a prompt and debugs it to working without vision.
 
 ### Phase 6 — Vision via isolated test instance
+**Done:** [EPIC-007](epics/EPIC-007.md) (test instance launch/stop, forwarded calls, `screen` screenshots, outline and input; minimum VS Code 1.106), completed 2026-11-28.
 - `TestInstance` launch/stop with user approval; CDP attach including webview child targets.
 - `screen` node: screenshot (whole window / a board), plus click/type at workbench level.
 - **Exit:** an agent screenshots a board in the test instance, finds a layout defect, fixes it, and

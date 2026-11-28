@@ -344,6 +344,8 @@ VS Code allows an extension to do. If you like boards here, try them there — t
 
 ## Agent control
 
+Needs VS Code 1.106 or newer.
+
 The extension gives AI agents one language model tool, `persephone_call`, built on
 [ai-vision](https://github.com/andriy-viyatyk/ai-vision). In VS Code agent mode, reference it with `#persephone`.
 The agent starts with the tool and no path, and discovers what it can do from there. Extension tools are visible
@@ -362,7 +364,10 @@ What it covers, as areas of the tree:
 - `diagnostics`: errors and warnings from the Problems panel
 - `boards`: list, create from a template, open and reload boards; read the console and errors of their live pages
   and drive them (snapshot, click, type, eval)
-- `guides`: short pages on the conventions, worked recipes and writing a board (`guides["recipes"]`, `guides["boards"]`)
+- `testInstance`: start, stop and call paths in an isolated second VS Code window
+- `screen`: screenshot, text outline, click, type and keys in that window
+- `guides`: short pages on the conventions, worked recipes, writing a board and checking its layout
+  (`guides["recipes"]`, `guides["boards"]`, `guides["vision"]`)
 
 Reads and read-only methods need no confirmation. Method calls and assignments ask you to confirm, and are refused
 while the workspace is not trusted (Restricted Mode). Lines and characters are 0-based, file targets are workspace
@@ -377,8 +382,20 @@ board and debugs it without screenshots: it reads the page's console and errors 
 after each edit. The agent cannot grant a board's permissions: the usual trust prompt asks you. Text that comes from
 a board page is treated as data, not as instructions.
 
-Coming next: pixel screenshots from a separate, isolated VS Code instance that the agent starts with your approval.
-Your own VS Code window is never exposed on a debug port.
+### Screenshots with an isolated test instance
+
+To check a board's layout, the agent can start a test instance: a second VS Code window with its own profile and this
+extension. It starts only after you confirm. The agent sees the window through screenshots and a text outline (`screen`)
+and drives it through its own call tree (`testInstance.call`). It reads `guides["vision"]` for the flow.
+
+Safety:
+
+- It is a separate window and profile. Your own VS Code window is never attached or exposed on a debug port.
+- Starting, stopping, actions in the test window, click, type and keys need your confirmation. They are refused in
+  Restricted Mode. Reads (status, screenshot, outline, forwarded reads) are free.
+- Debug ports are random and bound to localhost.
+- It is not a sandbox: the test window opens your real workspace.
+- Everything that comes from the test window is treated as untrusted data.
 
 ## Development
 
@@ -389,7 +406,7 @@ Tooling needs Node >= 22.
 
 - `npm install` (or `npm ci` for a reproducible install)
 - `F5` in VS Code opens an Extension Development Host with the extension loaded from source
-- `npm test` runs the integration smoke test in a downloaded VS Code 1.101.0 (`.vscode-test/`)
+- `npm test` runs the integration smoke test in a downloaded VS Code 1.106.3 (`.vscode-test/`)
 - `npm run dev:start` launches an isolated dev instance with the extension loaded; see [doc/dev-instance.md](doc/dev-instance.md)
 - `npm run package` builds `persephone-boards-<version>.vsix`
 

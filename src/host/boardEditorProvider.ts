@@ -102,9 +102,9 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     });
     const attached = this.context.hooks?.attach?.(panel, entry, { kind: 'editor', document }, page);
     const loadInto = async (mode: EnsureMode): Promise<void> => {
-      const { html } = await loadBoardHtml(panel.webview, entry, this.context, { kind: 'editor', document, mode });
+      const { html, build } = await loadBoardHtml(panel.webview, entry, this.context, { kind: 'editor', document, mode });
       if (!disposed) {
-        page?.noteReload();
+        page?.noteReload(build);
         panel.webview.html = html;
       }
     };

@@ -85,5 +85,9 @@ export function createVsCodePagesPort(deps: VsCodePagesPortDeps): PagesPort {
     waitFor: (id, args) => waitForInPage(page(id), args),
     eval: (id, code, options) => evalInPage(page(id), code, options),
     reload: (id) => deps.reloader.reloadPage(id),
+    frameOf: (id) => {
+      const found = page(id);
+      return { ...(found.build !== undefined ? { build: found.build } : {}), visible: found.visible, loaded: found.loaded };
+    },
   };
 }

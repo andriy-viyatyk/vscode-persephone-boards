@@ -32,6 +32,21 @@ suite('PageRegistry', () => {
     registry.dispose();
   });
 
+  test('build is undefined until noteReload(build) and keeps the latest token; an empty token (the error page) reads as undefined', () => {
+    const registry = new PageRegistry();
+    const { page } = register(registry);
+    assert.strictEqual(page.build, undefined);
+    page.noteReload('0123456789abcdef');
+    assert.strictEqual(page.build, '0123456789abcdef');
+    page.noteReload('fedcba9876543210');
+    assert.strictEqual(page.build, 'fedcba9876543210');
+    page.noteReload('');
+    assert.strictEqual(page.build, undefined);
+    page.noteReload();
+    assert.strictEqual(page.build, undefined);
+    registry.dispose();
+  });
+
   test('wasClosed tells a closed id from an unknown one, for the last 20 only', () => {
     const registry = new PageRegistry();
     for (let i = 0; i < 22; i++) {

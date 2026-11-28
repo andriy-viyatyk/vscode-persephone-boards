@@ -110,7 +110,7 @@ Attribute every agent that produced any part of the work:
 ## Commands
 
 - `npm run typecheck` / `npm run lint` / `npm run compile` (esbuild to `dist/`) / `npm run watch`
-- `npm test` (compiles, lints, runs the smoke test in VS Code 1.101.0)
+- `npm test` (compiles, lints, runs the smoke test in VS Code 1.106.3)
 - `npm run package` (`.vsix`)
 
 ## Design rules

@@ -102,6 +102,7 @@ export class FakePagesPort implements PagesPort {
   /** Throw this from the next page command. */
   failure: (Error & { code?: string }) | undefined;
   reloadResult: PageReloadOutcome = { loaded: true };
+  frames: Record<string, { build?: string; visible: boolean; loaded: boolean }> = {};
 
   list = (boardKey?: string) => (boardKey === undefined ? this.records : this.records.filter((record) => record.boardKey === boardKey));
   get = (id: string) => this.records.find((record) => record.id === id);
@@ -138,6 +139,7 @@ export class FakePagesPort implements PagesPort {
     this.calls.push({ method: 'reload', args: [id] });
     return this.reloadResult;
   };
+  frameOf = (id: string) => this.frames[id] ?? { visible: true, loaded: false };
 }
 
 export function codedError(code: string, message: string): Error & { code: string } {

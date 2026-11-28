@@ -40,6 +40,7 @@ export class LivePage implements vscode.Disposable {
   private readonly channel: PageDebugChannel;
   private readonly now: () => number;
   private disposed = false;
+  private buildToken: string | undefined;
 
   constructor(
     readonly id: string,
@@ -82,6 +83,11 @@ export class LivePage implements vscode.Disposable {
     return this.channel.loaded;
   }
 
+  /** The `board-load` token of the document last assigned to the webview (`undefined` before the first load or for the error page). */
+  get build(): string | undefined {
+    return this.buildToken || undefined;
+  }
+
   get closed(): boolean {
     return this.disposed;
   }
@@ -100,7 +106,8 @@ export class LivePage implements vscode.Disposable {
   }
 
   /** Call immediately before the owner assigns `webview.html`. */
-  noteReload(): void {
+  noteReload(build?: string): void {
+    this.buildToken = build;
     this.channel.noteReload();
   }
 

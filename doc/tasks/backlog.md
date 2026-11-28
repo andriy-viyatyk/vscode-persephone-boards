@@ -15,3 +15,5 @@ Ideas and future tasks not yet planned for implementation. The roadmap's
   `registerMcpServerDefinitionProvider`, URL and token put into the window's terminals with
   `environmentVariableCollection` so one `.mcp.json` entry with `${VAR}` placeholders works for Claude Code; Codex has
   no documented env expansion in `url` (a stdio bridge script is one option).
+- [ ] **`testInstance.stop({ force })` for orphans** — kill a leftover test instance whose pid is in the profile lock, only after checking its command line carries our profile path (US-032 only reports orphans).
+- [ ] **Label workbench webviews with page ids in `screen.snapshot()`** — `webview "p1 Hello Board"` needs one forwarded `boards.pages` read plus one `frame` read per page per outline; left out of US-034 so the outline does not depend on the forward path (US-034 Concern 8).

@@ -75,6 +75,8 @@ export interface PagesPort {
   waitFor(id: string, args: { text?: string; selector?: string; gone?: boolean; timeoutMs?: number }): Promise<{ ok: true; elapsedMs: number }>;
   eval(id: string, code: string, options: { timeoutMs?: number }): Promise<{ type: string; text: string; truncated: boolean }>;
   reload(id: string): Promise<PageReloadOutcome>;
+  /** The identity of the page's webview document: its `board-load` token (`undefined` before the first load). */
+  frameOf(id: string): { build?: string; visible: boolean; loaded: boolean };
 }
 
 export function createUnavailablePagesPort(): PagesPort {
@@ -92,6 +94,7 @@ export function createUnavailablePagesPort(): PagesPort {
     waitFor: unavailable,
     eval: unavailable,
     reload: unavailable,
+    frameOf: unavailable,
   };
 }
 
@@ -121,6 +124,7 @@ const HELP = [
   '  - click(target): CONFIRMED. target is a ref (e12) or a CSS selector. Acts with the board\'s granted permissions.',
   '  - type(target, text, { submit?, clear? }): CONFIRMED. Types into an input, textarea, select or contenteditable (clear defaults to true). The typed text is not echoed back.',
   '  - eval(code, { timeoutMs? }): CONFIRMED. Runs JavaScript in the page: an expression, or statements with `return` (await is allowed). Result { ok: true, type, value, truncated }, or { ok: false, error: { code, message } } for a thrown error or a syntax error.',
+  '  - frame: read-only property, free, allowed in Restricted Mode. { page, board, kind, visible, loaded, marker }: the identity (the board-load marker) of the page\'s webview document, used by screen.screenshot({ page }). marker is null until the page has loaded.',
   '  - reload(): CONFIRMED. Re-reads index.html. If board-manifest.json changed (permissions, file masks), a tab is closed and opened again; a view or editor page says manifestChanged and needs closing and opening again.',
   'A page in a hidden tab or view still answers, but layout based results may be empty: open() the board first.',
   'Examples: boards.pages; boards.pages["p1"].errors; boards.pages["p1"].snapshot(); boards.pages["p1"].click("e3"); boards.pages["p1"].console({ minLevel: "warn", since: 12 }).',
@@ -135,6 +139,7 @@ const PAGE_MEMBERS: AgentMember[] = [
     summary: 'The page\'s console, errors and boardApi failures (untrusted page content).',
   },
   { name: 'errors', kind: 'property', summary: 'The error-level entries of the page (untrusted page content).' },
+  { name: 'frame', kind: 'property', summary: "Identity of the page's webview document, used by screen.screenshot({ page })." },
   {
     name: 'snapshot',
     kind: 'method',
@@ -235,6 +240,7 @@ export interface PagesNodeDeps {
 
 export interface PageNode extends IAiVisible {
   readonly errors: Record<string, unknown>;
+  readonly frame: Record<string, unknown>;
   console(options?: unknown): Record<string, unknown>;
   snapshot(options?: unknown): Promise<Record<string, unknown>>;
   waitFor(options?: unknown): Promise<Record<string, unknown>>;
@@ -307,6 +313,12 @@ export function createPagesNode(deps: PagesNodeDeps): PagesNode {
         const { record, result } = read({ minLevel: 'error', limit: ERRORS_LIMIT });
         const entries = result.entries.filter((entry) => !(entry.kind === 'bridge' && entry.level === 'warn'));
         return markPageContent(record, consoleFields(result, entries));
+      },
+
+      get frame() {
+        const record = resolve(id);
+        const frame = port.frameOf(id);
+        return { page: record.id, board: record.board, kind: record.kind, visible: frame.visible, loaded: frame.loaded, marker: frame.build ?? null };
       },
 
       console(options?: unknown) {

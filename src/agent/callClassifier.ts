@@ -9,9 +9,23 @@ import type { CallInput } from './callInput';
 
 export type CallKind = 'read' | 'method' | 'assign';
 
+export interface CallClassification {
+  kind: CallKind;
+  /** The confirmation text a member supplies through `describeArgs` (only for a non-read). */
+  detail?: { title?: string; text: string };
+  /** The `caution` of the method the path ends in, when the walk reached it (only for a non-read). */
+  caution?: string;
+}
+
 export async function classifyCall(input: CallInput, root: unknown): Promise<CallKind> {
+  return (await classifyCallDetailed(input, root)).kind;
+}
+
+export async function classifyCallDetailed(input: CallInput, root: unknown): Promise<CallClassification> {
+  const read: CallClassification = { kind: 'read' };
+  const fallback: CallClassification = { kind: 'method' };
   if (input.value !== undefined) {
-    return 'assign';
+    return { kind: 'assign' };
   }
   const { parsePath, getAiVision } = await loadAiVision();
   let segments: PathSegment[];
@@ -19,16 +33,15 @@ export async function classifyCall(input: CallInput, root: unknown): Promise<Cal
     segments = parsePath(input.path);
   } catch {
     // A syntax error: the resolver reports it and runs nothing.
-    return 'read';
+    return read;
   }
   if (segments.some((segment) => segment.type === 'help' || segment.type === 'describe')) {
-    return 'read';
+    return read;
   }
   const hasCall = input.args !== undefined || segments.some((segment) => segment.type === 'call');
   if (!hasCall) {
-    return 'read';
+    return read;
   }
-  const fallback: CallKind = 'method';
   try {
     let current: unknown = root;
     for (let i = 0; i < segments.length; i++) {
@@ -56,9 +69,19 @@ export async function classifyCall(input: CallInput, root: unknown): Promise<Cal
       if (isLast) {
         if (member.kind === 'property') {
           // The resolver refuses a call on a property without running anything.
-          return 'read';
+          return read;
         }
-        return member.readOnly === true ? 'read' : 'method';
+        const caution = member.caution ? { caution: member.caution } : {};
+        if (member.classifyArgs) {
+          // The resolver prefers `request.args` over the segment's own args.
+          const args = input.args ?? (segment.type === 'call' ? segment.args : undefined) ?? [];
+          if ((await member.classifyArgs(args)) === 'read') {
+            return read;
+          }
+          const detail = member.describeArgs?.(args);
+          return { kind: 'method', ...(detail ? { detail } : {}), ...caution };
+        }
+        return member.readOnly === true ? read : { kind: 'method', ...caution };
       }
       // Mid-path calls and methods are never invoked here.
       if (segment.type === 'call' || member.kind !== 'property') {

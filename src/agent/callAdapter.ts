@@ -4,6 +4,8 @@ import type { IAiVisible, ICallRequest } from './aiVisionLoader';
 import { loadAiVision } from './aiVisionLoader';
 import { classifyCall } from './callClassifier';
 import { parseCallInput } from './callInput';
+import type { OutcomeImage } from './resultImage';
+import { MAX_IMAGE_BYTES, splitImage } from './resultImage';
 import { capBlocks, MAX_RESULT_CHARS, resultToBlocks } from './resultText';
 import type { SeenKindsSession } from './seenKindsSession';
 
@@ -11,11 +13,14 @@ export const MAX_REQUEST_LENGTH = 50_000;
 
 export interface CallOutcome {
   blocks: string[];
+  /** Decoded image results (normally empty); the transport sends them as image parts. */
+  images: OutcomeImage[];
   isError: boolean;
 }
 
 export interface CallAdapter {
-  invoke(input: unknown): Promise<CallOutcome>;
+  /** `readsOnly`: refuse anything that is no longer a read, in the same function as the classification (the forwarded-call hook). */
+  invoke(input: unknown, options?: { readsOnly?: boolean }): Promise<CallOutcome>;
 }
 
 export interface CallAdapterDeps {
@@ -32,9 +37,9 @@ export function restrictedModeRefusal(path: string): string {
 
 export function createCallAdapter(deps: CallAdapterDeps): CallAdapter {
   const maxChars = deps.maxResultChars ?? MAX_RESULT_CHARS;
-  const fail = (message: string): CallOutcome => ({ blocks: [message], isError: true });
+  const fail = (message: string): CallOutcome => ({ blocks: [message], images: [], isError: true });
   return {
-    async invoke(raw: unknown): Promise<CallOutcome> {
+    async invoke(raw: unknown, options: { readsOnly?: boolean } = {}): Promise<CallOutcome> {
       try {
         const input = parseCallInput(raw);
         if ('error' in input) {
@@ -42,6 +47,9 @@ export function createCallAdapter(deps: CallAdapterDeps): CallAdapter {
         }
         const seenKinds = deps.session.begin(input.path);
         const kind = await classifyCall(input, deps.root);
+        if (kind !== 'read' && options.readsOnly) {
+          return fail('Refused: the forwarded call was checked as a read, but it is no longer one (the tree changed). Check it again.');
+        }
         if (kind !== 'read' && !deps.isTrusted()) {
           return fail(restrictedModeRefusal(input.path));
         }
@@ -57,7 +65,19 @@ export function createCallAdapter(deps: CallAdapterDeps): CallAdapter {
         }
         const { resolveCall } = await loadAiVision();
         const result = await resolveCall(deps.root, request, seenKinds);
-        return { blocks: capBlocks(resultToBlocks(result), maxChars), isError: result.error !== undefined };
+        const image = splitImage(result);
+        if (image === undefined) {
+          return { blocks: capBlocks(resultToBlocks(result), maxChars), images: [], isError: result.error !== undefined };
+        }
+        if (image.bytes.length > MAX_IMAGE_BYTES) {
+          return fail(`Image too large: ${image.bytes.length} bytes (limit 8 MiB)`);
+        }
+        const described = { ...result, result: { ...image.metadata, bytes: image.bytes.length } };
+        return {
+          blocks: capBlocks(resultToBlocks(described), maxChars),
+          images: [{ bytes: image.bytes, mimeType: image.mimeType }],
+          isError: false,
+        };
       } catch (error) {
         return fail(`Error: ${error instanceof Error ? error.message : String(error)}`);
       }

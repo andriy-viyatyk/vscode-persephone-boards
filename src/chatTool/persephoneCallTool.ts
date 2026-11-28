@@ -1,7 +1,7 @@
 // One job: expose the call adapter as the `persephone_call` language model tool.
 import * as vscode from 'vscode';
 import type { CallAdapter } from '../agent/callAdapter';
-import { classifyCall } from '../agent/callClassifier';
+import { classifyCallDetailed } from '../agent/callClassifier';
 import { parseCallInput } from '../agent/callInput';
 import { describeCall } from './confirmationText';
 
@@ -22,7 +22,9 @@ export class PersephoneCallTool implements vscode.LanguageModelTool<object> {
     if (token.isCancellationRequested) {
       throw new vscode.CancellationError();
     }
-    return new vscode.LanguageModelToolResult(outcome.blocks.map((block) => new vscode.LanguageModelTextPart(block)));
+    const imageParts = outcome.images.map((image) => vscode.LanguageModelDataPart.image(image.bytes, image.mimeType));
+    const textParts = outcome.blocks.map((block) => new vscode.LanguageModelTextPart(block));
+    return new vscode.LanguageModelToolResult([...imageParts, ...textParts]);
   }
 
   async prepareInvocation(options: vscode.LanguageModelToolInvocationPrepareOptions<object>): Promise<vscode.PreparedToolInvocation> {
@@ -30,7 +32,8 @@ export class PersephoneCallTool implements vscode.LanguageModelTool<object> {
     if ('error' in input) {
       return { invocationMessage: 'Persephone call (invalid input)' };
     }
-    const description = describeCall(input, await classifyCall(input, this.root), this.isTrusted());
+    const classification = await classifyCallDetailed(input, this.root);
+    const description = describeCall(input, classification.kind, this.isTrusted(), { detail: classification.detail, caution: classification.caution });
     if (!description.confirmation) {
       return { invocationMessage: description.invocationMessage };
     }

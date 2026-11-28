@@ -11,9 +11,11 @@ import { createExtensionsNode } from './nodes/extensionsNode';
 import { createEditorsNode } from './nodes/editorsNode';
 import { createGuidesNode } from './nodes/guidesNode';
 import { createUnavailablePagesPort, type PagesPort } from './nodes/pagesNode';
+import { createScreenNode, createUnavailableScreenPort, type ScreenPort } from './nodes/screenNode';
 import { createSettingsNode } from './nodes/settingsNode';
 import { createTabsNode } from './nodes/tabsNode';
 import { createTasksNode } from './nodes/tasksNode';
+import { createTestInstanceNode, createUnavailableTestInstancePort, type TestInstancePort } from './nodes/testInstanceNode';
 import { createTerminalsNode } from './nodes/terminalsNode';
 import { createWorkspaceNode } from './nodes/workspaceNode';
 import { createVsCodeDiagnosticsPort } from './vscode/diagnosticsPort';
@@ -30,6 +32,8 @@ import { createVsCodeWorkspacePort } from './vscode/workspacePort';
 export interface AgentTreeDeps {
   boards?: BoardsPort;
   pages?: PagesPort;
+  testInstance?: TestInstancePort;
+  screen?: ScreenPort;
 }
 
 export interface AgentNodeEntry {
@@ -101,6 +105,18 @@ export const NODE_ENTRIES: readonly AgentNodeEntry[] = [
     summary: 'Boards: list, create from a template, open, reload; debug their live pages.',
     example: 'boards.list()',
     create: (deps) => createBoardsNode({ port: deps?.boards ?? createUnavailableBoardsPort(), pages: deps?.pages ?? createUnavailablePagesPort() }),
+  },
+  {
+    name: 'testInstance',
+    summary: 'An isolated second VS Code window: start, stop, status, and call paths in it.',
+    example: 'testInstance.status',
+    create: (deps) => createTestInstanceNode({ port: deps?.testInstance ?? createUnavailableTestInstancePort() }),
+  },
+  {
+    name: 'screen',
+    summary: 'See and drive the test window: screenshot, outline, click, type, keys.',
+    example: 'screen.screenshot({"page": "p1"})',
+    create: (deps) => createScreenNode({ port: deps?.screen ?? createUnavailableScreenPort() }),
   },
 ];
 

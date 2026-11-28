@@ -3,7 +3,7 @@ import type { AgentMember } from '../../agent/agentMember';
 import { createAgentTree, NODE_ENTRIES } from '../../agent/agentTree';
 import type { IAiVisible } from '../../agent/aiVisionLoader';
 import { createCallAdapter } from '../../agent/callAdapter';
-import { classifyCall } from '../../agent/callClassifier';
+import { classifyCall, classifyCallDetailed } from '../../agent/callClassifier';
 import { SeenKindsSession } from '../../agent/seenKindsSession';
 
 interface Fixture {
@@ -91,5 +91,61 @@ suite('callClassifier', () => {
     const adapter = createCallAdapter({ root: tree, isTrusted: () => false, session: new SeenKindsSession() });
     assert.strictEqual((await adapter.invoke({ path: 'thing.search', args: ['x'] })).isError, false);
     assert.deepStrictEqual(calls, ['search']);
+  });
+});
+
+suite('callClassifier: classifyArgs and details', () => {
+  function dynamicRoot(answer: 'read' | 'method' | 'throw') {
+    const seen: unknown[][] = [];
+    const members: AgentMember[] = [
+      {
+        name: 'dyn',
+        kind: 'method',
+        summary: 'Dynamic',
+        readOnly: false,
+        caution: 'Careful with dyn.',
+        classifyArgs: async (args) => {
+          seen.push(args);
+          if (answer === 'throw') {
+            throw new Error('nope');
+          }
+          return answer;
+        },
+        describeArgs: (args) => ({ title: 'T', text: `dyn with ${JSON.stringify(args)}` }),
+      },
+      { name: 'both', kind: 'method', summary: 'Precedence', readOnly: true, classifyArgs: async () => 'method' },
+      { name: 'plain', kind: 'method', summary: 'Plain', caution: 'Plain caution.' },
+    ];
+    const thing: IAiVisible = { aiVision: { kind: 'Thing', summary: 'Thing', members } };
+    const root: IAiVisible = { aiVision: { kind: 'Root', summary: 'Root', members: [{ name: 'thing', kind: 'property', summary: 'Thing', node: true }] } };
+    Object.defineProperty(root, 'thing', { get: () => thing });
+    return { root, seen };
+  }
+
+  test('classifyArgs decides read / method; args come from input.args and from the path syntax; a throw is method', async () => {
+    const reads = dynamicRoot('read');
+    assert.strictEqual(await classifyCall({ path: 'thing.dyn', args: ['a'] }, reads.root), 'read');
+    assert.strictEqual(await classifyCall({ path: 'thing.dyn("x")' }, reads.root), 'read');
+    assert.deepStrictEqual(reads.seen, [['a'], ['x']]);
+    const methods = dynamicRoot('method');
+    assert.strictEqual(await classifyCall({ path: 'thing.dyn', args: [] }, methods.root), 'method');
+    assert.strictEqual(await classifyCall({ path: 'thing.dyn("x")' }, methods.root), 'method');
+    const throwing = dynamicRoot('throw');
+    assert.strictEqual(await classifyCall({ path: 'thing.dyn', args: [] }, throwing.root), 'method');
+  });
+
+  test('classifyArgs takes precedence over readOnly', async () => {
+    const { root } = dynamicRoot('read');
+    assert.strictEqual(await classifyCall({ path: 'thing.both', args: [] }, root), 'method');
+  });
+
+  test('classifyCallDetailed: detail from describeArgs only for non-reads; caution for every non-read method', async () => {
+    const read = await classifyCallDetailed({ path: 'thing.dyn', args: ['a'] }, dynamicRoot('read').root);
+    assert.deepStrictEqual(read, { kind: 'read' });
+    const method = await classifyCallDetailed({ path: 'thing.dyn', args: ['a'] }, dynamicRoot('method').root);
+    assert.deepStrictEqual(method, { kind: 'method', detail: { title: 'T', text: 'dyn with ["a"]' }, caution: 'Careful with dyn.' });
+    const plain = await classifyCallDetailed({ path: 'thing.plain', args: [] }, dynamicRoot('read').root);
+    assert.deepStrictEqual(plain, { kind: 'method', caution: 'Plain caution.' });
+    assert.deepStrictEqual(await classifyCallDetailed({ path: 'thing.nope', args: [] }, dynamicRoot('read').root), { kind: 'method' });
   });
 });
