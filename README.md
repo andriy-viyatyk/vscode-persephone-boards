@@ -1,9 +1,7 @@
 # Persephone Boards for VS Code
 
-> **Status: early development.**
-
-Run [Persephone](https://github.com/andriy-viyatyk/persephone) boards in VS Code, and let AI agents drive VS Code through
-one discoverable tool.
+Run [Persephone boards](https://andriy-viyatyk.github.io/persephone/boards/vscode/) in VS Code, and let AI agents drive VS Code through
+[one discoverable tool](https://andriy-viyatyk.github.io/ai-vision/).
 
 **Boards** are small HTML/JS apps, usually written by an AI agent in minutes: file viewers, report boards, a custom editor
 for a file type, a dev-tool panel that runs your scripts. The same board folder runs in Persephone unchanged.
@@ -82,7 +80,7 @@ windows only: remote, WSL and container windows are not supported by the MCP ser
 
 [Persephone](https://github.com/andriy-viyatyk/persephone) is a developer notepad where boards started: tabbed pages,
 specialized editors, scripting, a built-in browser and full agent control over MCP. Its boards can do more than VS Code
-allows an extension to do. The [board catalog](https://github.com/andriy-viyatyk/persephone-boards) has ready-made ones.
+allows an extension to do. The [board catalog](https://andriy-viyatyk.github.io/boards/) has ready-made ones.
 
 ## License
 
