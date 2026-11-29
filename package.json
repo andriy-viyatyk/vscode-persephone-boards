@@ -282,7 +282,7 @@
       "persephoneBoards": [
         {
           "id": "persephoneBoards.boards",
-          "name": "Boards"
+          "name": "Persephone Boards"
         },
         {
           "type": "webview",
