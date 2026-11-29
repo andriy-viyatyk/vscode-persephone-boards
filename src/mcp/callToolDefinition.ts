@@ -32,7 +32,7 @@ export const CALL_TOOL_DESCRIPTION =
   'Examples: path "" (overview); path `guides["boards"]` (read a guide); path `a.b.method` with `args: []` (CALL a method, even one with no arguments); path `a.b.setting` with `value: 1` (assign). ' +
   'Put method arguments in `args` and assignments in `value`; a path may also hold literals, `a.b("x", 1)`. An unknown member returns the valid member list. ' +
   'Member lists are sent once per kind; after you lose context, call with no path again to reset that memory. ' +
-  'Reads need no confirmation; method calls and assignments are confirmed by the user in VS Code and are refused in an untrusted workspace (Restricted Mode). ' +
+  'Calls run without a per-call confirmation; method calls and assignments are refused in an untrusted workspace (Restricted Mode). ' +
   'To build a board read guides["boards"] and guides["boards-api"] first; for common jobs read guides["recipes"]; to see a board\'s layout read guides["vision"].';
 
 export function callToolDefinition(): { name: string; title: string; description: string; inputSchema: typeof CALL_INPUT_SCHEMA } {

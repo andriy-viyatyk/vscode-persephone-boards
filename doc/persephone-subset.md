@@ -893,6 +893,8 @@ stream cannot block); otherwise all jobs are killed as before. The host reads th
 repo already depends on `ai-vision` 1.5.1 (`node_modules/ai-vision`, Persephone: `^1.5.0`, installed 1.5.0).
 The shim inlines both entry points into the board page; boards **never** import `ai-vision`.
 
+Board-model methods and assignments run without per-call confirmation (US-068), because Persephone confirms nothing; Restricted Mode refuses them.
+
 #### Members
 
 - `schemaVersion: number`: `AI_VISION_SCHEMA_VERSION` (**1**, `ai-vision/dist/core/index.d.ts`).
@@ -966,8 +968,8 @@ Transport in Persephone: the board frame <-> the host renderer over the frame ch
 - Replaced while running (change 2): a request pending when the registration is replaced is answered
   `{ ok: false, error: "The AiVision remote has been replaced." }` instead of `NO_REPLY` (the host already rejected the pending request).
 - Mounting (change 3): `pages["pN"].app` and `boards["x"].pages["pN"].app`, listed only while a model is registered; the page listing carries
-  `app: true` and `appVersion`. Reads are free; every method call and assignment is confirmed and refused in Restricted Mode (second gate in
-  `PageApp.send`). Results under `app` come in the untrusted envelope `{ page, untrusted, board, value }`.
+  `app: true` and `appVersion`. Reads are free; a method call or assignment is refused in Restricted Mode (second gate in
+  `PageApp.send`) and otherwise runs with no per-call confirmation, as in Persephone (US-068). Results under `app` come in the untrusted envelope `{ page, untrusted, board, value }`.
 - Notify (change 4): per page (not app-wide), 5 per rolling minute, 512 characters (`...` after 509), pull-only as a `console` entry of kind
   `app`: `Board note: <text>` (read with `console({ kinds: ["app"] })`).
 - Host-side limits Persephone does not have (change 5): shape 256 KiB, 2000 nodes, depth 16, answers 1 MiB, request timeout default 30 s and

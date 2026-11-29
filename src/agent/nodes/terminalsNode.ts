@@ -79,19 +79,19 @@ export interface TerminalsNodeDeps {
   shellIntegrationWaitMs?: number;
 }
 
-const RUN_CAUTION = 'Runs the command in the user\'s shell with the user\'s rights; the confirmation shows it. In a terminal the agent names, it first sends Ctrl+C to whatever is running there.';
+const RUN_CAUTION = 'Runs the command in the user\'s shell with the user\'s rights. In a terminal the agent names, it first sends Ctrl+C to whatever is running there.';
 
 const HELP = [
   'Terminals: list them, run a command and read its output, send text. Coordinates elsewhere are 0-based; editors display line + 1.',
   '- terminals.list: { total, activeId, items: [{ id, name, shell?, shellIntegration, exited, exitCode?, interactedWith, cwd?, agent }] }. Ids ("t1", "t2") are assigned by this tool; names are not unique. A terminal argument is an id, a unique name, or (index only) a position.',
   '- terminals.active: the active terminal item or null.',
   '- terminals["t2"] (or a name): the item plus processId, creationOptions (env values are never shown), shellIntegrationCwd, exitStatus and the number of recorded executions.',
-  '- terminals.output(terminal?, count = 1, maxChars = 8000): read-only, no confirmation. The last recorded command executions (max 10) with command, exit code and cleaned output. Only executions the agent started are recorded: by terminals.run, or in a terminal the agent created. Terminals the user types in are never recorded. In memory only, cleared when the terminal closes.',
-  '- terminals.run(command, { terminal?, timeoutMs?, maxOutputChars? }): CONFIRMED. One single-line command. By default it runs in the agent terminal "Persephone Agent" (created on demand, shown to the user). Result { mode: "shellIntegration", terminal, command, exitCode, succeeded, timedOut, durationMs, output, outputTruncated, droppedChars, note? }. timeoutMs 60000 by default, max 120000; on timeout the output so far comes back with timedOut: true and the command keeps running (terminals.interrupt stops it). The wait cannot be cancelled by the chat Stop button.',
+  '- terminals.output(terminal?, count = 1, maxChars = 8000): read-only. The last recorded command executions (max 10) with command, exit code and cleaned output. Only executions the agent started are recorded: by terminals.run, or in a terminal the agent created. Terminals the user types in are never recorded. In memory only, cleared when the terminal closes.',
+  '- terminals.run(command, { terminal?, timeoutMs?, maxOutputChars? }): One single-line command. By default it runs in the agent terminal "Persephone Agent" (created on demand, shown to the user). Result { mode: "shellIntegration", terminal, command, exitCode, succeeded, timedOut, durationMs, output, outputTruncated, droppedChars, note? }. timeoutMs 60000 by default, max 120000; on timeout the output so far comes back with timedOut: true and the command keeps running (terminals.interrupt stops it). The wait cannot be cancelled by the chat Stop button.',
   '  Without shell integration (for example Command Prompt, or it did not activate within 5 s) VS Code gives no output or exit code: the command is typed into the terminal and the result is { mode: "sendText", started: true, outputAvailable: false, note }. Use tasks.run when an exit code matters.',
-  '- terminals.create({ name?, cwd?, env?, show? }): CONFIRMED. Opens a terminal in the default shell profile (cwd absolute or relative to the first workspace folder and it must exist; env: up to 32 string values).',
-  '- terminals.sendText(terminal, text, execute = true): CONFIRMED. Types text into a terminal; no output capture, no wait.',
-  '- terminals.interrupt(terminal): CONFIRMED. Sends Ctrl+C. terminals.show(terminal?, preserveFocus = true): CONFIRMED. terminals.dispose(terminal): CONFIRMED, closes the terminal and kills what runs in it.',
+  '- terminals.create({ name?, cwd?, env?, show? }): Opens a terminal in the default shell profile (cwd absolute or relative to the first workspace folder and it must exist; env: up to 32 string values).',
+  '- terminals.sendText(terminal, text, execute = true): Types text into a terminal; no output capture, no wait.',
+  '- terminals.interrupt(terminal): Sends Ctrl+C. terminals.show(terminal?, preserveFocus = true). terminals.dispose(terminal): closes the terminal and kills what runs in it.',
   'Limits: no API reads a terminal\'s existing scrollback or output of commands it did not record. Output is plain text (escape sequences removed, progress redraws collapsed) and capped.',
   'Examples: terminals.list; terminals.run("npm test"); terminals.output("t1", 2).',
 ].join('\n');
@@ -167,7 +167,7 @@ export function createTerminalsNode(deps: TerminalsNodeDeps): TerminalsNode {
       kind: 'method',
       signature: 'sendText(terminal: string, text: string, execute = true)',
       summary: 'Type text into a terminal (no output capture).',
-      caution: 'Runs text in the user\'s shell with the user\'s rights; the confirmation shows it.',
+      caution: 'Runs text in the user\'s shell with the user\'s rights.',
     },
     {
       name: 'interrupt',

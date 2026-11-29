@@ -68,7 +68,7 @@ export interface TabsNodeDeps {
 const HELP = [
   'Editor groups and tabs of this window. Positions elsewhere (editors) are 0-based; groups here are numbered like VS Code shows them: 1, 2, 3 (the group id is the view column; it can change after a group closes, so re-read tabs.groups).',
   '- tabs.groups: [{ group, active, tabCount, activeTab? }].',
-  '- tabs.list(query?, limit = 50): read-only, no confirmation. Tabs of all groups: { group, index, label, kind, path?, uri?, viewType?, board?, active, dirty, pinned, preview }. Words match label, path, uri and kind; filters is:active, is:dirty, is:pinned, is:preview, kind:<kind>, group:<n>. Max 100.',
+  '- tabs.list(query?, limit = 50): read-only. Tabs of all groups: { group, index, label, kind, path?, uri?, viewType?, board?, active, dirty, pinned, preview }. Words match label, path, uri and kind; filters is:active, is:dirty, is:pinned, is:preview, kind:<kind>, group:<n>. Max 100.',
   '  kind is text | diff | custom | webview | notebook | notebookDiff | terminal | other. A board bound to a file is custom with board: true (viewType persephoneBoards.editor). Multi-file diffs and unknown tab types are "other" (label only).',
   '- tabs.getLayout(): read-only. The editor grid as { orientation, groups, groupCount }.',
   '- tabs.focus(group): focus a group (1 to 8). tabs.split(direction = "right" | "down" | "left" | "up"): split the active editor into a new group.',

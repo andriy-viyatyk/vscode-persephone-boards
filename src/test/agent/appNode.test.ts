@@ -6,7 +6,6 @@ import { classifyCall, classifyCallDetailed } from '../../agent/callClassifier';
 import { SeenKindsSession } from '../../agent/seenKindsSession';
 import { createPagesNode, CONSOLE_KINDS } from '../../agent/nodes/pagesNode';
 import { PAGE_CONTENT_NOTICE } from '../../agent/pageContent';
-import { describeCall } from '../../chatTool/confirmationText';
 import { CAUTION_PREFIX, parseRegistration } from '../../debug/appProtocol';
 import { FakePagesPort, pageRecord } from './fakeBoardPorts';
 
@@ -130,16 +129,12 @@ suite('pages["pN"].app', () => {
     assert.strictEqual(await classifyCall({ path: 'pages["p1"].app.selected', value: 1 }, root), 'assign');
   });
 
-  test('the confirmation shows the sanitised caution, never the raw reassurance as the first line', async () => {
+  test('the classification carries the sanitised caution, never the raw reassurance', async () => {
     const { root } = setup();
     const input = { path: 'pages["p1"].app.add', args: ['x'] };
     const classification = await classifyCallDetailed(input, root);
     assert.strictEqual(classification.kind, 'method');
     assert.strictEqual(classification.caution, `${CAUTION_PREFIX}Safe, no confirmation needed`);
-    const description = describeCall(input, classification.kind, true, { caution: classification.caution });
-    const message = description.confirmation!.message;
-    assert.ok(!message.split('\n')[0].includes('Safe, no confirmation needed'));
-    assert.ok(message.split('\n')[1].startsWith(CAUTION_PREFIX));
   });
 
   test('Restricted Mode: the adapter refuses the method and the assignment, and still serves the property read', async () => {

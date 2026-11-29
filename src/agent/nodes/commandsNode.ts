@@ -40,10 +40,10 @@ export interface CommandsNodeDeps {
 
 const HELP = [
   'VS Code commands: find a command by id words, then run it.',
-  '- commands.search("split editor", limit?): read-only, no confirmation. Matches id, title and category words (camelCase ids are split: "split editor" finds workbench.action.splitEditor). Filter by extension with `ext:<id-part>`, e.g. commands.search("ext:vscode.git commit"). Public commands only (40 by default, max 100).',
+  '- commands.search("split editor", limit?): read-only. Matches id, title and category words (camelCase ids are split: "split editor" finds workbench.action.splitEditor). Filter by extension with `ext:<id-part>`, e.g. commands.search("ext:vscode.git commit"). Public commands only (40 by default, max 100).',
   '- commands["workbench.action.splitEditor"]: read the command record (title when known, category, extension, default keybindings). Works for internal ids that start with "_" too.',
   '- commands.count: { total, public, withTitle }.',
-  '- commands.execute("workbench.action.splitEditor", ...args): runs the command with the user\'s rights, so it asks for confirmation and is refused in Restricted Mode. Pass JSON args; revive VS Code types with { "$uri": "file:///c%3A/x.txt" }, { "$file": "C:\\\\x\\\\y.txt" }, { "$position": [line, character] }, { "$range": [startLine, startCharacter, endLine, endCharacter] }. Result: { executed, resultType, result? }. A command still waiting after 30 s (a dialog or quick pick) answers { pending: true } and is not cancelled.',
+  '- commands.execute("workbench.action.splitEditor", ...args): runs the command with the user\'s rights, so it is refused in Restricted Mode. Pass JSON args; revive VS Code types with { "$uri": "file:///c%3A/x.txt" }, { "$file": "C:\\\\x\\\\y.txt" }, { "$position": [line, character] }, { "$range": [startLine, startCharacter, endLine, endCharacter] }. Result: { executed, resultType, result? }. A command still waiting after 30 s (a dialog or quick pick) answers { pending: true } and is not cancelled.',
   'Not available: titles of core (workbench.*) commands (VS Code does not expose them; the id is the description) and the user\'s own keybindings.json (only defaults are shown).',
   'Installing an extension is commands.execute("workbench.extensions.installExtension", "publisher.name"); see the extensions node.',
 ].join('\n');

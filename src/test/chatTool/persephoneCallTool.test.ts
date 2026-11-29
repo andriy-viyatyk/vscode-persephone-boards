@@ -32,58 +32,14 @@ suite('persephone_call tool', () => {
     assert.ok(text.includes('"error"') && text.includes('nope'), text);
   });
 
-  test('prepareInvocation: no confirmation for reads, confirmation for mutating calls, none when untrusted', async () => {
+  test('prepareInvocation never asks for confirmation; an untrusted workspace gets the Restricted Mode text', async () => {
     const adapter: CallAdapter = { invoke: async () => ({ blocks: [], images: [], isError: false }) };
     const prepare = (trusted: boolean, input: object) =>
       new PersephoneCallTool(adapter, {}, () => trusted).prepareInvocation({ input } as vscode.LanguageModelToolInvocationPrepareOptions<object>);
     assert.strictEqual((await prepare(true, { path: 'guides' })).confirmationMessages, undefined);
-    const method = (await prepare(true, { path: 'a.b', args: [] })).confirmationMessages;
-    assert.ok(method);
-    assert.ok(method.message instanceof vscode.MarkdownString);
-    const hostile = (await prepare(true, { path: 'a.b', args: ['[x](http://evil.test)'] })).confirmationMessages;
-    assert.ok(hostile && hostile.message instanceof vscode.MarkdownString);
-    assert.ok(!hostile.message.value.includes('](http://evil.test)'), hostile.message.value);
-    assert.ok((await prepare(true, { path: 'a.b', value: 1 })).confirmationMessages);
+    assert.strictEqual((await prepare(true, { path: 'a.b', args: [] })).confirmationMessages, undefined);
+    assert.strictEqual((await prepare(true, { path: 'a.b', value: 1 })).confirmationMessages, undefined);
     const refused = await prepare(false, { path: 'a.b', args: [] });
-    assert.strictEqual(refused.confirmationMessages, undefined);
-    assert.ok(String(refused.invocationMessage).includes('not trusted'));
-  });
-
-  test('prepareInvocation awaits an async classifyArgs and uses the member detail and caution', async () => {
-    const adapter: CallAdapter = { invoke: async () => ({ blocks: [], images: [], isError: false }) };
-    let answer: 'read' | 'method' = 'method';
-    const dyn = {
-      aiVision: {
-        kind: 'Dyn',
-        summary: 'Dyn',
-        members: [
-          {
-            name: 'go',
-            kind: 'method',
-            summary: 'Go',
-            caution: 'Goes to the other window.',
-            classifyArgs: async () => {
-              await new Promise((resolve) => setTimeout(resolve, 5));
-              return answer;
-            },
-            describeArgs: (args: unknown[]) => ({ title: 'Dyn title', text: `inner: ${String(args[0])}` }),
-          },
-        ],
-      },
-    };
-    const root = { aiVision: { kind: 'Root', summary: 'Root', members: [{ name: 'dyn', kind: 'property', summary: 'D', node: true }] }, dyn };
-    const prepare = (trusted: boolean, input: object) =>
-      new PersephoneCallTool(adapter, root, () => trusted).prepareInvocation({ input } as vscode.LanguageModelToolInvocationPrepareOptions<object>);
-    const confirmed = (await prepare(true, { path: 'dyn.go', args: ['[x](http://evil.test)'] })).confirmationMessages;
-    assert.ok(confirmed && confirmed.message instanceof vscode.MarkdownString);
-    assert.strictEqual(confirmed.title, 'Dyn title');
-    assert.ok(confirmed.message.value.includes('inner:'));
-    assert.ok(confirmed.message.value.replace(/&nbsp;/g, ' ').includes('Goes to the other window.'));
-    assert.ok(!confirmed.message.value.includes('](http://evil.test)'), confirmed.message.value);
-    answer = 'read';
-    assert.strictEqual((await prepare(true, { path: 'dyn.go', args: ['a'] })).confirmationMessages, undefined);
-    answer = 'method';
-    const refused = await prepare(false, { path: 'dyn.go', args: ['a'] });
     assert.strictEqual(refused.confirmationMessages, undefined);
     assert.ok(String(refused.invocationMessage).includes('not trusted'));
   });

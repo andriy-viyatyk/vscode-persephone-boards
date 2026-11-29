@@ -219,7 +219,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const callAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
   // Only a window the launcher started (token in its environment) gets the hook; it has its own seen-kinds session.
   const forwardAdapter = createCallAdapter({ root: agentRoot, isTrusted: () => trust.isTrusted(), session: new SeenKindsSession(), pageLookup: (id) => pagesPort.get(id) });
-  // Off until `persephoneBoards.mcp.enabled`; its adapter and confirmations are its own (a second transport over the same tree).
+  // Off until `persephoneBoards.mcp.enabled`; its adapter is its own (a second transport over the same tree).
   const mcpServer = registerMcpServer({
     root: agentRoot,
     isTrusted: () => trust.isTrusted(),

@@ -48,7 +48,7 @@ board, opens it, sees it, fixes it", and that needs the board host and the `call
 | Board as a file editor | `CustomEditorProvider` (`customEditors` contribution) | File patterns are **static** in `package.json` |
 | Runtime file-type binding | Declare one editor `boards.editor` with `filenamePattern: "*"`, `priority: "option"`; then write `workbench.editorAssociations: { "*.foo": "boards.editor" }` via the settings API | Makes the board the default without rebuilding the extension; the provider picks the board that owns `*.foo` |
 | Board bridge | `postMessage` RPC webview ⇄ extension host, exposed to the page as `window.persephone` | All privileged work (fs, process, network) runs in the host, gated by manifest permissions |
-| Agent endpoint (VS Code chat) | Language model tool: `languageModelTools` + `vscode.lm.registerTool` | VS Code asks the user to confirm extension tools (Allow for session / workspace / always); VS Code chat needs Copilot |
+| Agent endpoint (VS Code chat) | Language model tool: `languageModelTools` + `vscode.lm.registerTool` | The extension asks nothing per call (US-068); any approval VS Code or the chat client adds for extension tools is theirs; VS Code chat needs Copilot |
 | VS Code surface | `commands.getCommands/executeCommand`, `workspace.getConfiguration().update`, `window.tabGroups`, terminals, tasks, debug, `languages.getDiagnostics`, extensions | **No access to the workbench DOM** — an extension cannot read, click or screenshot VS Code's own UI |
 | Board DOM/console/input | Own debug channel injected by the board bootstrap (we own the webview HTML) | Covers inspect / click / type / eval / errors / reload, no CDP |
 | Pixel screenshots | CDP on a VS Code started with `--remote-debugging-port` | See "Isolated test instance" |
@@ -85,7 +85,6 @@ code --user-data-dir <scratch>/profile --extensions-dir <scratch>/ext \
 | `ChatTool` | VS Code language model tool `call` for VS Code's agent chat (no server) |
 | `McpWindowServer` | Per-window MCP server (localhost HTTP, token, registry file) over the same `CallTree`; off by default (`src/mcp/`) |
 | `McpBridge` | Stdio bridge `persephone-vscode` that agents start; picks the window by workspace and relays (`src/mcp/bridge/`) |
-| `McpConfirmation` | Confirms non-read MCP calls in VS Code; session allow for low-risk keys; timeout is a deny |
 | `CallTree` | ai-vision object model: `commands`, `settings`, `editors`, `tabs`, `terminals`, `debug`, `workspace`, `diagnostics`, `extensions`, `boards`, `screen`, `guides` |
 | `TestInstance` | Launches/stops the isolated CDP instance; `screen.*` uses it when present |
 
@@ -175,11 +174,11 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 - **Exit:** the samples and the Tasks board work in VS Code and, unchanged, in Persephone (US-045).
 
 ### Phase 8 — MCP server `persephone-vscode`
-**Done:** [EPIC-009](epics/EPIC-009.md) (MCP server, confirmation, bridge, setup command, extension settings page), completed 2026-11-29.
+**Done:** [EPIC-009](epics/EPIC-009.md) (MCP server, bridge, setup command, extension settings page), completed 2026-11-29.
 - The same `call` tree over MCP, for agents that do not see VS Code chat tools (Claude Code for VS Code, CLI agents).
   Named `persephone-vscode` so agents tell it apart from the Persephone app's `persephone` server.
-- Per-window localhost server with a token, a stdio bridge that picks the window by workspace, non-read calls
-  confirmed in VS Code, a setup command (**Persephone Boards: Set up MCP for Agents**). Off until the setting
+- Per-window localhost server with a token, a stdio bridge that picks the window by workspace, calls run
+  without per-call confirmation (US-068; Restricted Mode refuses non-reads), a setup command (**Persephone Boards: Set up MCP for Agents**). Off until the setting
   `persephoneBoards.mcp.enabled` is on; local windows only.
 - **Exit:** Claude Code for VS Code builds and debugs a board through MCP in an empty workspace; two windows route
   correctly.
@@ -192,7 +191,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 
 Investigated before Phase 4 (sources in the epic docs). VS Code's agent chat can use an extension's
 **language model tool** directly; it needs no MCP server, and the tool shows up as soon as the
-extension is installed (the user confirms it once per session, workspace or always). External CLI
+extension is installed (the extension asks nothing per call, US-068; any approval VS Code adds is its own). External CLI
 agents cannot run VS Code commands and get a result back, so they would need MCP. Decision (user): the
 chat tool first (Phase 4), the MCP server in Phase 5, both serving the same `CallTree`.
 
@@ -209,7 +208,7 @@ transports over one tree (implemented in EPIC-009, exit check pending).
 
 - Board storage: user folder only, workspace `.boards/` too, or both (proposed: both)?
 - Security of `call`: `commands.executeCommand` can do almost anything — allow-list, confirm
-  prompts for dangerous commands? (Phase 4 answer: reads run at once, every other call is confirmed
-  by VS Code and refused in Restricted Mode.)
+  prompts for dangerous commands? (Phase 4 answer, superseded by US-068: no per-call confirmation, as in Persephone;
+  non-reads are refused in Restricted Mode, and the MCP server is off by default.)
 - Which bridge APIs (fs, execute, terminals, settings) come first, driven by the boards agents build?
 - Name/ID on the marketplace (`persephone-boards`?) and publisher.

@@ -1,5 +1,5 @@
 // One job: remember the inner classifications of forwarded calls for a short time, keeping the WEAKEST answer
-// (`read` beats `method`), so a call that was ever classified as a read (no dialog) is sent to the test instance
+// (`read` beats `method`), so a call that was ever classified as a read (no Restricted Mode refusal) is sent to the test instance
 // with `expect: "read"` and the hook refuses it if it has since become a mutation. Pure; the clock is injected.
 
 export type MemoKind = 'read' | 'method';

@@ -50,7 +50,7 @@ and fixes it until it works.
   then restart the agent session. The server is off until you run the command. It listens on `127.0.0.1` only, needs a
   token, and each window serves its own workspace.
 
-Reads run at once. Calls that change something ask you to confirm in VS Code, and are refused in Restricted Mode.
+Calls run without a per-call confirmation: enabling the server is your grant, so enable it only for agents you trust. They are refused in Restricted Mode.
 
 The gear in the Boards view header opens **Persephone Boards: Settings**. There you turn the MCP server on or off,
 connect an agent, and manage board folders and editor associations.

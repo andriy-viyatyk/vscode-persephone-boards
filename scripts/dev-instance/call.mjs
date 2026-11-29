@@ -1,6 +1,6 @@
 // `npm run dev:call -- '<json input>'`: invoke the `persephone_call` tool in the running dev instance through
 // the extension-host inspector (port 9334) and the Development-mode hook `globalThis.__persephoneInvokeTool`.
-// Mutating calls show VS Code's modal confirmation in the dev window; answer it there (or via the CDP MCP).
+// Calls run without a confirmation dialog.
 const INSPECT_PORT = 9334;
 
 async function main() {

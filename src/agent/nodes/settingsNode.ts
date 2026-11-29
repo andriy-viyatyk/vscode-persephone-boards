@@ -47,10 +47,10 @@ export interface SettingsNodeDeps {
 
 const HELP = [
   'VS Code settings (core and extensions): read the effective value and every layer, search, change, reset.',
-  '- settings.search("font size", limit?): read-only, no confirmation. Matches key and description words (max 100, 25 by default). `ext:<id>` filters by contributing extension.',
+  '- settings.search("font size", limit?): read-only. Matches key and description words (max 100, 25 by default). `ext:<id>` filters by contributing extension.',
   '- settings["editor.fontSize"]: effective value, layers (default, user, workspace, folder), language overrides, definition (type, enum, description). An unknown key answers didYouMean; a section such as settings["editor"] lists its keys. Read the raw language block with settings["[markdown]"].',
-  '- settings.update("editor.fontSize", 15, target?, language?): confirmed and refused in Restricted Mode. target is "user" or "workspace"; by default it is workspace when a folder/workspace is open (a committed .vscode/settings.json) and user otherwise; application/machine settings always go to user. language (e.g. "markdown") writes under "[markdown]". The value is checked against the setting type, enum and range. Object settings are replaced, not merged: read the current value first.',
-  '- settings.reset("editor.fontSize", target?, language?): removes the value from one layer (confirmed).',
+  '- settings.update("editor.fontSize", 15, target?, language?): refused in Restricted Mode. target is "user" or "workspace"; by default it is workspace when a folder/workspace is open (a committed .vscode/settings.json) and user otherwise; application/machine settings always go to user. language (e.g. "markdown") writes under "[markdown]". The value is checked against the setting type, enum and range. Object settings are replaced, not merged: read the current value first.',
+  '- settings.reset("editor.fontSize", target?, language?): removes the value from one layer.',
   'Not available: folder-level (multi-root) targets; settings that no extension registered.',
 ].join('\n');
 

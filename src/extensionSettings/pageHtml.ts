@@ -27,7 +27,7 @@ export function buildExtensionSettingsHtml(options: ExtensionSettingsHtmlOptions
   <div id="content" hidden>
     <section aria-labelledby="mcp-heading" id="mcp-section">
       <h2 id="mcp-heading" tabindex="-1">MCP server</h2>
-      <p class="muted">Lets agents outside VS Code chat, such as Claude Code and Codex, create and debug boards and control this window. The server listens on localhost only and is protected by a random token. Calls that change anything are confirmed in VS Code.</p>
+      <p class="muted">Lets agents outside VS Code chat, such as Claude Code and Codex, create and debug boards and control this window. The server listens on localhost only and is protected by a random token. Agents connected to this server can run commands, terminals and settings changes in this VS Code window with your rights, without asking each time. Enable it only for agents you trust.</p>
       <div class="row-option">
         <input type="checkbox" id="mcp-enabled">
         <label for="mcp-enabled">Run the MCP server (every VS Code window)</label>

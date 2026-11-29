@@ -46,12 +46,12 @@ export interface ExtensionsNodeDeps {
 
 const HELP = [
   'Installed (and enabled) VS Code extensions.',
-  '- extensions.search("git", limit?): read-only, no confirmation. Words match id, name, description and categories; filters `is:active`, `is:inactive`, `is:builtin`, `is:user` (extensions.search("is:user") lists what the user installed). 25 by default, max 100.',
+  '- extensions.search("git", limit?): read-only. Words match id, name, description and categories; filters `is:active`, `is:inactive`, `is:builtin`, `is:user` (extensions.search("is:user") lists what the user installed). 25 by default, max 100.',
   '- extensions["vscode.git"]: detail (case-insensitive id): version, path, categories, dependencies, activation events, contribution counts per point.',
   '- extensions.count: { total, builtin, user, active }.',
-  '- extensions.activate("vscode.git"): runs the extension\'s activation code (confirmed, refused in Restricted Mode); answers only the type and key names of its exports.',
+  '- extensions.activate("vscode.git"): runs the extension\'s activation code (refused in Restricted Mode); answers only the type and key names of its exports.',
   'An extension\'s commands and settings are one step away: commands.search("ext:<id>") and settings.search("ext:<id>").',
-  'Installing or uninstalling has no member here: commands.execute("workbench.extensions.installExtension", "publisher.name") (the user confirms it); the new extension appears in the next search.',
+  'Installing or uninstalling has no member here: commands.execute("workbench.extensions.installExtension", "publisher.name"); the new extension appears in the next search.',
   'Not available: disabled extensions (VS Code does not list them to extensions).',
 ].join('\n');
 

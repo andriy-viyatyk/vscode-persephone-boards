@@ -1,6 +1,6 @@
 // One job: in Development mode only, expose `globalThis.__persephoneInvokeTool(input)` so the isolated dev
 // instance can drive `persephone_call` through the real tool path (lm.invokeTool, including its
-// confirmation) from the extension-host inspector, without a Copilot login. Never active in a packaged install.
+// approval) from the extension-host inspector, without a Copilot login. Never active in a packaged install.
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

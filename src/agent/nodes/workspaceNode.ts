@@ -52,7 +52,7 @@ export interface WorkspaceNodeDeps {
 const HELP = [
   'The workspace: folders, trust state and file search. Line numbers elsewhere (editors, tabs) are 0-based; the editor UI shows line + 1.',
   '- workspace.info: { kind: "none" | "folder" | "workspace" | "untitledWorkspace", name?, folders: [{ index, name, path, uri }], workspaceFile?, trusted, remote? }.',
-  '- workspace.find("**/*.ts", { exclude?, folder?, limit? }): read-only, no confirmation. Files in the workspace folders matching a glob (100 by default, max 500), sorted, as workspace paths. Examples: "**/*.ts", "src/**/test*.ts".',
+  '- workspace.find("**/*.ts", { exclude?, folder?, limit? }): read-only. Files in the workspace folders matching a glob (100 by default, max 500), sorted, as workspace paths. Examples: "**/*.ts", "src/**/test*.ts".',
   '  exclude: omitted = the files.exclude settings plus **/node_modules/** and **/.git/**; a glob string = only that glob (it replaces the default); null = nothing excluded. folder: a workspace folder name to search in only that folder.',
   '  Without a workspace folder the result is empty with a note.',
   '- To read a found file: editors.read(path). To open it: editors.open(path).',

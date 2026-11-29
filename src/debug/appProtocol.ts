@@ -25,7 +25,7 @@ const MAX_OVERVIEW = 2000;
 const MAX_HELP = 8000;
 const MAX_CAUTION = 200;
 
-/** Prefix of every method's caution: the confirmation dialog must not be reassured by the board. */
+/** Prefix of every method's caution: the agent must not be reassured by the board. */
 export const CAUTION_PREFIX = 'Board-defined action (the description below was written by the board): ';
 export const DEFAULT_CAUTION = 'Runs board code with the board\'s granted permissions (a board with "execute" can run commands).';
 

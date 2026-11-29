@@ -8,7 +8,6 @@ import type { ForwardOutcome, ForwardRequest } from '../../vision/forwardClient'
 import {
   DEFAULT_FORWARD_TIMEOUT_MS,
   DEFAULT_INNER_MAX_LENGTH,
-  FORWARD_CONFIRM_MAX_CHARS,
   createTestInstanceNode,
   createUnavailableTestInstancePort,
   type TestInstancePort,
@@ -158,12 +157,12 @@ suite('testInstance.call', () => {
     return { port, node, root, adapter };
   }
 
-  test('call is a method without readOnly, with classifyArgs, describeArgs and a caution', () => {
+  test('call is a method without readOnly, with classifyArgs and a caution', () => {
     const member = (setup().node.aiVision.members as AgentMember[]).find((candidate) => candidate.name === 'call')!;
     assert.strictEqual(member.kind, 'method');
     assert.ok(!member.readOnly);
-    assert.ok(member.classifyArgs && member.describeArgs);
-    assert.ok(member.caution?.includes('ask you first'));
+    assert.ok(member.classifyArgs);
+    assert.ok(member.caution?.includes('Restricted Mode'));
   });
 
   test('the fake answering read: three call forms classify as read, run untrusted and send expect read', async () => {
@@ -187,15 +186,13 @@ suite('testInstance.call', () => {
     assert.deepStrictEqual(Object.keys(record).slice(0, 2), ['forwarded', 'untrusted']);
   });
 
-  test('the fake answering method: classified method with the detail, refused in Restricted Mode with nothing sent, runs trusted with expect mutation', async () => {
+  test('the fake answering method: classified method, refused in Restricted Mode with nothing sent, runs trusted with expect mutation', async () => {
     const { port, root, adapter } = setup();
     port.classifyAnswer = 'method';
     const form = { path: 'testInstance.call', args: ['boards["b"].open()', [1]] };
     const classified = await classifyCallDetailed(form, root);
     assert.strictEqual(classified.kind, 'method');
-    assert.ok(classified.detail?.title?.includes('TEST INSTANCE'));
-    assert.ok(classified.detail?.text.includes('boards["b"].open()') && classified.detail.text.includes('[1]'));
-    assert.ok(classified.caution?.includes('ask you first'));
+    assert.ok(classified.caution?.includes('Restricted Mode'));
     const untrusted = setup(false);
     untrusted.port.classifyAnswer = 'method';
     const refused = await untrusted.adapter.invoke(form);
@@ -222,22 +219,12 @@ suite('testInstance.call', () => {
     assert.strictEqual(port.invoked.length, 0);
   });
 
-  test('the confirmation detail shows a 1400-character inner path whole; over 1500 is refused and nothing is sent', async () => {
-    const { port, root, adapter } = setup();
+  test('a long forwarded call is not refused for its size', async () => {
+    const { port, adapter } = setup();
     port.classifyAnswer = 'method';
-    const long = `commands.execute("${'a'.repeat(1400)}")`;
-    const shown = await classifyCallDetailed({ path: 'testInstance.call', args: [long] }, root);
-    assert.ok(shown.detail?.text.includes(long));
+    const long = `commands.execute("${'a'.repeat(1900)}")`;
     assert.strictEqual((await adapter.invoke({ path: 'testInstance.call', args: [long] })).isError, false);
-    const tooLong = `commands.execute("${'b'.repeat(FORWARD_CONFIRM_MAX_CHARS)}")`;
-    const refused = await adapter.invoke({ path: 'testInstance.call', args: [tooLong] });
-    assert.ok(refused.isError && refused.blocks.join('').includes('too long to show in the confirmation'));
     assert.strictEqual(port.invoked.length, 1);
-    const detail = (await classifyCallDetailed({ path: 'testInstance.call', args: [tooLong] }, root)).detail;
-    assert.ok(detail && detail.text.includes('will be refused') && detail.text.length < 400);
-    // a read of any length is fine
-    port.classifyAnswer = 'read';
-    assert.strictEqual((await adapter.invoke({ path: 'testInstance.call', args: [tooLong] })).isError, false);
   });
 
   test('run-time re-check: read at prepare, method at run time -> expect read, and the hook refusal is the result', async () => {
@@ -277,7 +264,7 @@ suite('testInstance.call', () => {
     assert.strictEqual(port.invoked.length, 2);
   });
 
-  test('nested refusal for call and stop; $help names the dialog, Restricted Mode, untrusted data and not-a-sandbox', async () => {
+  test('nested refusal for call and stop; $help names Restricted Mode, untrusted data and not-a-sandbox', async () => {
     const { port, node } = setup();
     port.isNested = true;
     await assert.rejects(node.call('boards.list()'), /does not forward calls/);
@@ -285,7 +272,7 @@ suite('testInstance.call', () => {
     assert.strictEqual(port.invoked.length, 0);
     const raw = node.aiVision.help;
     const help = typeof raw === 'function' ? raw() : (raw ?? '');
-    for (const word of ['dialog', 'Restricted Mode', 'untrusted', 'not a sandbox', 'testInstance.call', '1500']) {
+    for (const word of ['Restricted Mode', 'untrusted', 'not a sandbox', 'testInstance.call']) {
       assert.ok(help.includes(word), word);
     }
   });

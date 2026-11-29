@@ -7,7 +7,6 @@ import { classifyCall, classifyCallDetailed } from '../../agent/callClassifier';
 import { createScreenNode, createUnavailableScreenPort, type ClickRequest, type ScreenPort, type ScreenshotAnswer, type ScreenshotRequest } from '../../agent/nodes/screenNode';
 import { FORWARDED_CONTENT_NOTICE } from '../../agent/pageContent';
 import { SeenKindsSession } from '../../agent/seenKindsSession';
-import { describeCall } from '../../chatTool/confirmationText';
 import { ScreenError } from '../../vision/screenCdp';
 
 class FakePort implements ScreenPort {
@@ -228,7 +227,7 @@ suite('screenNode', () => {
     await assert.rejects(node.screenshot({ page: 'p2' }), (error: Error) => !(error instanceof ScreenError) && /hidden tab or view/.test(error.message));
   });
 
-  test('the confirmation names the target: a ref with its role and name, coordinates, the text and the key', async () => {
+  test('the classification detail names the target: a ref with its role and name, coordinates, the text and the key', async () => {
     const { port, root } = setup();
     const click = await classifyCallDetailed({ path: 'screen.click', args: ['w12'] }, root);
     assert.strictEqual(click.kind, 'method');
@@ -248,10 +247,6 @@ suite('screenNode', () => {
     assert.strictEqual(multiline.detail?.text, 'type 13 characters: "one two three"');
     assert.strictEqual((await classifyCallDetailed({ path: 'screen.press', args: ['shift+ctrl+p'] }, root)).detail?.text, 'press Ctrl+Shift+P');
     assert.ok((await classifyCallDetailed({ path: 'screen.press', args: ['Banana'] }, root)).detail?.text.includes('not a known key'));
-    // the dialog text, as the chat tool builds it
-    const description = describeCall({ path: 'screen.click', args: ['w12'] }, 'method', true, { detail: click.detail, caution: click.caution });
-    assert.ok(description.confirmation?.message.includes('click w12: button "Allow"'));
-    assert.strictEqual(description.confirmation?.title, click.detail?.title);
   });
 
   test('$help states the coordinate rule, Restricted Mode, untrusted data, not-a-sandbox, refs and the hidden page', () => {

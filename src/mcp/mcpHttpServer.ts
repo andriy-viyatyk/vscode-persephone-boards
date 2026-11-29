@@ -88,7 +88,7 @@ export function startMcpHttpServer(options: { handler: McpHandler; token: string
       }
     });
   });
-  // A confirmation can keep a response pending for minutes: no server-side timeouts on a waiting request.
+  // A long call can keep a response pending for minutes: no server-side timeouts on a waiting request.
   server.requestTimeout = 0;
   server.timeout = 0;
   return new Promise((resolve, reject) => {

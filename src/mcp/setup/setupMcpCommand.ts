@@ -30,7 +30,7 @@ export function createVsCodeSetupPorts(deps: SetupPortsDeps): SetupPorts {
     pick: async (items) => {
       const picked = await vscode.window.showQuickPick(
         items.map((item) => ({ ...item })),
-        { title: SETUP_TITLE, placeHolder: 'How do you want to connect your agent?', matchOnDetail: true },
+        { title: SETUP_TITLE, placeHolder: 'How do you want to connect your agent? Connected agents run commands, terminals and settings changes here without asking each time.', matchOnDetail: true },
       );
       return picked ? items.find((item) => item.id === picked.id) : undefined;
     },

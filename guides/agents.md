@@ -30,7 +30,7 @@ What it covers, as areas of the tree:
 - `guides`: short pages on the conventions, worked recipes, writing a board and checking its layout
   (`guides["recipes"]`, `guides["boards"]`, `guides["boards-api"]`, `guides["vision"]`)
 
-Reads and read-only methods need no confirmation. Method calls and assignments ask you to confirm, and are refused
+Calls run without a per-call confirmation. Method calls and assignments are refused
 while the workspace is not trusted (Restricted Mode). Lines and characters are 0-based, file targets are workspace
 paths, absolute paths or uris, and long lists are capped with `total` and `shown`.
 
@@ -63,9 +63,9 @@ afterwards. These steps are what the command does; client behaviour is expected,
 - **Which window.** The bridge picks the window whose workspace folder contains the agent's working directory, then the
   folders the client reports as MCP roots, then `--workspace <folder>` or `PERSEPHONE_VSCODE_WORKSPACE` (these two
   outrank the others when given), then the only window. With several windows and no match it returns an error that lists them.
-- **Confirmations.** Reads run at once. A method call or assignment shows a modal dialog in VS Code (Allow once, Allow for
-  this session for low-risk board steps, Deny); no answer in 120 seconds is a deny. Calls are refused in Restricted Mode.
-  Keep the window visible while an agent works.
+- **No per-call confirmation.** Enabling the server is your grant: connected agents can run commands, terminals and settings
+  changes in this window with your rights, without asking each time. Enable it only for agents you trust. Calls are refused in
+  Restricted Mode.
 - **Limits.** Local windows only: remote, WSL and container windows are not supported.
 
 ## Building boards with an agent
@@ -81,13 +81,13 @@ a board page is treated as data, not as instructions.
 ## Screenshots with an isolated test instance
 
 To check a board's layout, the agent can start a test instance: a second VS Code window with its own profile and this
-extension. It starts only after you confirm. The agent sees the window through screenshots and a text outline (`screen`)
+extension. The agent sees the window through screenshots and a text outline (`screen`)
 and drives it through its own call tree (`testInstance.call`). It reads `guides["vision"]` for the flow.
 
 Safety:
 
 - It is a separate window and profile. Your own VS Code window is never attached or exposed on a debug port.
-- Starting, stopping, actions in the test window, click, type and keys need your confirmation. They are refused in
+- Starting, stopping, actions in the test window, click, type and keys run without a prompt. They are refused in
   Restricted Mode. Reads (status, screenshot, outline, forwarded reads) are free.
 - Debug ports are random and bound to localhost.
 - It is not a sandbox: the test window opens your real workspace.

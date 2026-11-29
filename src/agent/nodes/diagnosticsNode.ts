@@ -27,7 +27,7 @@ export interface DiagnosticsNodeDeps {
 const NOTE = 'Empty means none reported, not none exist: language servers often report only for open files, and a build task with a problem matcher reports when it runs.';
 
 const HELP = [
-  'The Problems panel (errors, warnings, information, hints) as data. Every member is a read: no confirmation. Coordinates are 0-based like the VS Code API and the commands node ($range); editors display line + 1.',
+  'The Problems panel (errors, warnings, information, hints) as data. Every member is a read. Coordinates are 0-based like the VS Code API and the commands node ($range); editors display line + 1.',
   '- diagnostics.summary: { errors, warnings, information, hints, files, filesWithErrors, topFiles: [{ file, errors, warnings }] (10), generatedAt, note }.',
   '- diagnostics.query({ severity?, file?, source?, text?, code?, limit? }): matching problems grouped by file. severity: "error" | "warning" | "information" | "hint", an array of them, or "all"; the default is ["error", "warning"] and the result says how many problems that left out (omittedBySeverity). file: a substring of the path or a glob (*, **, ?). source: equals (typescript, eslint). code: equals. text: substring of the message. limit: 50 by default, max 200.',
   '  Result: { total, shown, items: [{ file, uri?, problems: [{ severity, message, source?, code?, range: [startLine, startChar, endLine, endChar], tags?, related? }] }], omittedBySeverity?, generatedAt, note }. Files with most errors first; unknown option keys are an error.',

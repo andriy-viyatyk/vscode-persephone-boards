@@ -6,14 +6,9 @@ import * as fs from 'fs';
 import * as vscode from 'vscode';
 import type { AppPageLookup } from '../agent/appResultMarker';
 import type { IAiVisible } from '../agent/aiVisionLoader';
-import { loadAiVision } from '../agent/aiVisionLoader';
 import { createCallAdapter } from '../agent/callAdapter';
-import { classifyCallDetailed } from '../agent/callClassifier';
 import { SeenKindsSession } from '../agent/seenKindsSession';
 import { bridgeInstallPath, bridgeSourcePath, installBridge } from './bridgeInstaller';
-import { createVsCodeConfirm } from './confirmDialog';
-import { createConfirmationGate } from './confirmationPolicy';
-import { createGatedInvoker } from './gatedInvoker';
 import { createMcpHandler } from './mcpProtocol';
 import { McpStatusStore, STOPPED_STATUS, statusFromEntry, type McpServerStatus } from './mcpStatus';
 import { startMcpHttpServer, type McpHttpServer } from './mcpHttpServer';
@@ -42,7 +37,7 @@ export interface McpServerHandle extends vscode.Disposable {
 
 export function registerMcpServer(deps: McpServerDeps): McpServerHandle {
   const statusStore = new McpStatusStore();
-  let running: { server: McpHttpServer; entry: WindowEntry; reset: () => void } | undefined;
+  let running: { server: McpHttpServer; entry: WindowEntry } | undefined;
   let chain: Promise<void> = Promise.resolve();
   let disposed = false;
 
@@ -54,7 +49,6 @@ export function registerMcpServer(deps: McpServerDeps): McpServerHandle {
     running = undefined;
     statusStore.set(STOPPED_STATUS);
     removeWindowEntry(registryDir(), current.entry.pid);
-    current.reset();
     await current.server.close();
     deps.log('MCP server stopped');
   };
@@ -64,17 +58,9 @@ export function registerMcpServer(deps: McpServerDeps): McpServerHandle {
       return;
     }
     statusStore.set({ state: 'starting', workspaceFolders: workspaceFolderPaths() });
-    const { parsePath } = await loadAiVision();
     const adapter = createCallAdapter({ root: deps.root, isTrusted: deps.isTrusted, session: new SeenKindsSession(), pageLookup: deps.pageLookup });
-    const gate = createConfirmationGate({
-      classify: (input) => classifyCallDetailed(input, deps.root),
-      isTrusted: deps.isTrusted,
-      confirm: createVsCodeConfirm({ showWarning: (message, options, ...items) => vscode.window.showWarningMessage(message, options, ...items) }),
-      parsePath,
-    });
-    const invoker = createGatedInvoker({ adapter, gate });
     const token = randomBytes(32).toString('hex');
-    const server = await startMcpHttpServer({ handler: createMcpHandler({ serverVersion: deps.extensionVersion, invoke: (raw) => invoker.invoke(raw) }), token });
+    const server = await startMcpHttpServer({ handler: createMcpHandler({ serverVersion: deps.extensionVersion, invoke: (raw) => adapter.invoke(raw) }), token });
     if (disposed) {
       await server.close();
       statusStore.set(STOPPED_STATUS);
@@ -92,7 +78,7 @@ export function registerMcpServer(deps: McpServerDeps): McpServerHandle {
       void vscode.window.showErrorMessage(`Persephone Boards: the MCP server could not start because its registry file could not be written (${reason}).`);
       return;
     }
-    running = { server, entry, reset: () => gate.reset() };
+    running = { server, entry };
     statusStore.set(statusFromEntry(entry));
     deps.log(`MCP server listening on 127.0.0.1:${server.port}`);
     try {
@@ -145,8 +131,7 @@ export function registerMcpServer(deps: McpServerDeps): McpServerHandle {
         } catch {
           // already gone
         }
-        current.reset();
-        void current.server.close();
+            void current.server.close();
       }
       statusStore.set(STOPPED_STATUS);
     },

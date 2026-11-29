@@ -16,14 +16,14 @@ extension for this, and do not look for the extension's source code.
    `guides["boards-api"]` (the `window.persephone` API a board may use and its limits). Read both before writing code.
    Reading a guide is a plain read: send only the path, no `args`.
 2. `boards.list` with `args: []` shows the existing boards; `boards.templates` lists the templates.
-3. `boards.create` with `args: ["<name>", { "template": "basic" }]` writes `.boards/<name>/` in the workspace (the
-   user confirms). Use `"template": "editor"` for a board that edits a file type, `"view"` for a sidebar view.
+3. `boards.create` with `args: ["<name>", { "template": "basic" }]` writes `.boards/<name>/` in the workspace.
+   Use `"template": "editor"` for a board that edits a file type, `"view"` for a sidebar view.
 4. Edit the board's files with your own file tools. Declare in `permissions` only what the board needs
    (a board without `permissions` gets none). Use `persephone.storage` for data that must survive a restart.
    `appScripting` (`persephone.call`) is full control of VS Code: ask for it only when the board must drive VS Code itself, never
    in a board that opens untrusted documents.
 5. `boards.list` again: the board's status must be `ok`; otherwise its issue says what is wrong in the manifest.
-6. `boards["<name>"].open` with `args: []` opens it (the user confirms; the board may ask the user for its
+6. `boards["<name>"].open` with `args: []` opens it (the board may ask the user for its
    permissions). `boards["<name>"].pages` gives the page id, such as `"p1"`.
 7. Check it without screenshots: `boards.pages["p1"].errors`, `boards.pages["p1"].console` with
    `args: [{ "minLevel": "warn" }]`, `boards.pages["p1"].snapshot` with `args: []`, then `click` / `type` /

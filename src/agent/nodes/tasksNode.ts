@@ -59,11 +59,11 @@ export interface TasksNodeDeps {
 
 const HELP = [
   'VS Code tasks (.vscode/tasks.json and task providers such as npm). Coordinates elsewhere are 0-based; editors display line + 1.',
-  '- tasks.search(query?, limit = 25): read-only, no confirmation. Words match the task key ("<source>: <name>"), detail, type and group. Filters: source:<x>, group:build|test|clean|rebuild, type:<x>, background. No query lists all. Max 200. Result: { total, shown, items: [{ key, name, source, type, group?, isDefaultOfGroup?, isBackground, folder?, detail? }], note }.',
+  '- tasks.search(query?, limit = 25): read-only. Words match the task key ("<source>: <name>"), detail, type and group. Filters: source:<x>, group:build|test|clean|rebuild, type:<x>, background. No query lists all. Max 200. Result: { total, shown, items: [{ key, name, source, type, group?, isDefaultOfGroup?, isBackground, folder?, detail? }], note }.',
   '- tasks.running: the running executions { total, items: [{ key, isBackground, startedAtMs? }] }.',
   '- tasks["<key or name>"]: one task in detail (definition, scope, execution, problem matchers, running). A name shared by several tasks answers { ambiguous: true, matches }.',
-  '- tasks.run(task, { waitMs? }): CONFIRMED. Starts a task and waits for it to end (waitMs 60000 by default, max 120000, 0 = start only). Result { state: "finished" | "terminated" | "running" | "started" | "alreadyRunning", key, exitCode, succeeded, durationMs, outputAvailable: false, note }. A background (watch) task never ends: it answers state "running" with timedOut after waitMs. The wait cannot be cancelled by the chat Stop button.',
-  '- tasks.stop(task): CONFIRMED. Terminates a running task; { stopped, key?, note? }.',
+  '- tasks.run(task, { waitMs? }): Starts a task and waits for it to end (waitMs 60000 by default, max 120000, 0 = start only). Result { state: "finished" | "terminated" | "running" | "started" | "alreadyRunning", key, exitCode, succeeded, durationMs, outputAvailable: false, note }. A background (watch) task never ends: it answers state "running" with timedOut after waitMs. The wait cannot be cancelled by the chat Stop button.',
+  '- tasks.stop(task): Terminates a running task; { stopped, key?, note? }.',
   'A task argument is the key ("Workspace: build") or a bare name when unique, case-insensitive; an unknown or ambiguous name is an error that lists candidates.',
   'Limits: VS Code gives NO task output (only the exit code and the task terminal in the panel); the problems a task\'s problem matcher finds appear in `diagnostics` (call diagnostics.query after the run). Tasks are only run, not authored (edit tasks.json with the editors/workspace tools). Running tasks is refused in Restricted Mode.',
   'Examples: tasks.search("build"); tasks.run("build"); tasks.stop("watch").',

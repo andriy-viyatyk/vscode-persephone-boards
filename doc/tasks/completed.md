@@ -4,6 +4,7 @@ Completed tasks, newest first.
 
 | ID | Title | Epic | Notes |
 |----|-------|------|-------|
+| [US-068](US-068-no-call-confirmation/README.md) | Agent calls run without per-call confirmation (Persephone parity): MCP confirmation gate and dialog removed, chat tool sends no confirmation; Restricted Mode refusal and the board-side `persephone.call` gate unchanged | — | Verified in VS Code 2026-11-29: settings update/reset, board open and an Agent Chess move/say/wait loop over MCP with no dialog; chat tool path via `lm.invokeTool`; Restricted Mode refuses a non-read |
 | US-067 | Release workflow: a `v*` tag publishes the same `.vsix` to the Visual Studio Marketplace and Open VSX with Trusted Publishing (no tokens) and creates a GitHub Release; `release` skill and `doc/releasing.md` | — | No task document. Registrations set up 2026-11-29 (GitHub environment `release`, Marketplace policy, Open VSX trusted publisher) |
 | US-066 | Drop the Marketplace `preview` flag; README links to the site (Persephone boards page, ai-vision, board catalog) and no "early development" status | — | No task document |
 | US-036 | Boards tree marks a default editor ("default editor" before its description); Tasks board polish (fixed toolbar, details dialog, right-click menu, grouped indent, grey icon); Persephone activity-bar icon | — | No task document. Shipped with EPIC-008 (`53d9b74`) and later commits (icons in US-055); closed 2026-11-29 after checking each part in the code |

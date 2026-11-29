@@ -1,5 +1,5 @@
 // One job: POST one JSON-RPC request to a window's MCP server and classify the outcome. No request timeout: a
-// confirmation dialog can keep the response pending; the client's own tool timeout is the limit.
+// long call (`waitForTurn`, `tasks.run`) can keep the response pending; the client's own tool timeout is the limit.
 import * as http from 'http';
 import type { WindowEntry } from '../windowEntry';
 

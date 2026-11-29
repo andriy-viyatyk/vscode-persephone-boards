@@ -2,13 +2,13 @@ import type { IAiMember } from './aiVisionLoader';
 
 /**
  * A member of an agent-tree node. A method marked `readOnly` must have no side effects (the same
- * rule as property getters): it is classified as a read, so it runs without confirmation and is
+ * rule as property getters): it is classified as a read, so it is
  * allowed in Restricted Mode.
  *
- * A method with `classifyArgs` decides its own read / confirm answer from its arguments (it takes
+ * A method with `classifyArgs` decides its own read / non-read answer from its arguments (it takes
  * precedence over `readOnly`). It must be free of side effects and must answer `method` when in doubt;
- * a throw counts as `method`. `describeArgs` supplies the text the confirmation dialog shows for a
- * non-read answer.
+ * a throw counts as `method`. `describeArgs` supplies a short description of a
+ * non-read answer (information only; nothing asks for confirmation).
  */
 export interface AgentMember extends IAiMember {
   readOnly?: boolean;

@@ -10,6 +10,8 @@ completed: 2026-11-29
 tags: [agent, mcp]
 ---
 
+> **Superseded in part by [US-068](../tasks/US-068-no-call-confirmation/README.md):** the per-call confirmation described below (dialog, session allow, US-049) was removed; calls run without per-call confirmation, as in Persephone. Restricted Mode refusal, localhost-plus-token and off-by-default stay. The text below is history.
+
 # EPIC-009: persephone-vscode MCP Server
 
 ## Context
@@ -119,7 +121,7 @@ possible follow-up in the US-044 document.
 |---|---|---|---|
 | US-047 | Verify client behaviour; pick the MCP SDK; settle concerns 1–5 (folded into **Decisions** above and the exit check) | — | done |
 | [US-048](../tasks/US-048-mcp-window-server/README.md) | Window MCP server: localhost streamable HTTP, token, `Host`/`Origin` checks, registry file, the `call` tool on `callAdapter`, server instructions, on/off setting and lifecycle | US-047 | done |
-| [US-049](../tasks/US-049-mcp-confirmation/README.md) | Confirmation of non-read calls in VS Code (modal with classifier detail; session allow; timeout = deny); Restricted Mode refusal | US-048 | done |
+| [US-049](../tasks/US-049-mcp-confirmation/README.md) | Confirmation of non-read calls in VS Code (modal with classifier detail; session allow; timeout = deny); Restricted Mode refusal. **Superseded by US-068** (confirmation removed) | US-048 | done |
 | [US-050](../tasks/US-050-mcp-bridge/README.md) | Bridge `persephone-vscode`: stdio server, stable install path, window selection, relay, errors | US-048 | done |
 | [US-051](../tasks/US-051-mcp-setup-docs/README.md) | Setup command, README, guides and skill wording for both transports; roadmap and CLAUDE.md design rule | US-049, US-050 | done |
 | US-052 | Exit check: Claude Code for VS Code builds a board in an empty workspace through MCP; two-window routing | US-051 | done (partial: see Exit check) |
@@ -135,7 +137,6 @@ waited for the VS Code dialog (native, so not visible over CDP) and ran after it
 and two windows.
 
 - [ ] Claude Code for VS Code, in an empty workspace, lists `persephone-vscode` and uses `call` without hints.
-- [ ] It creates a board, opens it and checks it (errors, console, snapshot) to working; non-read calls were confirmed
-  in VS Code.
+- [ ] It creates a board, opens it and checks it (errors, console, snapshot) to working (originally with confirmed non-read calls; confirmation removed by US-068).
 - [ ] With two windows open, each agent drives its own window.
 - [ ] With the server off, nothing listens and no registry file exists.

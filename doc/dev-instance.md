@@ -15,7 +15,7 @@ Run `npm run compile` (or keep `npm run watch` going) first.
 | `npm run dev:restart` | Reload the window (palette "Developer: Reload Window", fallback Ctrl+R); waits for a new ext-host pid. `--build` compiles first; `--hard` = stop + start |
 | `npm run dev:shot -- [out.png]` | PNG of the workbench via CDP (default under `.vscode-test/dev-instance/screenshots/`); prints the path. `--clip x,y,w,h` |
 | `npm run dev:logs` | Error/warning lines of `exthost.log` and `renderer.log` plus the "Persephone Boards" channel log of the newest launch. `--tail N`, `--since <ISO\|minutes>`, `--all`, `--console` |
-| `npm run dev:call -- '<json>'` | Invoke the `persephone_call` chat tool through `lm.invokeTool` (extension-host inspector + a Development-mode hook), e.g. `'{"path":"commands.search","args":["split"]}'`. Mutating calls show VS Code's confirmation dialog in the dev window; answer it there (Enter = Yes) |
+| `npm run dev:call -- '<json>'` | Invoke the `persephone_call` chat tool through `lm.invokeTool` (extension-host inspector + a Development-mode hook), e.g. `'{"path":"commands.search","args":["split"]}'`. Calls run without a confirmation dialog |
 | `npm run dev:stop` | Kill the process tree, verify both ports closed, remove state. Idempotent; never kills a process that is not ours |
 
 Exit codes: 0 ok, 1 failure, 2 usage.

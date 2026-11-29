@@ -128,8 +128,8 @@ Attribute every agent that produced any part of the work:
   collaborator rather than growing an existing file.
 - **Agent surface = ai-vision tree.** Add capability as nodes with `$help` under `call`, never as
   extra tools. The chat tool and the `persephone-vscode` MCP server (EPIC-009) are two
-  transports over the same tree; neither gets capabilities of its own. The MCP server is off by default, listens on
-  127.0.0.1 only with a token, and confirms non-read calls in VS Code.
+  transports over the same tree; neither gets capabilities of its own. The MCP server is off by default and listens on 127.0.0.1 only with a token; enabling it is the user's grant, and its calls run
+  without per-call confirmation, as in Persephone (Restricted Mode still refuses non-reads in an untrusted workspace).
 - **Vision never uses the user's own VS Code.** CDP only attaches to the isolated test instance
   (own `--user-data-dir`, random localhost port, user-approved launch).
 - **Board API = Persephone's names and signatures.** Never add a board-facing member Persephone does not have;

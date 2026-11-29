@@ -1,7 +1,7 @@
 // One job: classify a call as read / method / assign by walking the path to its target without
-// invoking anything. Shared by the adapter (Restricted Mode gate) and the chat tool (confirmation),
+// invoking anything. Shared by the adapter (Restricted Mode gate) and the chat tool (progress text),
 // so they cannot disagree. Anything the walk cannot follow falls back to the syntax-based result, so
-// the worst case is an extra confirmation, never a missing one.
+// the worst case is an extra Restricted Mode refusal, never a missing one.
 import type { AgentMember } from './agentMember';
 import type { PathSegment } from './aiVisionLoader';
 import { loadAiVision } from './aiVisionLoader';
@@ -11,7 +11,7 @@ export type CallKind = 'read' | 'method' | 'assign';
 
 export interface CallClassification {
   kind: CallKind;
-  /** The confirmation text a member supplies through `describeArgs` (only for a non-read). */
+  /** The description a member supplies through `describeArgs` (only for a non-read). */
   detail?: { title?: string; text: string };
   /** The `caution` of the method the path ends in, when the walk reached it (only for a non-read). */
   caution?: string;
@@ -43,7 +43,7 @@ export async function classifyCallDetailed(input: CallInput, root: unknown): Pro
     return read;
   }
   // `guides["boards"]` with `args: []`: the resolver only indexes a path that ends in an index and ignores `args`
-  // there, so nothing is invoked. Models often send `args: []` on a read; it must not ask for confirmation.
+  // there, so nothing is invoked. Models often send `args: []` on a read; it must not count as a method.
   if (segments.length > 0 && segments[segments.length - 1].type === 'index' && !segments.some((segment) => segment.type === 'call')) {
     return read;
   }

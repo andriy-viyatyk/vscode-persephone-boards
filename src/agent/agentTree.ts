@@ -1,7 +1,7 @@
 // One job: build the root of the agent tree from an explicit list of node entries.
 // Adding a node = a new `nodes/<name>Node.ts` plus one entry in NODE_ENTRIES below.
 //
-// RULE (binding for every node): reads run with no user confirmation, so a property getter or
+// RULE (binding for every node): calls run with no per-call confirmation, so a property getter or
 // `children()` must never do real work or have side effects. Only methods and assignments may.
 import type { IAiMember, IAiVisible } from './aiVisionLoader';
 import { createBoardsNode, createUnavailableBoardsPort, type BoardsPort } from './nodes/boardsNode';
@@ -132,7 +132,7 @@ export function createAgentTree(entries: readonly AgentNodeEntry[] = NODE_ENTRIE
   const overview = [
     'The live VS Code window this agent is in. Areas:',
     ...areas,
-    'Every node answers `<path>.$help`. Reads and read-only methods (search, read, list, query, output, and for boards console, errors, snapshot, waitFor, files) run at once; other method calls and assignments ask the user to confirm and are refused in Restricted Mode. Guides: guides["recipes"].',
+    'Every node answers `<path>.$help`. Reads and read-only methods (search, read, list, query, output, and for boards console, errors, snapshot, waitFor, files) run at once; other method calls and assignments run without a per-call confirmation and are refused in Restricted Mode. Guides: guides["recipes"].',
   ].join('\n');
   return {
     aiVision: {
