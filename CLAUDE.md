@@ -114,6 +114,8 @@ Attribute every agent that produced any part of the work:
 - `npm run typecheck` / `npm run lint` / `npm run compile` (esbuild to `dist/`) / `npm run watch`
 - `npm test` (compiles, lints, runs the smoke test in VS Code 1.106.3)
 - `npm run package` (`.vsix`)
+- Releasing: push a `vX.Y.Z` tag; the [`release`](.claude/skills/release/SKILL.md) skill has the steps
+  ([doc/releasing.md](doc/releasing.md))
 
 ## Design rules
 

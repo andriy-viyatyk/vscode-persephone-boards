@@ -4,6 +4,7 @@ Completed tasks, newest first.
 
 | ID | Title | Epic | Notes |
 |----|-------|------|-------|
+| US-067 | Release workflow: a `v*` tag publishes the same `.vsix` to the Visual Studio Marketplace and Open VSX with Trusted Publishing (no tokens) and creates a GitHub Release; `release` skill and `doc/releasing.md` | — | No task document. Registrations set up 2026-11-29 (GitHub environment `release`, Marketplace policy, Open VSX trusted publisher) |
 | US-066 | Drop the Marketplace `preview` flag; README links to the site (Persephone boards page, ai-vision, board catalog) and no "early development" status | — | No task document |
 | US-036 | Boards tree marks a default editor ("default editor" before its description); Tasks board polish (fixed toolbar, details dialog, right-click menu, grouped indent, grey icon); Persephone activity-bar icon | — | No task document. Shipped with EPIC-008 (`53d9b74`) and later commits (icons in US-055); closed 2026-11-29 after checking each part in the code |
 | [US-065](US-065-board-busy/README.md) | Board busy retention: `persephone.setBoardBusy` / `getBoardBusy`, busy rows blue with `busy ·` in the Boards tree, busy-board count badge on the activity-bar icon | — | Verified in VS Code 2026-11-29: busy row and badge on/off, a busy reload keeps the job and `getJobs()` re-finds it, a non-busy reload and closing the tab stop it; "D" + busy, count 2 and sidebar boards by tests |

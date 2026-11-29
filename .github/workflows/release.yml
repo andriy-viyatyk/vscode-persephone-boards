@@ -1,0 +1,53 @@
+# Publishes the extension when a version tag (v1.2.3) is pushed:
+#   npm version patch   (bumps package.json, commits, tags)
+#   git push --follow-tags
+#
+# Both registries use Trusted Publishing (OIDC): no stored token. Each one has a registration
+# naming this repository, the workflow file "release.yml" and the GitHub environment "release"
+# (Marketplace: publisher page > Trusted Publishing; Open VSX: namespace settings > Trusted
+# Publishers). The "release" environment only accepts tags matching v*.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write # create the GitHub Release
+      id-token: write # OIDC token for Trusted Publishing
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check the tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+
+      # vscode:prepublish runs typecheck, lint and the production build.
+      - name: Package
+        run: npx vsce package --no-dependencies --out "persephone-boards-$GITHUB_REF_NAME.vsix"
+
+      - name: Publish to the Visual Studio Marketplace
+        run: npx vsce publish --oidc --skip-duplicate --packagePath "persephone-boards-$GITHUB_REF_NAME.vsix"
+
+      - name: Publish to Open VSX
+        run: npx ovsx publish --trusted-publishing --skip-duplicate --packagePath "persephone-boards-$GITHUB_REF_NAME.vsix"
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" "persephone-boards-$GITHUB_REF_NAME.vsix" --title "$GITHUB_REF_NAME" --generate-notes
