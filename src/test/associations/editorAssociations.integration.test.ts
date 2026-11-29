@@ -14,6 +14,7 @@ import {
 import type { BoardLogger } from '../../board/boardEntry';
 import { BoardRegistry } from '../../board/boardRegistry';
 import { BoardEditorChoices } from '../../host/boardEditorChoices';
+import { BINARY_EDITOR_VIEW_TYPE } from '../../board/boardEditorViewType';
 import { BoardEditorProvider, EDITOR_VIEW_TYPE } from '../../host/boardEditorProvider';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
@@ -61,7 +62,7 @@ suite('automatic default editor (real settings, US-061)', () => {
       log: noLog,
     });
     await editor.reconcile();
-    assert.strictEqual(workbench()?.globalValue?.['*.pbauto'], EDITOR_VIEW_TYPE);
+    assert.strictEqual(workbench()?.globalValue?.['*.pbauto'], BINARY_EDITOR_VIEW_TYPE);
     assert.strictEqual(workbench()?.workspaceValue?.['*.pbauto'], undefined);
     assert.strictEqual(workbench()?.workspaceFolderValue?.['*.pbauto'], undefined);
     assert.strictEqual(boardSetting()?.globalValue?.['*.pbauto'], undefined);
@@ -110,7 +111,7 @@ suite('editor associations integration (Global target)', () => {
     const store = createVsCodeAssociationStore();
     const tieBoard = registry.list().find((entry) => entry.name === 'Fixture Tie A');
     assert.ok(tieBoard);
-    await addAssociation(store, { mask: '*.fixture', boardId: tieBoard.id, target: 'user' });
+    await addAssociation(store, { mask: '*.fixture', boardId: tieBoard.id, target: 'user', viewType: 'persephoneBoards.editor' });
     try {
       const boards = vscode.workspace.getConfiguration('persephoneBoards').inspect<Record<string, string>>('editorAssociations');
       assert.strictEqual(boards?.globalValue?.['*.fixture'], tieBoard.id);

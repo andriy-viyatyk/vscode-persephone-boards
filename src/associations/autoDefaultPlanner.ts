@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import type { BoardEntry, BoardSourceKind } from '../board/boardEntry';
 import { isOpenable } from '../board/boardOpenability';
 import { isEditableMask } from '../board/fileMask';
-import { EDITOR_VIEW_TYPE } from '../host/boardEditorProvider';
+import { isBoardEditorViewType, viewTypeForMask } from '../board/boardEditorViewType';
 import type { LedgerEntry, LedgerSnapshot } from './autoDefaultLedger';
 
 export interface PlanInput {
@@ -23,6 +23,8 @@ export interface PlanInput {
 
 export interface ApplyItem {
   mask: string;
+  /** The board editor that hosts the mask's board kind. */
+  viewType: string;
   boardId: string;
   source: BoardSourceKind;
   workspace?: string;
@@ -32,6 +34,8 @@ export interface ApplyItem {
 export interface AutoDefaultPlan {
   /** Write `mask -> board editor` (user workbench setting) and record `auto`. */
   apply: ApplyItem[];
+  /** Automatic mappings written for the other board editor: point the user setting at the right one, ledger unchanged. */
+  retarget: { mask: string; viewType: string }[];
   /** Ledger writes without a settings write. */
   record: { mask: string; entry: LedgerEntry }[];
   /** Masks whose automatic entry goes: remove the workbench entry when it is still ours, drop the ledger key. */
@@ -47,7 +51,7 @@ export function isAllFilesMask(mask: string): boolean {
 const editableMasksOf = (entry: BoardEntry): string[] =>
   (entry.manifest?.manifest.fileMasks ?? []).filter(isEditableMask).map((mask) => mask.toLowerCase());
 
-function causeOf(entry: BoardEntry, workspaceKey: string | undefined): Omit<ApplyItem, 'mask'> {
+function causeOf(entry: BoardEntry, workspaceKey: string | undefined): Omit<ApplyItem, 'mask' | 'viewType'> {
   return {
     boardId: entry.id,
     source: entry.source,
@@ -57,7 +61,7 @@ function causeOf(entry: BoardEntry, workspaceKey: string | undefined): Omit<Appl
 }
 
 export async function planAutoDefaults(input: PlanInput): Promise<AutoDefaultPlan> {
-  const plan: AutoDefaultPlan = { apply: [], record: [], cleanup: [], log: [] };
+  const plan: AutoDefaultPlan = { apply: [], retarget: [], record: [], cleanup: [], log: [] };
   if (!input.enabled) {
     return plan;
   }
@@ -82,16 +86,29 @@ export async function planAutoDefaults(input: PlanInput): Promise<AutoDefaultPla
         continue;
       }
       const current = input.workbench[mask];
-      if (current !== undefined && current !== EDITOR_VIEW_TYPE) {
+      if (current !== undefined && !isBoardEditorViewType(current)) {
         continue;
       }
-      if (current === EDITOR_VIEW_TYPE) {
+      if (current !== undefined) {
         planned.add(mask);
         plan.record.push({ mask, entry: { by: 'manual' } });
         continue;
       }
       planned.add(mask);
-      plan.apply.push({ mask, ...causeOf(entry, input.workspaceKey) });
+      plan.apply.push({ mask, viewType: viewTypeForMask(openable, mask), ...causeOf(entry, input.workspaceKey) });
+    }
+  }
+
+  // Mappings an earlier build wrote for the other editor (all went to the text editor): follow the winner's kind.
+  for (const [mask, recorded] of input.ledger) {
+    const current = input.workbench[mask];
+    if (recorded.by !== 'auto' || !isBoardEditorViewType(current)) {
+      continue;
+    }
+    const listing = openable.filter((entry) => editableMasksOf(entry).includes(mask));
+    const wanted = viewTypeForMask(listing, mask);
+    if (listing.length > 0 && current !== wanted) {
+      plan.retarget.push({ mask, viewType: wanted });
     }
   }
 

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
+import { viewTypeForBoard } from '../board/boardEditorViewType';
 import { isEditableMask } from '../board/fileMask';
 import type { AutoDefaultLedger } from './autoDefaultLedger';
 import {
@@ -140,7 +141,7 @@ export async function useAsDefaultEditor(deps: AssociationCommandDeps, argument?
   const otherTarget: AssociationTarget = target === 'user' ? 'workspace' : 'user';
   const otherMaps = ownedAssociations(store).some((owned) => owned.target === otherTarget && owned.mask.toLowerCase() === mask.toLowerCase());
   try {
-    await addAssociation(store, { mask, boardId: board.id, target });
+    await addAssociation(store, { mask, boardId: board.id, target, viewType: viewTypeForBoard(board) });
     await deps.ledger.set(mask, { by: 'manual' });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

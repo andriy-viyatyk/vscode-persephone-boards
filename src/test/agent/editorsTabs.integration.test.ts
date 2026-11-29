@@ -245,4 +245,17 @@ suite('editors.open with a custom editor (extension host)', () => {
     assert.strictEqual(listed.items[0].board, true);
     assert.strictEqual(listed.items[0].viewType, 'persephoneBoards.editor');
   });
+
+  test('the binary view type opens the bytes-board sample on a binary file; tabs.list flags it as a board', async () => {
+    const samples = path.resolve(__dirname, '../../../samples/workspace');
+    await config().update('boardFolders', [BOARDS, path.join(samples, '.boards')], vscode.ConfigurationTarget.Global);
+    await vscode.commands.executeCommand('persephoneBoards.refresh');
+    const out: any = await editors().open(path.join(samples, 'sample.bytes'), { editor: 'persephoneBoards.binaryEditor' });
+    assert.strictEqual(out.tab?.kind, 'custom', JSON.stringify(out));
+    assert.strictEqual(out.tab.board, true);
+    const listed: any = tabs().list('kind:custom');
+    const item = listed.items.find((candidate: any) => candidate.viewType === 'persephoneBoards.binaryEditor');
+    assert.ok(item, JSON.stringify(listed));
+    assert.strictEqual(item.board, true);
+  });
 });

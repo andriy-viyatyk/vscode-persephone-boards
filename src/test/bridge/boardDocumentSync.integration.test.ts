@@ -72,7 +72,7 @@ class FakePanel {
     this.attached = attachBoardBridge(
       { webview: this.webview as unknown as vscode.Webview },
       entry,
-      document ? { kind: 'editor', document } : { kind: 'tab' },
+      document ? { kind: 'editor', uri: document.uri, document } : { kind: 'tab' },
       services,
       log,
       { documentDebounceMs: DEBOUNCE },

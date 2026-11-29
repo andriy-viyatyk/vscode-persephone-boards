@@ -162,7 +162,7 @@ export function attachBoardBridge(
     boardRoot: () => entry.folder.fsPath,
     grant: () => services.permissions.effective(entry),
     picks: services.permissions.picks(entry),
-    hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.document.uri) : undefined),
+    hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.uri) : undefined),
     probe: { realpath: (path) => nodeFs.realpath(path), stat: (path) => nodeFs.stat(path) },
     platform: filePlatform,
   });
@@ -273,7 +273,7 @@ export function attachBoardBridge(
   const contentHost = host.kind === 'editor' && isContentHost(host.kind, entry.manifest?.manifest);
   // The document sync exists only for a content host; a simple editor board gets the file path and no content methods.
   const sync =
-    host.kind === 'editor' && contentHost
+    host.kind === 'editor' && contentHost && host.document
       ? new BoardDocumentSync(host.document, {
           debounceMs: options.documentDebounceMs,
           log,
@@ -281,7 +281,7 @@ export function attachBoardBridge(
         })
       : undefined;
   const pageMethods = createPersephoneHostMethods({
-    hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.document.uri) : undefined),
+    hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.uri) : undefined),
     contentHost: sync,
     visible: () => visibility?.visible ?? true,
     busy: () => !contentHost && busyHandle.get(),

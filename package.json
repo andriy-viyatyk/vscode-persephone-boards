@@ -61,6 +61,7 @@
   "activationEvents": [
     "onWebviewPanel:persephoneBoards.board",
     "onCustomEditor:persephoneBoards.editor",
+    "onCustomEditor:persephoneBoards.binaryEditor",
     "onStartupFinished"
   ],
   "contributes": {
@@ -528,6 +529,16 @@
       {
         "viewType": "persephoneBoards.editor",
         "displayName": "Persephone Board",
+        "selector": [
+          {
+            "filenamePattern": "*"
+          }
+        ],
+        "priority": "option"
+      },
+      {
+        "viewType": "persephoneBoards.binaryEditor",
+        "displayName": "Persephone Board (file)",
         "selector": [
           {
             "filenamePattern": "*"

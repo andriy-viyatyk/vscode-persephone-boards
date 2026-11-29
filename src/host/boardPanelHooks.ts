@@ -7,10 +7,10 @@ import type { PageVisibilitySource } from './pageVisibilitySource';
 
 export type BridgeErrorSink = Pick<LivePage, 'recordBridgeError'>;
 
-/** What hosts a board page: a plain tab, a file editor for one text document, or a sidebar / panel view slot. */
+/** What hosts a board page: a plain tab, a file editor for one file (a text document for the text editor), or a sidebar / panel view slot. */
 export type BoardHostContext =
   | { kind: 'tab'; mode?: EnsureMode }
-  | { kind: 'editor'; document: vscode.TextDocument; mode?: EnsureMode }
+  | { kind: 'editor'; uri: vscode.Uri; /** Present for the text editor only; the read-only binary editor has no text document. */ document?: vscode.TextDocument; mode?: EnsureMode }
   | { kind: 'view'; slot: string; mode?: EnsureMode };
 
 export type BoardHostKind = BoardHostContext['kind'];

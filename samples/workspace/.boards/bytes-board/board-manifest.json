@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Bytes Board",
+  "description": "Sample binary file viewer: shows the size and the first bytes of *.bytes files. A simple board reads its file itself, so it works for binary files.",
+  "author": "Persephone Boards",
+  "version": "0.1.0",
+  "fileMasks": ["*.bytes"],
+  "editorPriority": 10,
+  "editorName": "Bytes viewer",
+  "minBridgeVersion": "1.41.0",
+  "permissions": {}
+}

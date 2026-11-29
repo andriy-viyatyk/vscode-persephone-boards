@@ -2,11 +2,15 @@
 // plan. Runs are serialized; a trigger during a run causes one rerun. Never throws from a pass.
 import type { BoardEntry } from '../board/boardEntry';
 import { planAutoDefaults } from './autoDefaultPlanner';
+import { planPinRetargets } from './pinRetarget';
 import type { AutoDefaultLedger } from './autoDefaultLedger';
 import {
   addWorkbenchAssociation,
   effectiveWorkbenchAssociations,
+  ownedAssociations,
   removeWorkbenchAssociation,
+  retargetWorkbenchAssociation,
+  scopedWorkbenchAssociations,
   type AssociationSettingsStore,
 } from './editorAssociationsSettings';
 
@@ -84,8 +88,9 @@ export class AutoDefaultEditor {
     if (this.disposed) {
       return;
     }
+    const entries = this.deps.registry.list();
     const plan = await planAutoDefaults({
-      entries: this.deps.registry.list(),
+      entries,
       workbench: effectiveWorkbenchAssociations(store),
       ledger: ledger.snapshot(),
       trusted: this.deps.trust.isTrusted(),
@@ -101,11 +106,37 @@ export class AutoDefaultEditor {
     }
     for (const item of plan.apply) {
       try {
-        await addWorkbenchAssociation(store, { mask: item.mask });
+        await addWorkbenchAssociation(store, { mask: item.mask, viewType: item.viewType });
         await ledger.set(item.mask, { by: 'auto', boardId: item.boardId, source: item.source, folder: item.folder, ...(item.workspace !== undefined ? { workspace: item.workspace } : {}) });
-        log.info(`autoDefaultEditor: "${item.mask}" now opens with the board editor (${item.boardId}).`);
+        log.info(`autoDefaultEditor: "${item.mask}" now opens with the board editor (${item.boardId}, ${item.viewType}).`);
       } catch (error) {
         this.warnOnce(`could not map ${item.mask}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    for (const item of plan.retarget) {
+      try {
+        if (await retargetWorkbenchAssociation(store, { mask: item.mask, viewType: item.viewType, target: 'user' })) {
+          log.info(`autoDefaultEditor: "${item.mask}" now opens with ${item.viewType} (board kind changed or an earlier build wrote the other editor).`);
+        }
+      } catch (error) {
+        this.warnOnce(`could not retarget ${item.mask}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    // Pinned masks are retargeted in the scope that holds the pin; they are not part of the automatic plan.
+    if (this.deps.enabled()) {
+      const pins = planPinRetargets({
+        entries,
+        owned: ownedAssociations(store),
+        workbench: { user: scopedWorkbenchAssociations(store, 'user'), workspace: scopedWorkbenchAssociations(store, 'workspace') },
+      });
+      for (const item of pins) {
+        try {
+          if (await retargetWorkbenchAssociation(store, item)) {
+            log.info(`autoDefaultEditor: pinned "${item.mask}" (${item.target}) now opens with ${item.viewType}.`);
+          }
+        } catch (error) {
+          this.warnOnce(`could not retarget pinned ${item.mask}: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     }
     for (const item of plan.record) {

@@ -110,7 +110,7 @@ suite('BoardEditorProvider integration', () => {
     assert.strictEqual(hookCalls.attach.length, 1);
     for (const host of [hookCalls.head[0], hookCalls.attach[0]]) {
       assert.strictEqual(host.kind, 'editor');
-      assert.ok(host.kind === 'editor' && host.document.uri.toString() === uri.toString());
+      assert.ok(host.kind === 'editor' && host.uri.toString() === uri.toString() && host.document?.uri.toString() === uri.toString());
     }
     assert.strictEqual(hookCalls.disposed, 0);
     panel.dispose();

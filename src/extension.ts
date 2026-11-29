@@ -37,7 +37,9 @@ import { createVsCodeFileDialogs, commonFolderRoots } from './files/fileDialogs'
 import { VsCodeLinkOpener } from './opening/linkOpener';
 import { attachBoardBridge } from './host/boardBridgeAttach';
 import { BoardEditorChoices } from './host/boardEditorChoices';
-import { BoardEditorProvider, EDITOR_VIEW_TYPE } from './host/boardEditorProvider';
+import { BINARY_EDITOR_VIEW_TYPE, TEXT_EDITOR_VIEW_TYPE } from './board/boardEditorViewType';
+import { BinaryBoardEditorProvider } from './host/binaryBoardEditorProvider';
+import { BoardEditorProvider, quickPickBoard } from './host/boardEditorProvider';
 import { createPersephoneBootFragment } from './host/persephoneBootFragment';
 import { createVsCodePersephoneServices } from './host/persephonePorts';
 import { BoardHost } from './host/boardHost';
@@ -147,6 +149,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     livePanels,
     pages,
   });
+  const binaryProvider = new BinaryBoardEditorProvider({
+    registry,
+    choices: editorChoices,
+    associations: associationsGetter,
+    pickBoard: quickPickBoard,
+    workbenchAssociations: () => effectiveWorkbenchAssociations(associationStore),
+    context: { extensionUri: context.extensionUri, hooks, livePanels, pages, log },
+  });
   context.subscriptions.push(
     log,
     processes,
@@ -166,10 +176,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     autoDefault,
     host,
     registerOpenBoardCommand(host, registry),
-    registerReopenAsTextCommand(EDITOR_VIEW_TYPE),
+    registerReopenAsTextCommand([TEXT_EDITOR_VIEW_TYPE, BINARY_EDITOR_VIEW_TYPE]),
     ...registerAssociationCommands(registry, associationStore, autoLedger, log),
     // N editors per document are possible: supportsMultipleEditorsPerDocument does not apply to text editors.
-    vscode.window.registerCustomEditorProvider(EDITOR_VIEW_TYPE, editorProvider, {
+    vscode.window.registerCustomEditorProvider(TEXT_EDITOR_VIEW_TYPE, editorProvider, {
+      webviewOptions: { retainContextWhenHidden: RETAIN_CONTEXT_WHEN_HIDDEN },
+    }),
+    // Read-only editor for simple boards (binary files); one editor per file (supportsMultipleEditorsPerDocument left false).
+    vscode.window.registerCustomEditorProvider(BINARY_EDITOR_VIEW_TYPE, binaryProvider, {
       webviewOptions: { retainContextWhenHidden: RETAIN_CONTEXT_WHEN_HIDDEN },
     }),
     vscode.commands.registerCommand('persephoneBoards.refresh', async () => {

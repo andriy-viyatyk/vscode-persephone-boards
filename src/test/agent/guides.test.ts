@@ -64,6 +64,10 @@ suite('guides', () => {
     for (const word of ['settings["workbench.editorAssociations"]', 'settings.update', '"user"', '"default"', 'persephoneBoards.editor', 'never re-applied']) {
       assert.ok(section.includes(word), word);
     }
+    assert.ok(section.includes('persephoneBoards.binaryEditor'));
+    assert.ok(GUIDE_PAGES['boards-api'].includes('persephoneBoards.binaryEditor'));
+    assert.ok(GUIDE_PAGES['boards-api'].includes('encoding: "binary"'));
+    assert.ok(GUIDE_PAGES.boards.includes('bytes-board'));
     assert.ok(GUIDE_PAGES.boards.includes('guides["recipes"]'));
     assert.ok(!GUIDE_PAGES.boards.includes('asks to be the default editor'));
   });

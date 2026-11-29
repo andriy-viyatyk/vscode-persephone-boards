@@ -115,13 +115,13 @@ the editor of the document text:
 - **Every board with `fileMasks` becomes the default editor of those files automatically**: when the board appears, when its
   manifest changes, and for existing boards at startup. It writes only the User `workbench.editorAssociations` (never a
   repository file); `*` and `*.*` are not applied. `editorPriority` only orders boards that share a mask (the highest opens; a tie
-  asks which board). **Open With... → Persephone Board** also opens a file in the best matching board. VS Code keeps the file as
+  asks which board). **Open With... → Persephone Board** also opens a file in the best matching board. For a content-host board VS Code keeps the file as
   a normal text document, so dirty state, Ctrl+S, undo/redo and hot exit work as usual.
 - The user keeps the last word: after **Reopen Editor With...** then **Configure default editor for '*.x'...** (or deleting the
   entry), the extension never sets that mask again. Turn the automatic default off with the setting `persephoneBoards.autoDefaultEditor`.
   A mapped file whose board is not available in the current window opens as text, with a message.
 - **Change the default editor of a file type** (for an agent: `guides["recipes"]`): set `workbench.editorAssociations` in User
-  settings, for example `"*.md": "default"` (VS Code's text editor) or another editor's id; `persephoneBoards.editor` is the board editor.
+  settings, for example `"*.md": "default"` (VS Code's text editor) or another editor's id; `persephoneBoards.editor` is the board editor of content-host boards and `persephoneBoards.binaryEditor` the one of plain boards (the extension picks the right one when it writes the mapping).
 - A content-host board reads and edits the text with `persephone.host`: `await getContent()` (once, in a `try`: it rejects when the
   page is not an editor), `setContent(text)` (synchronous, one undoable edit), `save()`, `getLanguage()` and
   `onContentChange((content, language) => ...)`, which is not called for the board's own writes. The text is raw (CRLF is kept);
@@ -132,6 +132,31 @@ the editor of the document text:
   also an automatic mapping, and the extension does not set that mask again.
 
 `samples/workspace/.boards/todo-board/` edits `samples/workspace/shopping.todo`.
+
+### Binary files
+
+A plain board (`editorKind` `"simple"`, the default) reads its file itself, so it can be the editor of a **binary** file type
+(`.xlsx`, `.docx`, `.pptx`, `.exe`, `.ttf`, `.pfx`, ...), which VS Code's text editor refuses ("File seems to be binary"). The
+extension routes by `editorKind`, with no list of extensions and no manifest key of its own:
+
+| `editorKind` | View type | Editor | Document |
+|---|---|---|---|
+| `content-host` | `persephoneBoards.editor` (**Persephone Board**) | custom text editor | a text document (save, undo, hot exit) |
+| `simple` | `persephoneBoards.binaryEditor` (**Persephone Board (file)**) | read-only custom editor | none: the board gets the file path |
+
+- The board does `const path = await persephone.getFilePath()` and `await persephone.readFile(path, { encoding: "binary" })`
+  (a `Uint8Array`; `"base64"` is the same bytes). With `fileSystem: false` a board can read exactly the file it was opened for
+  (nothing else). The file is read whole and crosses the bridge as base64, so the 64 MiB per-file cap applies; a larger file fails
+  with the bridge-limit error, which the board should show.
+- There is no `host.*` (`getContent` rejects), no `setModified` and the editor is never dirty. One editor per file: opening it
+  again moves the existing tab. Both editors are `option` entries in **Open With...** and **Reopen Editor With...**.
+- The automatic default (and **Pin Board as Default Editor...**) write the view type that matches the board's kind;
+  mappings written by earlier versions are retargeted at startup. A content-host board opened from the binary editor shows a page
+  that links to the text editor.
+- `samples/workspace/.boards/bytes-board/` shows the size and the first 256 bytes of `samples/workspace/sample.bytes`.
+- Of the Persephone catalog boards, excel-viewer, word-viewer, powerpoint-viewer, pe-viewer, font-viewer and cert-viewer work this
+  way. sqlite-viewer and pdf-viewer are not supported in VS Code (no table picker without `secondaryViews`; the pdf.js viewer
+  runs in a nested frame, which the board CSP does not allow); they stay Persephone-only.
 
 This repository's own **Tasks board** (`.boards/tasks-board/`) is a worked example of the file API and `host` together: it is
 the editor for `doc/active-work.md`, reads the YAML frontmatter of `doc/tasks` and `doc/epics`, and shows a sortable,

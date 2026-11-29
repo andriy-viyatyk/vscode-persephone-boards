@@ -44,7 +44,7 @@ export class BoardWebviewSession implements vscode.Disposable {
     this.page = context.pages?.register({
       entry,
       kind: hostContext.kind,
-      file: hostContext.kind === 'editor' ? hostContext.document.uri : undefined,
+      file: hostContext.kind === 'editor' ? hostContext.uri : undefined,
       slot: hostContext.kind === 'view' ? hostContext.slot : undefined,
       webview: this.webview,
       visibility: options.visibility,

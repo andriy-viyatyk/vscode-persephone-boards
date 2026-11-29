@@ -325,8 +325,8 @@ for, `undefined` for a board opened plainly. For a non-local source (archive ent
 that path, so the call can be slow and can **reject** (`frame/content-host-bridge.ts:25-41`); a board must
 treat a rejection as an error, not as `undefined` (`guides/files-and-app-access.md:97-106`).
 Gate: none (the hosted document is readable even with `fileSystem: false`, see `readFile` in 2.3).
-VS Code mapping: `hostedFilePath(document.uri)` (`V:bridge/hostedFile.ts`, `document.uri.fsPath` for a `file:`
-document) for a board custom editor; `undefined` for tabs, views and any other scheme. **Gap:** for a non-`file:`
+VS Code mapping: `hostedFilePath(uri)` (`V:bridge/hostedFile.ts`, `uri.fsPath` for a `file:`
+uri) for a board custom editor (the text editor for content-host boards, the read-only binary editor for simple boards, US-069: no `TextDocument` there); `undefined` for tabs, views and any other scheme. **Gap:** for a non-`file:`
 document (untitled, `vscode-remote:`, virtual file systems) Persephone's content-host would materialise; we do not.
 Boards with `editorSources: "local"` (the default) are only offered for `file:` documents (US-038 resolution
 rule), **except content-host boards**, which are offered for every document scheme (Persephone ignores
@@ -432,6 +432,8 @@ For **simple** editor boards that save their own file.
     title (`panel.title = "name \u25cf"`), and on `onDidDispose` cannot veto the close. **Do not claim the
     full contract.** If a simple board needs the full dirty/save contract it needs a `CustomEditorProvider`
     (binary-capable, own `backupCustomDocument`): out of scope for EPIC-008, listed as an open question.
+    Since US-069 a simple board runs in a read-only `CustomReadonlyEditorProvider` (`persephoneBoards.binaryEditor`,
+    no `TextDocument`, never dirty); still no `setModified` and no full contract. Decision 5 of section 9 stays.
   Boards must not rely on `onSaveRequest` for data safety in VS Code; the guide says to persist on change.
 
 ### 2.3 US-041: files and opening
@@ -498,7 +500,8 @@ rules below apply to every call taking a path. Errors are **coded** (port RPCs).
   no `FileSystemError` mapping table. Only `trashFile` uses `workspace.fs.delete(uri, { useTrash: true })`.
   Bytes cross the bridge as base64 both ways, with a documented cap of 64 MiB per file (`MAX_FILE_BYTES`; larger
   reads and writes reject coded `io-error` `File is larger than the VS Code board bridge limit (67108864 bytes).`;
-  Persephone has no cap).
+  Persephone has no cap). Binary files use `encoding: "binary"` (a `Uint8Array`); US-069 runs simple boards on binary files in the
+  read-only editor, so this cap is their limit.
   Boards that test `.code === "ENOENT"` (the only reliable missing-file test in Persephone) keep working.
   Large files: no limit beyond memory in Persephone; ours must not impose a smaller cap without stating
   it in the guide.

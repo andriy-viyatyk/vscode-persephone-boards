@@ -7,10 +7,11 @@ import { parseBoardManifest } from '../../board/boardManifest';
 import { FakeMemento } from '../helpers/fakeMemento';
 import { FakeStore } from './fakeAssociationStore';
 
-const OURS = 'persephoneBoards.editor';
+const TEXT = 'persephoneBoards.editor';
+const OURS = 'persephoneBoards.binaryEditor';
 const uri = (fsPath: string): vscode.Uri => ({ fsPath, path: fsPath }) as vscode.Uri;
 
-function board(name: string, masks: string[]): BoardEntry {
+function board(name: string, masks: string[], editorKind: 'simple' | 'content-host' = 'simple'): BoardEntry {
   const folder = uri(`/boards/${name}`);
   return {
     key: folder.fsPath,
@@ -19,7 +20,7 @@ function board(name: string, masks: string[]): BoardEntry {
     source: 'folders',
     status: 'ok',
     name,
-    manifest: parseBoardManifest({ schemaVersion: 1, name, permissions: {}, fileMasks: masks }),
+    manifest: parseBoardManifest({ schemaVersion: 1, name, permissions: {}, fileMasks: masks, editorKind }),
     issues: [],
     hasEntryHtml: true,
   };
@@ -82,6 +83,55 @@ suite('AutoDefaultEditor', () => {
     const writes = h.store.writes.length;
     await h.editor.reconcile();
     assert.strictEqual(h.store.writes.length, writes);
+  });
+
+  test('a content-host board maps to the text editor, a simple board to the binary editor', async () => {
+    const h = harness([board('a', ['*.aa'], 'content-host'), board('b', ['*.bb'])]);
+    await h.editor.reconcile();
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.aa': TEXT, '*.bb': OURS });
+  });
+
+  test('retarget: an auto mapping written for the text editor of a simple board moves to the binary editor and stays auto', async () => {
+    const h = harness([board('a', ['*.aa'])]);
+    h.store.values.workbench.user = { '*.aa': TEXT, '*.keep': 'x.editor' };
+    const entry = { by: 'auto' as const, boardId: 't/a', source: 'folders' as const, folder: '/boards/a' };
+    await h.ledger.set('*.aa', entry);
+    await h.editor.reconcile();
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.aa': OURS, '*.keep': 'x.editor' });
+    assert.deepStrictEqual(h.ledger.get('*.aa'), entry);
+    const writes = h.store.writes.length;
+    await h.editor.reconcile();
+    assert.strictEqual(h.store.writes.length, writes);
+  });
+
+  test('retarget follows the winner changing kind', async () => {
+    const h = harness([board('a', ['*.aa'])]);
+    await h.editor.reconcile();
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.aa': OURS });
+    h.entries = [board('c', ['*.aa'], 'content-host')];
+    await h.editor.reconcile();
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.aa': TEXT });
+    assert.strictEqual(h.ledger.get('*.aa')?.boardId, 't/c');
+  });
+
+  test('retarget never touches another editor or an entry we did not write', async () => {
+    const h = harness([board('a', ['*.aa', '*.bb'])]);
+    await h.ledger.set('*.aa', { by: 'auto', boardId: 't/a', source: 'folders', folder: '/boards/a' });
+    h.store.values.workbench.user = { '*.aa': 'other.editor', '*.bb': TEXT };
+    await h.editor.reconcile();
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.aa': 'other.editor', '*.bb': TEXT });
+    assert.deepStrictEqual(h.ledger.get('*.bb'), { by: 'manual' });
+  });
+
+  test('a pinned mask is retargeted in its own scope only', async () => {
+    const h = harness([board('a', ['*.aa'])]);
+    h.store.values.persephoneBoards.workspace = { '*.aa': 't/a' };
+    h.store.values.workbench.workspace = { '*.aa': TEXT };
+    h.store.values.workbench.user = { '*.aa': TEXT };
+    await h.ledger.set('*.aa', { by: 'manual' });
+    await h.editor.reconcile();
+    assert.deepStrictEqual(h.store.values.workbench.workspace, { '*.aa': OURS });
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.aa': TEXT });
   });
 
   test('a user removal or change is never restored', async () => {

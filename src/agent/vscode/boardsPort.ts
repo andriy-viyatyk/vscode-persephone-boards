@@ -17,13 +17,13 @@ import {
   type AssociationSettingsStore,
   type AssociationTarget,
 } from '../../associations/editorAssociationsSettings';
+import { viewTypeForBoard } from '../../board/boardEditorViewType';
 import type { BoardEntry } from '../../board/boardEntry';
 import { describeRequest, type PrivilegedRequest } from '../../board/boardPermissions';
 import type { BoardRegistry } from '../../board/boardRegistry';
 import { resolveBoardForFile, type EditorAssociations } from '../../board/boardResolution';
 import type { PageRegistry } from '../../debug/pageRegistry';
 import type { BoardEditorChoices } from '../../host/boardEditorChoices';
-import { EDITOR_VIEW_TYPE } from '../../host/boardEditorProvider';
 import type { BoardHost } from '../../host/boardHost';
 import type { PermissionService } from '../../permissions/permissionService';
 import type { SlotManager } from '../../slots/slotViewProvider';
@@ -264,7 +264,7 @@ export function createVsCodeBoardsPort(services: VsCodeBoardsPortServices): Boar
     }
     const find = () => pages.forBoard(entry.key).find((page) => page.kind === 'editor' && page.file?.toString() === target.uri.toString());
     const alreadyOpen = find() !== undefined;
-    await vscode.commands.executeCommand('vscode.openWith', target.uri, EDITOR_VIEW_TYPE);
+    await vscode.commands.executeCommand('vscode.openWith', target.uri, viewTypeForBoard(entry));
     const loaded = await waitLoaded(find);
     return { as: 'editor', ...(alreadyOpen ? { alreadyOpen: true } : {}), pageId: find()?.id, loaded };
   }
@@ -318,7 +318,7 @@ export function createVsCodeBoardsPort(services: VsCodeBoardsPortServices): Boar
       if (replaced !== undefined && !replace) {
         throw new Error(`The mask ${mask} is already bound to "${replaced}" in the ${target} settings. Pass { replace: true } to replace it.`);
       }
-      await addAssociation(store, { mask: lowered, boardId: entry.id, target });
+      await addAssociation(store, { mask: lowered, boardId: entry.id, target, viewType: viewTypeForBoard(entry) });
       await services.ledger.set(lowered, { by: 'manual' });
       const other = owned.find((item) => item.mask.toLowerCase() === lowered && item.target !== target && item.boardId === entry.id);
       return { mask: lowered, target, ...(replaced !== undefined ? { replaced } : {}), ...(other ? { otherTarget: other.target } : {}) };

@@ -6,6 +6,7 @@ import {
   effectiveWorkbenchAssociation,
   effectiveWorkbenchAssociations,
   findForeignWorkbenchAssociation,
+  retargetWorkbenchAssociation,
   mergedBoardAssociations,
   ownedAssociations,
   removeAssociation,
@@ -20,7 +21,7 @@ suite('editorAssociationsSettings: automatic (workbench only)', () => {
     const store = new FakeStore();
     store.values.workbench.user = { '*.keep': 'x.editor', '*.TODO': 'old' };
     store.values.workbench.workspace = { '*.ws': 'w.editor' };
-    await addWorkbenchAssociation(store, { mask: '*.todo' });
+    await addWorkbenchAssociation(store, { mask: '*.todo', viewType: OURS });
     assert.deepStrictEqual(store.values.workbench.user, { '*.keep': 'x.editor', '*.todo': OURS });
     assert.deepStrictEqual(store.values.workbench.workspace, { '*.ws': 'w.editor' });
     assert.strictEqual(store.values.persephoneBoards.user, undefined);
@@ -30,7 +31,7 @@ suite('editorAssociationsSettings: automatic (workbench only)', () => {
   test('a non-object user value throws and writes nothing', async () => {
     const store = new FakeStore();
     store.values.workbench.user = 'nope';
-    await assert.rejects(addWorkbenchAssociation(store, { mask: '*.todo' }), AssociationSettingsError);
+    await assert.rejects(addWorkbenchAssociation(store, { mask: '*.todo', viewType: OURS }), AssociationSettingsError);
     await assert.rejects(removeWorkbenchAssociation(store, { mask: '*.todo' }), AssociationSettingsError);
     assert.strictEqual(store.writes.length, 0);
   });
@@ -64,7 +65,7 @@ suite('editorAssociationsSettings', () => {
     const store = new FakeStore();
     store.values.workbench.workspace = { '*.keep': 'x.editor' };
     store.values.persephoneBoards.user = { '*.old': 'a/old' };
-    await addAssociation(store, { mask: '*.todo', boardId: 'a/todo', target: 'workspace' });
+    await addAssociation(store, { mask: '*.todo', boardId: 'a/todo', target: 'workspace', viewType: OURS });
     assert.deepStrictEqual(store.values.persephoneBoards.workspace, { '*.todo': 'a/todo' });
     assert.deepStrictEqual(store.values.workbench.workspace, { '*.keep': 'x.editor', '*.todo': OURS });
     assert.deepStrictEqual(store.values.persephoneBoards.user, { '*.old': 'a/old' });
@@ -77,7 +78,7 @@ suite('editorAssociationsSettings', () => {
     const store = new FakeStore();
     store.values.workbench.user = { '*.TODO': 'other' };
     store.values.persephoneBoards.user = { '*.Todo': 'a/old' };
-    await addAssociation(store, { mask: '*.todo', boardId: 'a/new', target: 'user' });
+    await addAssociation(store, { mask: '*.todo', boardId: 'a/new', target: 'user', viewType: OURS });
     assert.deepStrictEqual(store.values.workbench.user, { '*.todo': OURS });
     assert.deepStrictEqual(store.values.persephoneBoards.user, { '*.todo': 'a/new' });
   });
@@ -102,6 +103,22 @@ suite('editorAssociationsSettings', () => {
     assert.deepStrictEqual(store.values.workbench.user, { '*.md': 'other.editor' }, 'a foreign value stays');
   });
 
+  test('both of our view types count as ours: foreign detection, removal, retarget', async () => {
+    const BIN = 'persephoneBoards.binaryEditor';
+    const store = new FakeStore();
+    store.values.workbench.user = { '*.a': BIN, '*.b': OURS, '*.c': 'other.editor' };
+    assert.strictEqual(findForeignWorkbenchAssociation(store, '*.a', 'user'), undefined);
+    assert.strictEqual(findForeignWorkbenchAssociation(store, '*.b', 'user'), undefined);
+    assert.strictEqual(findForeignWorkbenchAssociation(store, '*.c', 'user'), 'other.editor');
+    assert.strictEqual(await retargetWorkbenchAssociation(store, { mask: '*.b', viewType: BIN, target: 'user' }), true);
+    assert.strictEqual(await retargetWorkbenchAssociation(store, { mask: '*.b', viewType: BIN, target: 'user' }), false);
+    assert.strictEqual(await retargetWorkbenchAssociation(store, { mask: '*.c', viewType: BIN, target: 'user' }), false);
+    assert.strictEqual(await retargetWorkbenchAssociation(store, { mask: '*.zz', viewType: BIN, target: 'workspace' }), false);
+    assert.deepStrictEqual(store.values.workbench.user, { '*.a': BIN, '*.b': BIN, '*.c': 'other.editor' });
+    assert.strictEqual(await removeWorkbenchAssociation(store, { mask: '*.a' }), true);
+    assert.deepStrictEqual(store.values.workbench.user, { '*.b': BIN, '*.c': 'other.editor' });
+  });
+
   test('an emptied object is written as undefined', async () => {
     const store = new FakeStore();
     store.values.persephoneBoards.user = { '*.todo': 'a/todo' };
@@ -114,7 +131,7 @@ suite('editorAssociationsSettings', () => {
   test('a non-object scoped value makes add and remove throw', async () => {
     const store = new FakeStore();
     store.values.workbench.user = ['x'];
-    await assert.rejects(addAssociation(store, { mask: '*.a', boardId: 'a/b', target: 'user' }), AssociationSettingsError);
+    await assert.rejects(addAssociation(store, { mask: '*.a', boardId: 'a/b', target: 'user', viewType: OURS }), AssociationSettingsError);
     await assert.rejects(removeAssociation(store, { mask: '*.a', target: 'user' }), AssociationSettingsError);
     assert.strictEqual(store.writes.length, 0);
   });
@@ -123,12 +140,12 @@ suite('editorAssociationsSettings', () => {
     const store = new FakeStore();
     store.values.persephoneBoards.user = { '*.old': 'a/old' };
     store.failOn = 'workbench';
-    await assert.rejects(addAssociation(store, { mask: '*.todo', boardId: 'a/todo', target: 'user' }), /failed/);
+    await assert.rejects(addAssociation(store, { mask: '*.todo', boardId: 'a/todo', target: 'user', viewType: OURS }), /failed/);
     assert.deepStrictEqual(store.values.persephoneBoards.user, { '*.old': 'a/old' });
 
     const fresh = new FakeStore();
     fresh.failOn = 'workbench';
-    await assert.rejects(addAssociation(fresh, { mask: '*.todo', boardId: 'a/todo', target: 'user' }), /failed/);
+    await assert.rejects(addAssociation(fresh, { mask: '*.todo', boardId: 'a/todo', target: 'user', viewType: OURS }), /failed/);
     assert.strictEqual(fresh.values.persephoneBoards.user, undefined);
   });
 

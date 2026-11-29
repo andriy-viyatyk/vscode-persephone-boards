@@ -3,7 +3,7 @@
 import type { BoardEntry } from '../board/boardEntry';
 import { isOpenable } from '../board/boardOpenability';
 import { isEditableMask } from '../board/fileMask';
-import { EDITOR_VIEW_TYPE } from '../host/boardEditorProvider';
+import { isBoardEditorViewType } from '../board/boardEditorViewType';
 
 export interface MarkerInput {
   entries: readonly BoardEntry[];
@@ -31,7 +31,7 @@ export function defaultMasksByBoard(input: MarkerInput): Map<string, string[]> {
     result.set(boardId, masks);
   };
   const openable = input.entries.filter(isOpenable);
-  const ours = (mask: string): boolean => input.workbench[mask] === EDITOR_VIEW_TYPE;
+  const ours = (mask: string): boolean => isBoardEditorViewType(input.workbench[mask]);
   const pinned = new Map<string, string>();
   for (const [mask, boardId] of Object.entries(input.boardMap)) {
     pinned.set(mask.toLowerCase(), boardId);

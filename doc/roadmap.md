@@ -45,8 +45,8 @@ board, opens it, sees it, fixes it", and that needs the board host and the `call
 | Boards list | `TreeView` (own Activity Bar container) | — |
 | Board as a tab | `WebviewPanel` | No Node in the webview; strict CSP; local files only via `asWebviewUri` |
 | Board as a sidebar/panel widget | `WebviewView` | Same as above |
-| Board as a file editor | `CustomEditorProvider` (`customEditors` contribution) | File patterns are **static** in `package.json` |
-| Runtime file-type binding | Declare one editor `boards.editor` with `filenamePattern: "*"`, `priority: "option"`; then write `workbench.editorAssociations: { "*.foo": "boards.editor" }` via the settings API | Makes the board the default without rebuilding the extension; the provider picks the board that owns `*.foo` |
+| Board as a file editor | Two custom editors (`customEditors` contribution): `persephoneBoards.editor` (`CustomTextEditorProvider`, content-host boards) and `persephoneBoards.binaryEditor` (`CustomReadonlyEditorProvider`, simple boards, binary files; routed by `editorKind`) | File patterns are **static** in `package.json` |
+| Runtime file-type binding | Declare the editors (`boards.editor`, and `persephoneBoards.binaryEditor` for simple boards) with `filenamePattern: "*"`, `priority: "option"`; then write `workbench.editorAssociations: { "*.foo": "boards.editor" }` via the settings API | Makes the board the default without rebuilding the extension; the provider picks the board that owns `*.foo` |
 | Board bridge | `postMessage` RPC webview ⇄ extension host, exposed to the page as `window.persephone` | All privileged work (fs, process, network) runs in the host, gated by manifest permissions |
 | Agent endpoint (VS Code chat) | Language model tool: `languageModelTools` + `vscode.lm.registerTool` | The extension asks nothing per call (US-068); any approval VS Code or the chat client adds for extension tools is theirs; VS Code chat needs Copilot |
 | VS Code surface | `commands.getCommands/executeCommand`, `workspace.getConfiguration().update`, `window.tabGroups`, terminals, tasks, debug, `languages.getDiagnostics`, extensions | **No access to the workbench DOM** — an extension cannot read, click or screenshot VS Code's own UI |
@@ -120,7 +120,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 
 ### Phase 2 — Boards as file editors
 **Done:** [EPIC-002](epics/EPIC-002.md), completed 2026-11-27.
-- `boards.editor` custom editor (`"*"`, `option`) + `FileAssociations` writing `workbench.editorAssociations`.
+- `boards.editor` custom editor (`"*"`, `option`; plus `persephoneBoards.binaryEditor` since US-069, the read-only editor of simple boards, routed by `editorKind`) + `FileAssociations` writing `workbench.editorAssociations`.
 - Text document model: read, edit, dirty state, save, undo through VS Code.
 - "Pin as default editor for `*.ext`" / "Unpin" commands (explicit pin). Since US-061 every board with `fileMasks` becomes the default editor
   automatically (User `workbench.editorAssociations` only, a ledger so the user's later choice is never undone); `editorPriority` only orders boards.

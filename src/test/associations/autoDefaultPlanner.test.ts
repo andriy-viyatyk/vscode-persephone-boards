@@ -6,10 +6,11 @@ import type { BoardEntry, BoardSourceKind } from '../../board/boardEntry';
 import { parseBoardManifest } from '../../board/boardManifest';
 
 const uri = (fsPath: string): vscode.Uri => ({ fsPath, path: fsPath }) as vscode.Uri;
-const OURS = 'persephoneBoards.editor';
+const TEXT = 'persephoneBoards.editor';
+const OURS = 'persephoneBoards.binaryEditor';
 
-function board(name: string, masks: string[], extra: Partial<BoardEntry> & { priority?: number } = {}): BoardEntry {
-  const { priority, ...rest } = extra;
+function board(name: string, masks: string[], extra: Partial<BoardEntry> & { priority?: number; kind?: 'simple' | 'content-host' } = {}): BoardEntry {
+  const { priority, kind, ...rest } = extra;
   const folder = rest.folder ?? uri(`/boards/${name}`);
   return {
     key: folder.fsPath,
@@ -18,7 +19,7 @@ function board(name: string, masks: string[], extra: Partial<BoardEntry> & { pri
     source: 'folders',
     status: 'ok',
     name,
-    manifest: parseBoardManifest({ schemaVersion: 1, name, permissions: {}, fileMasks: masks, editorPriority: priority ?? 0 }),
+    manifest: parseBoardManifest({ schemaVersion: 1, name, permissions: {}, fileMasks: masks, editorPriority: priority ?? 0, editorKind: kind ?? 'simple' }),
     issues: [],
     hasEntryHtml: true,
     ...rest,
@@ -78,6 +79,38 @@ suite('planAutoDefaults: apply', () => {
     assert.deepStrictEqual(plan.record, [{ mask: '*.aa', entry: { by: 'manual' } }]);
   });
 
+  test('apply items carry the view type of the board kind (a cross-kind tie gives the text editor)', async () => {
+    const plan = await planAutoDefaults(
+      input([
+        board('s', ['*.ss']),
+        board('c', ['*.cc'], { kind: 'content-host' }),
+        board('t1', ['*.tt'], { priority: 5 }),
+        board('t2', ['*.tt'], { priority: 5, kind: 'content-host' }),
+        board('w1', ['*.ww'], { priority: 9 }),
+        board('w2', ['*.ww'], { priority: 5, kind: 'content-host' }),
+      ]),
+    );
+    assert.deepStrictEqual(plan.apply.map((item) => [item.mask, item.viewType]), [['*.ss', OURS], ['*.cc', TEXT], ['*.tt', TEXT], ['*.ww', OURS]]);
+  });
+
+  test('a mask naming either of our ids is recorded manual', async () => {
+    const plan = await planAutoDefaults(input([board('a', ['*.aa'])], { workbench: { '*.aa': TEXT } }));
+    assert.deepStrictEqual(plan.record, [{ mask: '*.aa', entry: { by: 'manual' } }]);
+    assert.deepStrictEqual(plan.apply, []);
+  });
+
+  test('retarget: auto ledger entry on the other of our ids; not for manual, foreign or unwritten entries', async () => {
+    const auto = (id: string): LedgerEntry => ({ by: 'auto', boardId: id, source: 'folders', folder: `/boards/${id.slice(2)}` });
+    const plan = await planAutoDefaults(
+      input([board('a', ['*.aa', '*.bb', '*.cc', '*.dd'])], {
+        workbench: { '*.aa': TEXT, '*.bb': TEXT, '*.cc': 'other.editor', '*.dd': OURS },
+        ledger: { '*.aa': auto('t/a'), '*.bb': { by: 'manual' }, '*.cc': auto('t/a'), '*.dd': auto('t/a') },
+      }),
+    );
+    assert.deepStrictEqual(plan.retarget, [{ mask: '*.aa', viewType: OURS }]);
+    assert.deepStrictEqual(plan.apply, []);
+  });
+
   test('two boards on one mask give one write, caused by the first', async () => {
     const plan = await planAutoDefaults(input([board('a', ['*.aa']), board('b', ['*.aa'], { priority: 5 })]));
     assert.deepStrictEqual(plan.apply.map((item) => [item.mask, item.boardId]), [['*.aa', 't/a']]);
@@ -90,7 +123,7 @@ suite('planAutoDefaults: apply', () => {
 
   test('setting off: nothing at all', async () => {
     const plan = await planAutoDefaults(input([board('a', ['*.aa'])], { enabled: false, ledger: { '*.gone': { by: 'auto', boardId: 't/x', source: 'folders', folder: '/x' } } }));
-    assert.deepStrictEqual(plan, { apply: [], record: [], cleanup: [], log: [] });
+    assert.deepStrictEqual(plan, { apply: [], retarget: [], record: [], cleanup: [], log: [] });
   });
 
   test('untrusted workspace: workspace boards wait, folders and global boards apply; workspace boards carry the workspace key', async () => {

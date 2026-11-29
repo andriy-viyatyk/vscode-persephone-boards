@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bytes Board</title>
+<link rel="stylesheet" href="board-base.css">
+<style>
+  [hidden] { display: none !important; }
+  body { padding: var(--p-space-xl) var(--p-space-xxl); }
+  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
+  .meta { color: var(--p-text-muted); }
+  pre { margin: 0; font-family: var(--p-font-mono, monospace); line-height: 1.5; }
+  .error { color: var(--p-error); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Bytes</h1>
+  <span class="meta" id="summary"></span>
+</header>
+<p class="meta" id="empty" hidden>Open a *.bytes file with this board to see its bytes.</p>
+<p class="error" id="error" hidden></p>
+<pre id="dump" hidden></pre>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const persephone = window.persephone;
+  const filePath = await persephone.getFilePath();
+  if (!filePath) {
+    $("empty").hidden = false;
+    return;
+  }
+  $("title").textContent = filePath.split(/[\/]/).pop();
+  let bytes;
+  try {
+    // A simple board reads its file itself; "binary" returns a Uint8Array.
+    bytes = await persephone.readFile(filePath, { encoding: "binary" });
+  } catch (error) {
+    $("error").textContent = "Cannot read the file: " + (error && error.message ? error.message : String(error));
+    $("error").hidden = false;
+    return;
+  }
+  const shown = Math.min(bytes.length, 256);
+  const rows = [];
+  for (let offset = 0; offset < shown; offset += 16) {
+    const chunk = Array.from(bytes.subarray(offset, Math.min(offset + 16, shown)));
+    const hex = chunk.map((value) => value.toString(16).padStart(2, "0")).join(" ");
+    const text = chunk.map((value) => (value >= 32 && value < 127 ? String.fromCharCode(value) : ".")).join("");
+    rows.push(offset.toString(16).padStart(8, "0") + "  " + hex.padEnd(47, " ") + "  " + text);
+  }
+  $("summary").textContent = bytes.length + " bytes" + (bytes.length > shown ? ", first " + shown + " shown" : "");
+  $("dump").textContent = rows.join("\n");
+  $("dump").hidden = false;
+  // Not a content host: there is no persephone.host here, only the file path and readFile.
+  if (persephone.host) {
+    $("summary").textContent += " (host available)";
+  }
+})();
+</script>
+</body>
+</html>

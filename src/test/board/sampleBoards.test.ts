@@ -22,12 +22,13 @@ const MIN_BRIDGE_VERSION: Record<string, string> = {
   'network-board': '1.67.0',
   'app-call-board': '1.59.0',
   'chrome-board': '1.49.0', // breadcrumb (1.49.0)
+  'bytes-board': '1.41.0', // readFile (1.41.0)
 };
 
 const sampleFolders = fs.readdirSync(BOARDS, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
 suite('sample boards (all)', () => {
-  test('the samples are the seven expected boards', () => {
+  test('the samples are the eight expected boards', () => {
     assert.deepStrictEqual([...sampleFolders].sort(), Object.keys(MIN_BRIDGE_VERSION).sort());
   });
 

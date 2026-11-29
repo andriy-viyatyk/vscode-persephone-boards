@@ -2,7 +2,7 @@
 // `instanceof` mapping of `Tab.input` to plain tab records.
 import * as vscode from 'vscode';
 import { isCaseInsensitive } from '../../fs/boardPaths';
-import { EDITOR_VIEW_TYPE } from '../../host/boardEditorProvider';
+import { isBoardEditorViewType } from '../../board/boardEditorViewType';
 import type { EditorGroupLayout } from '../editorLayout';
 import { layoutLeafCount } from '../editorLayout';
 import type { ResourceId } from '../targetInput';
@@ -36,7 +36,7 @@ function describeInput(input: unknown): { kind: TabKind; extra: Partial<TabRecor
   }
   if (input instanceof vscode.TabInputCustom) {
     const extra: Partial<TabRecord> = { ...located(input.uri), viewType: input.viewType };
-    if (input.viewType === EDITOR_VIEW_TYPE) {
+    if (isBoardEditorViewType(input.viewType)) {
       extra.board = true;
     }
     return { kind: 'custom', extra, resources: [resourceIdOf(input.uri)] };

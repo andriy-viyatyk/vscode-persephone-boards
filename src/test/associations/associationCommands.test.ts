@@ -80,8 +80,15 @@ suite('associationCommands', () => {
     await useAsDefaultEditor(h.deps, { kind: 'board', key: todo.key });
     assert.deepStrictEqual(h.calls, []);
     assert.deepStrictEqual(h.store.values.persephoneBoards.user, { '*.todo': 't/todo' });
-    assert.deepStrictEqual(h.store.values.workbench.user, { '*.todo': 'persephoneBoards.editor' });
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.todo': 'persephoneBoards.binaryEditor' });
     assert.ok(h.messages[0].includes('*.todo'));
+  });
+
+  test('pin writes the view type of the board kind: content-host to the text editor', async () => {
+    const host = entry('host', ['*.hh'], { manifest: parseBoardManifest({ schemaVersion: 1, name: 'host', permissions: {}, fileMasks: ['*.hh'], editorKind: 'content-host' }) });
+    const h = harness([host]);
+    await useAsDefaultEditor(h.deps, { kind: 'board', key: host.key });
+    assert.deepStrictEqual(h.store.values.workbench.user, { '*.hh': 'persephoneBoards.editor' });
   });
 
   test('palette flow asks for board and mask; unsupported masks are not offered', async () => {
@@ -133,7 +140,7 @@ suite('associationCommands', () => {
     confirmed.store.values.workbench.user = { '*.todo': 'other.editor' };
     await useAsDefaultEditor(confirmed.deps, todo.key);
     assert.deepStrictEqual(confirmed.calls, ['confirm']);
-    assert.deepStrictEqual(confirmed.store.values.workbench.user, { '*.todo': 'persephoneBoards.editor' });
+    assert.deepStrictEqual(confirmed.store.values.workbench.user, { '*.todo': 'persephoneBoards.binaryEditor' });
   });
 
   test('a write error is reported, not thrown', async () => {

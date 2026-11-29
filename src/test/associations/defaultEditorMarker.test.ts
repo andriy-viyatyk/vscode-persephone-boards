@@ -31,6 +31,11 @@ suite('defaultMasksByBoard', () => {
     assert.deepStrictEqual(asObject(defaultMasksByBoard({ entries, boardMap: { '*.aa': 't/a' }, workbench: {} })), {});
   });
 
+  test('the binary editor id counts as ours', () => {
+    const entries = [board('a', ['*.aa'])];
+    assert.deepStrictEqual(asObject(defaultMasksByBoard({ entries, boardMap: {}, workbench: { '*.aa': 'persephoneBoards.binaryEditor' } })), { 't/a': ['*.aa'] });
+  });
+
   test('a pin counts only while the workbench entry is ours', () => {
     const entries = [board('a', ['*.aa'])];
     assert.deepStrictEqual(asObject(defaultMasksByBoard({ entries, boardMap: { '*.aa': 't/a' }, workbench: { '*.aa': OURS } })), { 't/a': ['*.aa'] });
