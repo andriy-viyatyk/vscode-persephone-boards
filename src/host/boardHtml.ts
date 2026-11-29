@@ -58,8 +58,14 @@ export interface BoardDocumentOptions {
 }
 
 /**
+ * VS Code puts `body { padding: 0 20px }` in its default webview styles (`@layer vscode-default`); a board in Persephone
+ * has no body padding. A later rule in the same layer cancels it, and any board rule (unlayered) still wins.
+ */
+export const HOST_RESET_STYLE = '<style id="persephone-host-reset">@layer vscode-default{body{padding:0}}</style>';
+
+/**
  * CSP `<meta>` first, `<base>`, the `--p-*` theme style (always: the first paint is themed and no board script
- * can run before it), extra fragments, then the classic synchronous bootstrap script.
+ * can run before it), the host reset, extra fragments, then the classic synchronous bootstrap script.
  */
 export function buildBoardDocument(options: BoardDocumentOptions): string {
   const html = options.html.charCodeAt(0) === 0xfeff ? options.html.slice(1) : options.html;
@@ -68,6 +74,7 @@ export function buildBoardDocument(options: BoardDocumentOptions): string {
     `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(buildBoardCsp(options.cspSource))}">`,
     `<base href="${escapeHtml(base)}">`,
     buildPThemeStyle(options.themeKind ?? 'dark'),
+    HOST_RESET_STYLE,
     ...(options.extra ?? []),
     `<script src="${escapeHtml(options.bootstrapSrc)}"></script>`,
   ].join('');

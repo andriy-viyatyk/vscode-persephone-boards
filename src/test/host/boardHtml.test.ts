@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { buildBoardCsp, buildBoardDocument, errorPage, injectHead, waitingPage } from '../../host/boardHtml';
+import { buildBoardCsp, buildBoardDocument, errorPage, HOST_RESET_STYLE, injectHead, waitingPage } from '../../host/boardHtml';
 
 suite('boardHtml', () => {
   test('CSP has no wildcard, no unsafe-eval, no nonce, and uses the given source', () => {
@@ -55,9 +55,13 @@ suite('boardHtml', () => {
       extra: ['<meta name="e">'],
     });
     assert.ok(!doc.includes('﻿'));
-    const order = ['Content-Security-Policy', '<base href="https://h/board/">', '<style id="persephone-theme-init">:root{', '<meta name="e">', '<script src="https://h/b.js"></script>'].map((s) => doc.indexOf(s));
+    const order = ['Content-Security-Policy', '<base href="https://h/board/">', '<style id="persephone-theme-init">:root{', HOST_RESET_STYLE, '<meta name="e">', '<script src="https://h/b.js"></script>'].map((s) => doc.indexOf(s));
     assert.ok(order.every((i) => i >= 0));
     assert.deepStrictEqual([...order].sort((a, b) => a - b), order);
+  });
+
+  test('the host reset cancels VS Code\'s default body padding inside its own layer only', () => {
+    assert.strictEqual(HOST_RESET_STYLE, '<style id="persephone-host-reset">@layer vscode-default{body{padding:0}}</style>');
   });
 
   test('error page escapes interpolated text', () => {
