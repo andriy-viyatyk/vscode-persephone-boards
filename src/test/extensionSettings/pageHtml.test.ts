@@ -22,7 +22,7 @@ suite('extension settings page html', () => {
     assert.ok(!/rgba?\(/.test(html));
     assert.ok(!/hsla?\(/.test(html));
     assert.ok(!/\$\{/.test(html));
-    assert.strictEqual((html.match(/<h2 /g) ?? []).length, 4);
+    assert.strictEqual((html.match(/<h2 /g) ?? []).length, 5);
   });
 
   test('attribute values are escaped', () => {

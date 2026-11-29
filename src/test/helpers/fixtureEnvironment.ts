@@ -6,6 +6,7 @@ export function fixtureEnvironment(folders: string[], globalDir: string): BoardS
   return {
     workspaceFolders: () => [],
     configuredFolders: () => folders,
+    workspaceBoardEntries: () => [],
     globalStorage: vscode.Uri.file(globalDir),
     homeDir: os.homedir(),
     onDidChangeSources: new vscode.EventEmitter<void>().event,

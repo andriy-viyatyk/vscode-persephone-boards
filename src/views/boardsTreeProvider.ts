@@ -2,6 +2,7 @@ import * as os from 'node:os';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { EditorAssociations } from '../board/boardResolution';
+import type { BoardOrigin } from '../boardInstall/boardOrigin';
 import { OPEN_BOARD_COMMAND } from '../host/openBoardCommand';
 import { defaultEditorRowUri } from './boardDecoration';
 import {
@@ -16,6 +17,12 @@ import {
 /** What the tree needs to show permissions: tooltip lines and a refresh trigger. */
 export interface PermissionInfo {
   describe(entry: BoardEntry): readonly string[];
+  onDidChange: vscode.Event<unknown>;
+}
+
+/** Where a board comes from per list (menu context), and a refresh trigger for setting changes the registry does not see. */
+export interface OriginInfo {
+  origin(entry: BoardEntry): BoardOrigin;
   onDidChange: vscode.Event<unknown>;
 }
 
@@ -73,16 +80,19 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
     private readonly associations: () => EditorAssociations = () => ({}),
     onAssociationsChanged: vscode.Event<void> = () => ({ dispose: () => undefined }),
     private readonly permissionInfo: PermissionInfo = { describe: () => [], onDidChange: () => ({ dispose: () => undefined }) },
+    private readonly originInfo?: OriginInfo,
   ) {
     this.subscription = vscode.Disposable.from(
       registry.onDidChange(() => this.emitter.fire()),
       onAssociationsChanged(() => this.emitter.fire()),
       permissionInfo.onDidChange(() => this.emitter.fire()),
+      originInfo?.onDidChange(() => this.emitter.fire()) ?? { dispose: () => undefined },
     );
   }
 
   getChildren(element?: BoardTreeNode): BoardTreeNode[] {
-    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.associations(), (entry) => this.permissionInfo.describe(entry));
+    const origin = this.originInfo;
+    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.associations(), (entry) => this.permissionInfo.describe(entry), origin ? (entry) => origin.origin(entry) : undefined);
     if (!element) {
       return branches.map((branch) => branch.group);
     }

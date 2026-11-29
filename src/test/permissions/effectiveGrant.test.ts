@@ -175,3 +175,14 @@ suite('effectiveGrant', () => {
     );
   });
 });
+
+suite('effectiveGrant: boards from the workspace board list', () => {
+  test('a workspace board outside .boards/ (persephoneBoards.workspaceBoards) is restricted in an untrusted workspace and ungranted once trusted', () => {
+    const permissions = { network: 'full' };
+    const entry = makeBoardEntry('listed', permissions, { source: 'workspace', folder: '/work/proj/tools/listed' });
+    assert.strictEqual(computeEffectiveGrant(entry, undefined, false, undefined).state, 'restricted');
+    assert.strictEqual(computeEffectiveGrant(entry, grantFor(permissions), false, undefined).state, 'restricted');
+    assert.strictEqual(computeEffectiveGrant(entry, undefined, true, undefined).state, 'ungranted');
+    assert.strictEqual(computeEffectiveGrant(entry, grantFor(permissions), true, undefined).state, 'granted');
+  });
+});

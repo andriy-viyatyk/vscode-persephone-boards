@@ -1,7 +1,7 @@
 # The `window.persephone` subset (the contract)
 
 Status: contract for EPIC-008, written in US-037 on 2026-11-28 from Persephone source. The
-implementation tasks US-038 to US-043 followed it; US-044 turned it into the agent guides (`guides["boards"]`, `guides["boards-api"]` in `src/agent/guides/guidePages.ts`) and the README.
+implementation tasks US-038 to US-043 followed it; US-044 turned it into the agent guides (`guides["boards"]`, `guides["boards-api"]` in `src/agent/guides/guidePages.ts`) and the README (now the user guides in `guides/`).
 
 Rule of the whole epic: **a board written against this subset runs unchanged in Persephone.** So
 every member this extension provides matches Persephone exactly in name, signature, return shape,

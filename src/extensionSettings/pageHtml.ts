@@ -44,8 +44,16 @@ export function buildExtensionSettingsHtml(options: ExtensionSettingsHtmlOptions
         <button type="button" id="btn-recheck" class="secondary">Recheck Claude Code</button>
       </div>
     </section>
+    <section aria-labelledby="workspace-boards-heading" id="workspace-boards-section">
+      <h2 id="workspace-boards-heading" tabindex="-1">This Workspace</h2>
+      <p class="muted">Board folders for this workspace, stored in .vscode/settings.json and shared with the repo. Paths are relative to the workspace folder and stay inside it.</p>
+      <p id="workspace-boards-note" class="muted" hidden>This workspace is not trusted. Boards from this list stay limited until you trust the workspace.</p>
+      <p id="workspace-boards-none" class="muted" hidden>Open a folder to keep a board list in the workspace.</p>
+      <div id="workspace-boards-folders"></div>
+    </section>
     <section aria-labelledby="folders-heading" id="folders-section">
-      <h2 id="folders-heading" tabindex="-1">Board folders</h2>
+      <h2 id="folders-heading" tabindex="-1">All Workspaces</h2>
+      <p class="muted">Board folders for every VS Code window, stored in your user settings. Use absolute paths.</p>
       <p id="folders-empty" class="muted" hidden>No extra board folders. Boards are found in the workspace folders and the default locations.</p>
       <ul id="folders-list"></ul>
       <div class="actions"><button type="button" id="btn-add-folder" class="secondary">Add folder</button></div>

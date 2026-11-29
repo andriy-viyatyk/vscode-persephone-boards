@@ -27,7 +27,7 @@ export interface DetailsState {
   author?: string;
   description?: string;
   repository?: string;
-  /** "Workspace", "Folders" or "User", plus a Restricted Mode note when it applies. */
+  /** "Workspace", "All Workspaces" or "User", plus a Restricted Mode note when it applies. */
   sourceText: string;
   folder: string;
   fileMasks: string[];

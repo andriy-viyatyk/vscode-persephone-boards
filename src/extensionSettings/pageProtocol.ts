@@ -17,6 +17,8 @@ export type PageCommand =
   | { type: 'recheckClaude' }
   | { type: 'addBoardFolder' }
   | { type: 'removeBoardFolder'; value: string }
+  | { type: 'addWorkspaceBoard'; folderId: string }
+  | { type: 'removeWorkspaceBoard'; folderId: string; value: string }
   | { type: 'removeAssociation'; mask: string; target: AssociationScope }
   | { type: 'openVsCodeSettings' };
 
@@ -44,8 +46,30 @@ export interface AssociationRow {
   targetLabel: string;
 }
 
+export interface WorkspaceEntryRow {
+  value: string;
+  valid: boolean;
+  reason?: string;
+}
+
+export interface WorkspaceFolderSection {
+  /** The folder URI string; the host resolves it against its own folders. */
+  id: string;
+  name: string;
+  path: string;
+  /** Local `file` folders only. */
+  canEdit: boolean;
+  entries: WorkspaceEntryRow[];
+}
+
+export interface WorkspaceBoardsSection {
+  trusted: boolean;
+  folders: WorkspaceFolderSection[];
+}
+
 export interface ExtensionSettingsState {
   mcp: McpSection;
+  workspaceBoards: WorkspaceBoardsSection;
   boardFolders: string[];
   associations: AssociationRow[];
 }
@@ -83,6 +107,10 @@ export function parsePageCommand(raw: unknown): PageCommand | undefined {
       return typeof raw.enabled === 'boolean' ? { type: 'setMcpEnabled', enabled: raw.enabled } : undefined;
     case 'removeBoardFolder':
       return boundedString(raw.value) ? { type: 'removeBoardFolder', value: raw.value } : undefined;
+    case 'addWorkspaceBoard':
+      return boundedString(raw.folderId) ? { type: 'addWorkspaceBoard', folderId: raw.folderId } : undefined;
+    case 'removeWorkspaceBoard':
+      return boundedString(raw.folderId) && boundedString(raw.value) ? { type: 'removeWorkspaceBoard', folderId: raw.folderId, value: raw.value } : undefined;
     case 'removeAssociation':
       return boundedString(raw.mask) && isScope(raw.target) ? { type: 'removeAssociation', mask: raw.mask, target: raw.target } : undefined;
     default:
@@ -122,10 +150,31 @@ function validAssociation(value: unknown): value is AssociationRow {
   );
 }
 
+function validWorkspaceEntry(value: unknown): value is WorkspaceEntryRow {
+  return isRecord(value) && typeof value.value === 'string' && typeof value.valid === 'boolean' && (value.reason === undefined || typeof value.reason === 'string');
+}
+
+function validWorkspaceFolder(value: unknown): value is WorkspaceFolderSection {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.path === 'string' &&
+    typeof value.canEdit === 'boolean' &&
+    Array.isArray(value.entries) &&
+    value.entries.every(validWorkspaceEntry)
+  );
+}
+
+function validWorkspaceBoards(value: unknown): value is WorkspaceBoardsSection {
+  return isRecord(value) && typeof value.trusted === 'boolean' && Array.isArray(value.folders) && value.folders.every(validWorkspaceFolder);
+}
+
 function validState(value: unknown): value is ExtensionSettingsState {
   return (
     isRecord(value) &&
     validMcp(value.mcp) &&
+    validWorkspaceBoards(value.workspaceBoards) &&
     stringArray(value.boardFolders) &&
     Array.isArray(value.associations) &&
     value.associations.every(validAssociation)

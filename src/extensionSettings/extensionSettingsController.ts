@@ -9,6 +9,7 @@ import type { ClaudeRegistration } from '../mcp/setup/claudeRegistration';
 import type { SetupPickItem } from '../mcp/setup/setupMcpFlow';
 import { addBoardFolder, removeBoardFolder } from './boardFoldersSettings';
 import { buildExtensionSettingsState } from './pageModel';
+import { relativeToFolder, addWorkspaceBoard, removeWorkspaceBoard } from './workspaceBoardsSettings';
 import { parsePageCommand, type HostMessage, type PageCommand } from './pageProtocol';
 
 /** What the controller needs from the panel. */
@@ -21,7 +22,22 @@ export interface ExtensionSettingsPage {
   dispose(): void;
 }
 
+/** The This Workspace list, per workspace folder (folders are identified by their URI string). */
+export interface WorkspaceBoardsPorts {
+  folders(): readonly { id: string; name: string; path: string; canEdit: boolean }[];
+  read(folderId: string): string[];
+  /** Writes the folder's list; undefined removes the key. */
+  write(folderId: string, value: string[] | undefined): PromiseLike<void>;
+  /** A folder picker opened at the workspace folder; the picked local path, or undefined when cancelled. */
+  pick(folderId: string): PromiseLike<string | undefined>;
+  isTrusted(): boolean;
+  /** A message to the user (the page would wipe its own message on re-render). */
+  warn(message: string): void;
+  info(message: string): void;
+}
+
 export interface ExtensionSettingsPorts {
+  workspaceBoards: WorkspaceBoardsPorts;
   createPanel(): ExtensionSettingsPage;
   isMcpEnabled(): boolean;
   /** Writes the application-scoped setting (user settings). */
@@ -166,6 +182,8 @@ export class ExtensionSettingsController implements vscode.Disposable {
           claude: this.claude,
           remote: ports.remoteName(),
           folders: ports.readBoardFolders(),
+          workspaceFolders: ports.workspaceBoards.folders().map((folder) => ({ ...folder, entries: ports.workspaceBoards.read(folder.id) })),
+          workspaceTrusted: ports.workspaceBoards.isTrusted(),
           associations: ownedAssociations(associationStore),
           boardNameOf: (boardId) => boards.find((entry) => entry.id === boardId)?.name,
         }),
@@ -239,6 +257,43 @@ export class ExtensionSettingsController implements vscode.Disposable {
         const list = ports.readBoardFolders();
         if (list.includes(command.value)) {
           await ports.writeBoardFolders(removeBoardFolder(list, command.value));
+        }
+        return;
+      }
+      case 'addWorkspaceBoard': {
+        const wb = ports.workspaceBoards;
+        const folder = wb.folders().find((candidate) => candidate.id === command.folderId);
+        if (!folder?.canEdit) {
+          this.options.log.warn('Settings page: ignored a workspace board command for an unknown or read-only folder');
+          return;
+        }
+        const picked = await wb.pick(folder.id);
+        if (picked === undefined) {
+          return;
+        }
+        const relative = relativeToFolder(folder.path, picked);
+        if (relative === undefined || relative === '.') {
+          wb.warn(`Pick a folder inside ${folder.name}. A workspace board list can only point inside the workspace folder.`);
+          return;
+        }
+        const next = addWorkspaceBoard(wb.read(folder.id), relative);
+        if (next === undefined) {
+          wb.info('Already listed.');
+          return;
+        }
+        await wb.write(folder.id, next);
+        return;
+      }
+      case 'removeWorkspaceBoard': {
+        const wb = ports.workspaceBoards;
+        const folder = wb.folders().find((candidate) => candidate.id === command.folderId);
+        if (!folder?.canEdit) {
+          this.options.log.warn('Settings page: ignored a workspace board command for an unknown or read-only folder');
+          return;
+        }
+        const list = wb.read(folder.id);
+        if (list.includes(command.value)) {
+          await wb.write(folder.id, removeWorkspaceBoard(list, command.value));
         }
         return;
       }

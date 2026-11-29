@@ -68,6 +68,8 @@ function setup(
     setupDone?: boolean;
     claude?: ClaudeRegistration;
     folders?: string[];
+    workspace?: Record<string, { path: string; canEdit?: boolean; entries: string[] }>;
+    workspacePicked?: string | undefined;
   } = {},
 ) {
   const page = new FakePage();
@@ -81,8 +83,25 @@ function setup(
   const calls: string[] = [];
   const scheduled: (() => void)[] = [];
   const warnings: string[] = [];
+  const messages: string[] = [];
+  const workspace = options.workspace ?? {};
   let bridgeGate: Promise<void> = Promise.resolve();
   const ports: ExtensionSettingsPorts = {
+    workspaceBoards: {
+      folders: () => Object.entries(workspace).map(([id, folder]) => ({ id, name: id, path: folder.path, canEdit: folder.canEdit ?? true })),
+      read: (id) => [...(workspace[id]?.entries ?? [])],
+      write: async (id, value) => {
+        calls.push(`ws:${id}:${JSON.stringify(value)}`);
+        workspace[id].entries = value ?? [];
+      },
+      pick: async (id) => {
+        calls.push(`wspick:${id}`);
+        return 'workspacePicked' in options ? options.workspacePicked : undefined;
+      },
+      isTrusted: () => true,
+      warn: (message) => messages.push(`warn:${message}`),
+      info: (message) => messages.push(`info:${message}`),
+    },
     createPanel: () => {
       created++;
       return page;
@@ -141,6 +160,7 @@ function setup(
     calls,
     scheduled,
     warnings,
+    messages,
     store,
     created: () => created,
     setStatus: (next: McpServerStatus) => {
@@ -253,6 +273,75 @@ suite('ExtensionSettingsController', () => {
     page.send({ type: 'removeBoardFolder', value: '/zzz' });
     await tick();
     assert.deepStrictEqual(calls, ['folders:["/b"]', 'folders:undefined']);
+  });
+
+  test('workspace boards: add writes to that folder only, as a relative path', async () => {
+    const { controller, page, calls } = setup({
+      workspace: { A: { path: '/w/a', entries: ['x'] }, B: { path: '/w/b', entries: [] } },
+      workspacePicked: '/w/b/tools/y',
+    });
+    controller.open();
+    page.send({ type: 'addWorkspaceBoard', folderId: 'B' });
+    await tick();
+    assert.deepStrictEqual(calls, ['wspick:B', 'ws:B:["tools/y"]']);
+    const folders = page.lastState().workspaceBoards.folders;
+    assert.deepStrictEqual(folders[0].entries, [{ value: 'x', valid: true }]);
+    assert.deepStrictEqual(folders[1].entries, [{ value: 'tools/y', valid: true }]);
+  });
+
+  test('workspace boards: a pick outside or the folder itself warns, a duplicate informs, nothing is written', async () => {
+    for (const picked of ['/elsewhere/z', '/w/a']) {
+      const { controller, page, calls, messages } = setup({ workspace: { A: { path: '/w/a', entries: [] } }, workspacePicked: picked });
+      controller.open();
+      page.send({ type: 'addWorkspaceBoard', folderId: 'A' });
+      await tick();
+      assert.deepStrictEqual(calls, ['wspick:A']);
+      assert.ok(messages[0].startsWith('warn:Pick a folder inside A.'));
+    }
+    const dup = setup({ workspace: { A: { path: '/w/a', entries: ['t'] } }, workspacePicked: '/w/a/t' });
+    dup.controller.open();
+    dup.page.send({ type: 'addWorkspaceBoard', folderId: 'A' });
+    await tick();
+    assert.deepStrictEqual(dup.calls, ['wspick:A']);
+    assert.deepStrictEqual(dup.messages, ['info:Already listed.']);
+    const cancelled = setup({ workspace: { A: { path: '/w/a', entries: [] } }, workspacePicked: undefined });
+    cancelled.controller.open();
+    cancelled.page.send({ type: 'addWorkspaceBoard', folderId: 'A' });
+    await tick();
+    assert.deepStrictEqual(cancelled.messages, []);
+  });
+
+  test('workspace boards: remove acts on the exact value; unknown folder, unlisted value and read-only folder are ignored', async () => {
+    const { controller, page, calls } = setup({
+      workspace: { A: { path: '/w/a', entries: ['x', '../bad'] }, V: { path: 'v://x', canEdit: false, entries: ['q'] } },
+    });
+    controller.open();
+    page.send({ type: 'ready' });
+    await tick();
+    assert.deepStrictEqual(page.lastState().workspaceBoards.folders[0].entries[1].valid, false);
+    page.send({ type: 'removeWorkspaceBoard', folderId: 'A', value: '../bad' });
+    await tick();
+    page.send({ type: 'removeWorkspaceBoard', folderId: 'A', value: 'nope' });
+    page.send({ type: 'removeWorkspaceBoard', folderId: 'Z', value: 'x' });
+    page.send({ type: 'removeWorkspaceBoard', folderId: 'V', value: 'q' });
+    page.send({ type: 'addWorkspaceBoard', folderId: 'V' });
+    await tick();
+    assert.deepStrictEqual(calls, ['claude', 'ws:A:["x"]']);
+    page.send({ type: 'removeWorkspaceBoard', folderId: 'A', value: 'x' });
+    await tick();
+    assert.deepStrictEqual(calls, ['claude', 'ws:A:["x"]', 'ws:A:undefined']);
+  });
+
+  test('workspace boards: a settings event re-renders the page', async () => {
+    const workspace = { A: { path: '/w/a', entries: [] as string[] } };
+    const { controller, page, fireSettings } = setup({ workspace });
+    controller.open();
+    page.send({ type: 'ready' });
+    await tick();
+    workspace.A.entries.push('hand/edited');
+    fireSettings();
+    await tick();
+    assert.deepStrictEqual(page.lastState().workspaceBoards.folders[0].entries, [{ value: 'hand/edited', valid: true }]);
   });
 
   test('remove association goes through the shared store rules, only for a listed association', async () => {

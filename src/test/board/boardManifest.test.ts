@@ -7,6 +7,7 @@ import {
   boardStableIdentity,
   isBoardStandalone,
   parseBoardManifest,
+  parseBoardManifestText,
 } from '../../board/boardManifest';
 
 // Compiled to out/test/board/, so the repo root is three levels up.
@@ -227,5 +228,20 @@ suite('boardManifest', () => {
     assert.deepStrictEqual(identityIssue({ name: 'n' }), { count: 0, messages: ['Board settings require a stable board identity; missing author.'] });
     assert.deepStrictEqual(identityIssue({ author: ' a ', name: ' ' }), { count: 0, messages: ['Board settings require a stable board identity; missing name.'] });
     assert.deepStrictEqual(identityIssue({ author: 'a', name: 'n' }), { count: 1, messages: [] });
+  });
+});
+
+suite('parseBoardManifestText', () => {
+  const text = JSON.stringify({ schemaVersion: 1, name: 'n', author: 'a', permissions: {} });
+
+  test('parses a valid manifest, with or without a BOM', () => {
+    assert.strictEqual(parseBoardManifestText(text)?.manifest.name, 'n');
+    assert.strictEqual(parseBoardManifestText(String.fromCharCode(0xfeff) + text)?.manifest.name, 'n');
+  });
+
+  test('bad JSON, arrays, scalars and null give undefined', () => {
+    for (const bad of ['{ not json', '[]', '"x"', '42', 'null', '']) {
+      assert.strictEqual(parseBoardManifestText(bad), undefined, bad);
+    }
   });
 });

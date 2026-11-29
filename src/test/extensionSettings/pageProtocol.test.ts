@@ -14,6 +14,7 @@ const state: ExtensionSettingsState = {
     setupDisabled: false,
     serverOff: false,
   },
+  workspaceBoards: { trusted: true, folders: [{ id: 'file:///w', name: 'w', path: '/w', canEdit: true, entries: [{ value: 'a', valid: true }, { value: '../b', valid: false, reason: 'x' }] }] },
   boardFolders: ['~/boards'],
   associations: [{ mask: '*.todo', boardId: 'a/todo', boardName: 'Todo', target: 'user', targetLabel: 'User' }],
 };
@@ -30,6 +31,26 @@ suite('extension settings page protocol', () => {
       mask: '*.todo',
       target: 'workspace',
     });
+  });
+
+  test('workspace board commands are validated', () => {
+    assert.deepStrictEqual(parsePageCommand({ type: 'addWorkspaceBoard', folderId: 'file:///w' }), { type: 'addWorkspaceBoard', folderId: 'file:///w' });
+    assert.deepStrictEqual(parsePageCommand({ type: 'removeWorkspaceBoard', folderId: 'f', value: 'a/b' }), { type: 'removeWorkspaceBoard', folderId: 'f', value: 'a/b' });
+    const big = 'x'.repeat(MAX_VALUE_LENGTH + 1);
+    for (const bad of [
+      { type: 'addWorkspaceBoard' },
+      { type: 'addWorkspaceBoard', folderId: '' },
+      { type: 'addWorkspaceBoard', folderId: 5 },
+      { type: 'addWorkspaceBoard', folderId: big },
+      { type: 'removeWorkspaceBoard', folderId: 'f' },
+      { type: 'removeWorkspaceBoard', value: 'a' },
+      { type: 'removeWorkspaceBoard', folderId: 'f', value: '' },
+      { type: 'removeWorkspaceBoard', folderId: 'f', value: 3 },
+      { type: 'removeWorkspaceBoard', folderId: 7, value: 'a' },
+      { type: 'removeWorkspaceBoard', folderId: 'f', value: big },
+    ]) {
+      assert.strictEqual(parsePageCommand(bad), undefined);
+    }
   });
 
   test('wrong shapes, unknown types, bad targets and oversize strings are rejected', () => {
@@ -51,6 +72,13 @@ suite('extension settings page protocol', () => {
     assert.strictEqual(parseHostMessage({ type: 'state', state: { ...state, boardFolders: [1] } }), undefined);
     assert.strictEqual(parseHostMessage({ type: 'state', state: { ...state, mcp: { ...state.mcp, statusState: 'bogus' } } }), undefined);
     assert.strictEqual(parseHostMessage({ type: 'state', state: { ...state, associations: [{ mask: 'a' }] } }), undefined);
+    assert.strictEqual(parseHostMessage({ type: 'state', state: { ...state, workspaceBoards: undefined } }), undefined);
+    assert.strictEqual(parseHostMessage({ type: 'state', state: { ...state, workspaceBoards: { trusted: 'yes', folders: [] } } }), undefined);
+    assert.strictEqual(parseHostMessage({ type: 'state', state: { ...state, workspaceBoards: { trusted: true, folders: [{ id: 'a' }] } } }), undefined);
+    assert.strictEqual(
+      parseHostMessage({ type: 'state', state: { ...state, workspaceBoards: { trusted: true, folders: [{ id: 'a', name: 'a', path: '/a', canEdit: true, entries: [{ value: 1, valid: true }] }] } } }),
+      undefined,
+    );
     assert.strictEqual(parseHostMessage({ type: 'state' }), undefined);
     assert.strictEqual(parseHostMessage({ type: 'other' }), undefined);
     assert.strictEqual(parseHostMessage(null), undefined);

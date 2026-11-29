@@ -233,3 +233,20 @@ export function boardManifestCompatibility(manifest: Pick<BoardManifest, 'minBri
     requiresMinBridgeVersion: manifest.permissions.declared,
   });
 }
+
+/**
+ * Parse the text of a `board-manifest.json` (BOM allowed). Undefined when it is not valid JSON or not an object; the
+ * registry keeps its own, more specific error messages for boards it lists.
+ */
+export function parseBoardManifestText(text: string): ParsedManifest | undefined {
+  let json: unknown;
+  try {
+    json = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    return undefined;
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    return undefined;
+  }
+  return parseBoardManifest(json);
+}

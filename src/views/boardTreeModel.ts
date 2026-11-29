@@ -2,12 +2,13 @@
 // Only `import type` from vscode (a Uri shape); no runtime vscode dependency.
 import type * as vscode from 'vscode';
 import type { BoardEntry, BoardSourceKind } from '../board/boardEntry';
+import type { BoardOrigin } from '../boardInstall/boardOrigin';
 import type { EditorAssociations } from '../board/boardResolution';
 import { isEditableMask } from '../board/fileMask';
 
 export const GROUP_LABELS: Record<BoardSourceKind, string> = {
   workspace: 'Workspace',
-  folders: 'Folders',
+  folders: 'All Workspaces',
   global: 'User',
 };
 const GROUP_ORDER: BoardSourceKind[] = ['workspace', 'folders', 'global'];
@@ -53,7 +54,12 @@ export interface BoardTreeItem {
   description: string;
   icon: BoardTreeIcon;
   tooltip: BoardTooltip;
-  contextValue: 'board.ok' | 'board.ok.editor' | 'board.noEntry' | 'board.invalid' | 'board.incompatible';
+  /**
+   * The state token (`board.ok`, `board.ok.editor`, `board.noEntry`, `board.invalid`, `board.incompatible`), then, for listable
+   * boards given an origin, the space-separated tokens `ws.<origin>` and `all.<origin>` (see `boardOrigin.ts`). Menu rules in
+   * `package.json` match the state token with an anchored regex, never `==`.
+   */
+  contextValue: string;
   /** The board is the default editor for at least one file mask (the row gets an accent badge). */
   defaultEditor?: boolean;
 }
@@ -122,7 +128,9 @@ export function buildBoardItem(
   options: PathShorteningOptions = {},
   associations: EditorAssociations = {},
   permissionLines: readonly string[] = [],
+  origin?: BoardOrigin,
 ): BoardTreeItem {
+  const originTokens = origin ? ` ws.${origin.workspace} all.${origin.all}` : '';
   const folder = entry.folder.fsPath;
   const issues = entry.issues.map((issue) => {
     const text = issue.field ? `${issue.field}: ${issue.message}` : issue.message;
@@ -159,7 +167,7 @@ export function buildBoardItem(
       description: 'no index.html',
       icon: { kind: 'codicon', id: 'warning', color: 'list.warningForeground' },
       tooltip: { name: entry.name, description, folder, note: 'This board has no index.html', issues },
-      contextValue: 'board.noEntry',
+      contextValue: `board.noEntry${originTokens}`,
     };
   }
   const masks = (entry.manifest?.manifest.fileMasks ?? []).filter(isEditableMask);
@@ -180,7 +188,7 @@ export function buildBoardItem(
       ...(defaultFor.length > 0 ? { defaultFor } : {}),
       ...(permissionLines.length > 0 ? { permissions: [...permissionLines] } : {}),
     },
-    contextValue: masks.length > 0 ? 'board.ok.editor' : 'board.ok',
+    contextValue: `${masks.length > 0 ? 'board.ok.editor' : 'board.ok'}${originTokens}`,
     ...(defaultFor.length > 0 ? { defaultEditor: true } : {}),
   };
 }
@@ -191,10 +199,11 @@ export function buildBoardTree(
   options: PathShorteningOptions = {},
   associations: EditorAssociations = {},
   describePermissions: (entry: BoardEntry) => readonly string[] = () => [],
+  describeOrigin?: (entry: BoardEntry) => BoardOrigin,
 ): BoardTreeBranch[] {
   const branches: BoardTreeBranch[] = [];
   for (const source of GROUP_ORDER) {
-    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options, associations, describePermissions(entry)));
+    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options, associations, describePermissions(entry), describeOrigin?.(entry)));
     if (children.length > 0) {
       branches.push({
         group: {

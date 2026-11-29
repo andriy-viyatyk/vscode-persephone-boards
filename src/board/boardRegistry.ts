@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isCaseInsensitive, isInside } from '../fs/boardPaths';
 import type { BoardEntry, BoardIssue, BoardLogger } from './boardEntry';
 import {
   BOARD_MANIFEST_FILE,
@@ -30,6 +31,7 @@ export class BoardRegistry implements vscode.Disposable {
   private rerun = false;
   private disposed = false;
   private readonly warnedMissing = new Set<string>();
+  private readonly warnedEscaping = new Set<string>();
   private readonly emitter = new vscode.EventEmitter<void>();
   private readonly watcher = new BoardWatcher(() => void this.refresh());
   private readonly sourceSubscription: vscode.Disposable;
@@ -91,6 +93,9 @@ export class BoardRegistry implements vscode.Disposable {
     const winners = new Map<string, ScannedEntry>();
     const identities = new Map<string, ScannedEntry>();
     for (const container of containers) {
+      if (!(await this.staysInside(container))) {
+        continue;
+      }
       for (const folder of await this.candidateFolders(container)) {
         const key = folderKey(folder);
         if (winners.has(key)) {
@@ -149,6 +154,39 @@ export class BoardRegistry implements vscode.Disposable {
       }
     }
     this.log.info(`Boards found: ${scanned.length}`);
+  }
+
+  /**
+   * A `workspaceBoards` container must resolve inside its workspace folder (links included). A missing entry passes (it
+   * simply lists nothing); an escaping one is skipped with one warning. Non-`file` schemes and environments without
+   * `realpath` rely on the lexical check done when the container was resolved.
+   */
+  private async staysInside(container: BoardContainer): Promise<boolean> {
+    const root = container.mustStayInside;
+    if (!root || !this.env.realpath || container.uri.scheme !== 'file' || root.scheme !== 'file') {
+      return true;
+    }
+    let realEntry: string;
+    try {
+      realEntry = await this.env.realpath(container.uri.fsPath);
+    } catch {
+      return true;
+    }
+    let realRoot: string;
+    try {
+      realRoot = await this.env.realpath(root.fsPath);
+    } catch {
+      return false;
+    }
+    if (isInside(realEntry, realRoot, { caseInsensitive: isCaseInsensitive(process.platform) })) {
+      return true;
+    }
+    const key = container.uri.toString();
+    if (!this.warnedEscaping.has(key)) {
+      this.warnedEscaping.add(key);
+      this.log.warn(`persephoneBoards.workspaceBoards: ignoring ${container.uri.fsPath} (it resolves outside the workspace folder ${root.fsPath}).`);
+    }
+    return false;
   }
 
   /** Folders that may be boards: the container itself (when allowed) or its direct children. */

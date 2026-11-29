@@ -11,7 +11,7 @@ suite('trustPromptText', () => {
   test('lists each permission in plain words, no flag names', () => {
     const { message, detail } = buildTrustPromptText({ name: 'My Board', source: 'folders' }, request, '/boards/my');
     assert.strictEqual(message, 'Allow "My Board" to use extra permissions?');
-    assert.ok(detail.includes('Source: Folders -- /boards/my'));
+    assert.ok(detail.includes('Source: All Workspaces -- /boards/my'));
     assert.ok(detail.includes(" - Read and write files in this board's folder (including its own code) and files you pick in its dialogs."));
     assert.ok(detail.includes(' - Run programs and scripts on this computer.'));
     assert.ok(detail.includes('Reset Board Permissions...'));

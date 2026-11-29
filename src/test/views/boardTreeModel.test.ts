@@ -142,3 +142,30 @@ suite('boardTreeModel', () => {
     assert.strictEqual(escapeMarkdown('a_b *c* [d](e) <x>'), 'a\\_b \\*c\\* \\[d\\]\\(e\\) \\<x\\>');
   });
 });
+
+suite('boardTreeModel: list origin tokens', () => {
+  const ok = (name: string, extra: Partial<BoardEntry> = {}) => entry(name, 'workspace', extra);
+
+  test('without an origin the context value is the bare state token', () => {
+    assert.strictEqual(buildBoardItem(ok('a'), options).contextValue, 'board.ok');
+  });
+
+  test('ok, editor and noEntry boards get " ws.<origin> all.<origin>" appended to their state token', () => {
+    const origin = { workspace: 'none', all: 'listed' } as const;
+    assert.strictEqual(buildBoardItem(ok('a'), options, {}, [], origin).contextValue, 'board.ok ws.none all.listed');
+    const editor = ok('e', { manifest: parseBoardManifest({ schemaVersion: 1, name: 'e', permissions: {}, fileMasks: ['*.todo'] }) });
+    assert.strictEqual(buildBoardItem(editor, options, {}, [], origin).contextValue, 'board.ok.editor ws.none all.listed');
+    assert.strictEqual(buildBoardItem(ok('n', { hasEntryHtml: false }), options, {}, [], origin).contextValue, 'board.noEntry ws.none all.listed');
+  });
+
+  test('invalid and incompatible boards never carry origin tokens (no list menus)', () => {
+    const origin = { workspace: 'none', all: 'none' } as const;
+    assert.strictEqual(buildBoardItem(ok('bad', { status: 'invalid', manifest: undefined, error: 'x' }), options, {}, [], origin).contextValue, 'board.invalid');
+    assert.strictEqual(buildBoardItem(ok('inc', { incompatible: 'Requires bridge 9.0.0 or newer.' }), options, {}, [], origin).contextValue, 'board.incompatible');
+  });
+
+  test('buildBoardTree asks the origin callback for every board', () => {
+    const tree = buildBoardTree([ok('a'), ok('b')], options, {}, () => [], (e) => ({ workspace: 'dotBoards', all: e.name === 'a' ? 'none' : 'listed' }));
+    assert.deepStrictEqual(tree[0].children.map((item) => item.contextValue), ['board.ok ws.dotBoards all.none', 'board.ok ws.dotBoards all.listed']);
+  });
+});

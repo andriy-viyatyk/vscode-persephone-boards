@@ -19,6 +19,8 @@ export const PAGE_STYLE = `
   main { max-width: 760px; }
   h1 { font-size: 1.6em; font-weight: 600; margin: 20px 0 4px; overflow-wrap: anywhere; }
   h2 { font-size: 1.2em; font-weight: 600; margin: 0 0 10px; }
+  h3 { font-size: 1.05em; font-weight: 600; margin: 16px 0 2px; overflow-wrap: anywhere; }
+  li.invalid { color: var(--vscode-disabledForeground); }
   h1:focus, h2:focus { outline: 1px solid var(--vscode-focusBorder); }
   section { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--vscode-input-border, var(--vscode-focusBorder)); }
   [hidden] { display: none !important; }

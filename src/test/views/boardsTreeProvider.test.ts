@@ -50,7 +50,7 @@ suite('BoardsTreeProvider', () => {
 
   test('roots are the non-empty groups; children follow', () => {
     const roots = provider.getChildren();
-    assert.deepStrictEqual(roots.map((node) => (node.kind === 'group' ? node.label : '?')), ['Folders', 'User']);
+    assert.deepStrictEqual(roots.map((node) => (node.kind === 'group' ? node.label : '?')), ['All Workspaces', 'User']);
     const items = provider.getChildren(roots[0]);
     assert.deepStrictEqual(items.map((node) => (node.kind === 'board' ? node.label : '?')), ['good', 'noindex', 'bad']);
     assert.deepStrictEqual(provider.getChildren(items[0]), []);

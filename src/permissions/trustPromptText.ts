@@ -3,7 +3,7 @@
 import type { BoardEntry, BoardSourceKind } from '../board/boardEntry';
 import { describeRequest, type PrivilegedRequest } from '../board/boardPermissions';
 
-const SOURCE_LABELS: Record<BoardSourceKind, string> = { workspace: 'Workspace', folders: 'Folders', global: 'User' };
+const SOURCE_LABELS: Record<BoardSourceKind, string> = { workspace: 'Workspace', folders: 'All Workspaces', global: 'User' };
 const MAX_NAME = 80;
 const MAX_FOLDER = 300;
 

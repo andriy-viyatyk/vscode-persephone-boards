@@ -12,6 +12,8 @@ export interface BoardLogger {
   warn(message: string): void;
 }
 
+// No separate kind for boards from `persephoneBoards.workspaceBoards`: they are `workspace` boards (same Restricted Mode
+// rules, trust text and grouping as `.boards/` boards), so permissions, grouping and trust code need no change.
 export type BoardSourceKind = 'workspace' | 'folders' | 'global';
 
 /** One discovered board folder, as emitted by the registry. */

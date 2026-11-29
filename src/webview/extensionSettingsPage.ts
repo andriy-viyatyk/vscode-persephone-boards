@@ -76,6 +76,47 @@ function renderFolders(folders: string[]): void {
   );
 }
 
+function renderWorkspaceBoards(section: ExtensionSettingsState['workspaceBoards']): void {
+  byId('workspace-boards-note').hidden = section.trusted;
+  byId('workspace-boards-none').hidden = section.folders.length !== 0;
+  byId('workspace-boards-folders').replaceChildren(
+    ...section.folders.map((folder) => {
+      const block = make('div', 'workspace-folder');
+      block.append(make('h3', undefined, folder.name), make('p', 'muted', folder.path));
+      if (!folder.canEdit) {
+        block.append(make('p', 'muted', 'Editing is available for local folders only.'));
+      }
+      if (folder.entries.length === 0) {
+        block.append(make('p', 'muted', 'No boards listed for this folder.'));
+      }
+      const list = make('ul');
+      for (const entry of folder.entries) {
+        const item = make('li', entry.valid ? undefined : 'invalid');
+        const head = make('div', 'row-head');
+        head.append(make('span', undefined, entry.value));
+        if (folder.canEdit) {
+          head.append(removeButton(`Remove ${entry.value} from ${folder.name}`, { type: 'removeWorkspaceBoard', folderId: folder.id, value: entry.value }));
+        }
+        item.append(head);
+        if (!entry.valid && entry.reason) {
+          item.append(make('p', 'row-hint', entry.reason));
+        }
+        list.append(item);
+      }
+      block.append(list);
+      if (folder.canEdit) {
+        const add = make('button', 'secondary', 'Add folder');
+        add.type = 'button';
+        add.addEventListener('click', () => send({ type: 'addWorkspaceBoard', folderId: folder.id }));
+        const actions = make('div', 'actions');
+        actions.append(add);
+        block.append(actions);
+      }
+      return block;
+    }),
+  );
+}
+
 function renderAssociations(associations: ExtensionSettingsState['associations']): void {
   byId('associations-empty').hidden = associations.length !== 0;
   byId('associations-list').replaceChildren(
@@ -95,6 +136,7 @@ function renderAssociations(associations: ExtensionSettingsState['associations']
 
 function renderState(state: ExtensionSettingsState): void {
   renderMcp(state.mcp);
+  renderWorkspaceBoards(state.workspaceBoards);
   renderFolders(state.boardFolders);
   renderAssociations(state.associations);
   byId('content').hidden = false;

@@ -21,6 +21,7 @@ import { createVsCodeExtensionSettingsPorts } from './extensionSettings/extensio
 import { registerMcpServer } from './mcp/mcpServerController';
 import { registerSetupMcpCommand } from './mcp/setup/setupMcpCommand';
 import { registerPersephoneCallTool } from './chatTool/persephoneCallTool';
+import { registerAddBoard } from './boardInstall/addBoardVsCode';
 import { BoardRegistry } from './board/boardRegistry';
 import { createVsCodeEnvironment } from './board/boardSources';
 import { ProcessRegistry } from './execute/processRegistry';
@@ -237,10 +238,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await registry.refresh();
   // Registered after the first scan so the welcome view does not flash while it runs.
   const onAssociationsChanged = new vscode.EventEmitter<void>();
-  const treeProvider = new BoardsTreeProvider(registry, undefined, associationsGetter, onAssociationsChanged.event, {
-    describe: (entry) => permissions.describe(entry),
-    onDidChange: permissions.onDidChange,
-  });
+  // Offer to add a not-listed board-manifest.json folder, the Add / Remove commands and the per-board menu context.
+  const addBoard = registerAddBoard({ registry, globalStorage: context.globalStorageUri, log });
+  context.subscriptions.push(...addBoard.disposables);
+  const treeProvider = new BoardsTreeProvider(
+    registry,
+    undefined,
+    associationsGetter,
+    onAssociationsChanged.event,
+    { describe: (entry) => permissions.describe(entry), onDidChange: permissions.onDidChange },
+    { origin: (entry) => addBoard.originSource.origin(entry), onDidChange: addBoard.originSource.onDidChange },
+  );
   context.subscriptions.push(
     onAssociationsChanged,
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -254,6 +262,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.createTreeView('persephoneBoards.boards', { treeDataProvider: treeProvider, showCollapseAll: false }),
     vscode.window.registerFileDecorationProvider(new BoardDecorationProvider()),
   );
+  await addBoard.start();
 }
 
 export function deactivate(): void {

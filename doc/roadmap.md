@@ -169,7 +169,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 **Done:** [EPIC-008](epics/EPIC-008.md) (`window.persephone` subset, Persephone manifest semantics, `--p-*` theme, board AI vision; `boardApi` removed), completed 2026-11-28.
 - `window.persephone` subset, Persephone manifest semantics, `--p-*` theme variables, board AI vision.
 - Samples, the Tasks board, templates and guides migrated; the old board global is removed (US-044). The agent guides
-  (`guides["boards"]`, `guides["boards-api"]`), the README and the contract ([persephone-subset.md](persephone-subset.md))
+  (`guides["boards"]`, `guides["boards-api"]`), the README and `guides/`, and the contract ([persephone-subset.md](persephone-subset.md))
   describe the subset, the absent list, the VS Code differences and the portability rules.
 - **Exit:** the samples and the Tasks board work in VS Code and, unchanged, in Persephone (US-045).
 

@@ -8,7 +8,7 @@ import type { SettingItem } from '../settings/boardSettingsService';
 import type { DetailsState, PageState, PermissionsSection, SettingRow } from './pageProtocol';
 
 /** Same labels as the Boards tree groups (`GROUP_LABELS` in `views/boardTreeModel.ts`). */
-const SOURCE_LABELS: Record<BoardEntry['source'], string> = { workspace: 'Workspace', folders: 'Folders', global: 'User' };
+const SOURCE_LABELS: Record<BoardEntry['source'], string> = { workspace: 'Workspace', folders: 'All Workspaces', global: 'User' };
 
 export interface PageStateInput {
   entry: BoardEntry;

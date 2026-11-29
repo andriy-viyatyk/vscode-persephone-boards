@@ -4,6 +4,7 @@ import type { OwnedAssociation } from '../associations/editorAssociationsSetting
 import type { ClaudeRegistration } from '../mcp/setup/claudeRegistration';
 import type { McpServerStatus } from '../mcp/mcpStatus';
 import type { ExtensionSettingsState } from './pageProtocol';
+import { describeWorkspaceEntries } from './workspaceBoardsView';
 
 export interface ExtensionSettingsFacts {
   mcpEnabled: boolean;
@@ -13,6 +14,8 @@ export interface ExtensionSettingsFacts {
   /** `vscode.env.remoteName`. */
   remote: string | undefined;
   folders: readonly string[];
+  workspaceFolders: readonly { id: string; name: string; path: string; canEdit: boolean; entries: readonly string[] }[];
+  workspaceTrusted: boolean;
   associations: readonly OwnedAssociation[];
   boardNameOf: (boardId: string) => string | undefined;
 }
@@ -56,6 +59,16 @@ export function buildExtensionSettingsState(facts: ExtensionSettingsFacts): Exte
       setupDisabled: remote,
       setupNote: remote ? 'MCP setup works for local windows only: agents on your machine cannot reach a remote window.' : undefined,
       serverOff: !facts.mcpEnabled,
+    },
+    workspaceBoards: {
+      trusted: facts.workspaceTrusted,
+      folders: facts.workspaceFolders.map((folder) => ({
+        id: folder.id,
+        name: folder.name,
+        path: folder.path,
+        canEdit: folder.canEdit,
+        entries: describeWorkspaceEntries(folder.entries),
+      })),
     },
     boardFolders: [...facts.folders],
     associations: facts.associations.map((association) => ({

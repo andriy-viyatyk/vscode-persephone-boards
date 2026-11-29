@@ -10,6 +10,8 @@ function facts(extra: Partial<ExtensionSettingsFacts> = {}): ExtensionSettingsFa
     claude: { state: 'registered' },
     remote: undefined,
     folders: [],
+    workspaceFolders: [],
+    workspaceTrusted: true,
     associations: [],
     boardNameOf: () => undefined,
     ...extra,
@@ -73,5 +75,26 @@ suite('extension settings page model', () => {
     const empty = buildExtensionSettingsState(facts());
     assert.deepStrictEqual(empty.boardFolders, []);
     assert.deepStrictEqual(empty.associations, []);
+  });
+
+  test('workspace boards: no folders, single, multi-root with reasons and trust', () => {
+    assert.deepStrictEqual(buildExtensionSettingsState(facts()).workspaceBoards, { trusted: true, folders: [] });
+    const state = buildExtensionSettingsState(
+      facts({
+        workspaceTrusted: false,
+        workspaceFolders: [
+          { id: 'file:///a', name: 'a', path: '/a', canEdit: true, entries: ['tools/x', '../y'] },
+          { id: 'file:///b', name: 'b', path: '/b', canEdit: false, entries: [] },
+        ],
+      }),
+    );
+    assert.strictEqual(state.workspaceBoards.trusted, false);
+    assert.strictEqual(state.workspaceBoards.folders.length, 2);
+    assert.deepStrictEqual(state.workspaceBoards.folders[0].entries, [
+      { value: 'tools/x', valid: true },
+      { value: '../y', valid: false, reason: 'The path leaves the workspace folder.' },
+    ]);
+    assert.strictEqual(state.workspaceBoards.folders[1].canEdit, false);
+    assert.ok(!/token/i.test(JSON.stringify(state)));
   });
 });

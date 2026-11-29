@@ -4,13 +4,49 @@
   "description": "Persephone boards (HTML/JS mini-apps) in VS Code, plus a chat tool and an MCP server that let AI agents control VS Code.",
   "publisher": "andriy-viyatyk",
   "version": "0.0.1",
+  "icon": "media/icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/andriy-viyatyk/vscode-persephone-boards"
   },
   "categories": [
-    "Other"
+    "Other",
+    "Visualization",
+    "AI",
+    "Chat"
+  ],
+  "keywords": [
+    "custom editor",
+    "custom viewer",
+    "file viewer",
+    "file editor",
+    "default editor",
+    "board",
+    "boards",
+    "dashboard",
+    "mini app",
+    "html app",
+    "webview",
+    "panel",
+    "sidebar",
+    "report",
+    "dev tools",
+    "script runner",
+    "task runner",
+    "jsonl viewer",
+    "csv viewer",
+    "log viewer",
+    "persephone",
+    "ai agent",
+    "mcp",
+    "mcp server",
+    "copilot",
+    "claude code",
+    "codex",
+    "agent tools",
+    "automation",
+    "low code"
   ],
   "engines": {
     "vscode": "^1.106.0"
@@ -19,7 +55,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Boards from the workspace .boards folder cannot read files outside their own folder or run programs until the workspace is trusted. Boards from your own board folders are not affected."
+      "description": "Boards from the workspace .boards folder and from the workspace board list (persephoneBoards.workspaceBoards) cannot read files outside their own folder or run programs until the workspace is trusted. Boards from your own board folders are not affected."
     }
   },
   "activationEvents": [
@@ -38,7 +74,16 @@
           },
           "default": [],
           "scope": "machine",
-          "markdownDescription": "Folders whose direct sub-folders are boards (a sub-folder with a `board-manifest.json`). An entry that itself contains a `board-manifest.json` is a single board. Absolute paths; `~` and `${userHome}` are expanded. To share boards with Persephone, add its boards folder, for example `%APPDATA%\\persephone\\data\\boards` on Windows (written as an absolute path)."
+          "markdownDescription": "The **All Workspaces** board list: folders whose direct sub-folders are boards (a sub-folder with a `board-manifest.json`). An entry that itself contains a `board-manifest.json` is a single board. Absolute paths; `~` and `${userHome}` are expanded. For boards that belong to one workspace use `persephoneBoards.workspaceBoards`. To share boards with Persephone, add its boards folder, for example `%APPDATA%\\persephone\\data\\boards` on Windows (written as an absolute path)."
+        },
+        "persephoneBoards.workspaceBoards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "The **This Workspace** board list: board folders, or folders whose direct sub-folders are boards, written relative to the workspace folder (for example `tools/boards`). Entries must stay inside the workspace folder: absolute paths, `~` and `..` are ignored. Boards listed here are workspace boards (limited until the workspace is trusted, like boards in `.boards/`). Only the workspace folder's own value counts, not a value in your user settings. Can be committed with the repository."
         },
         "persephoneBoards.editorAssociations": {
           "type": "object",
@@ -54,6 +99,12 @@
           "default": false,
           "scope": "application",
           "markdownDescription": "Run the `persephone-vscode` MCP server in every VS Code window, so agents outside VS Code chat (Claude Code, Codex) can create and debug boards and control the window. It opens a localhost port protected by a random token, and non-read calls are confirmed in VS Code. Turned on by the **Persephone Boards: Set up MCP for Agents** command."
+        },
+        "persephoneBoards.suggestAddingBoards": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "Offer to add a board when you open the `board-manifest.json` of a board that is not in the Boards view (to This Workspace or All Workspaces). The **Add Board** editor button and command stay available either way."
         }
       }
     },
@@ -179,6 +230,35 @@
         "title": "Board Settings...",
         "category": "Persephone Boards",
         "icon": "$(gear)"
+      },
+      {
+        "command": "persephoneBoards.addBoard",
+        "title": "Add Board",
+        "category": "Persephone Boards",
+        "icon": {
+          "light": "media/add-board-light.svg",
+          "dark": "media/add-board-dark.svg"
+        }
+      },
+      {
+        "command": "persephoneBoards.addToThisWorkspace",
+        "title": "Add to This Workspace",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.removeFromThisWorkspace",
+        "title": "Remove from This Workspace",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.addToAllWorkspaces",
+        "title": "Add to All Workspaces",
+        "category": "Persephone Boards"
+      },
+      {
+        "command": "persephoneBoards.removeFromAllWorkspaces",
+        "title": "Remove from All Workspaces",
+        "category": "Persephone Boards"
       }
     ],
     "viewsContainers": {
@@ -309,12 +389,12 @@
       "view/item/context": [
         {
           "command": "persephoneBoards.useAsDefaultEditor",
-          "when": "view == persephoneBoards.boards && viewItem == board.ok.editor",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.ok\\.editor( |$)/",
           "group": "editor@1"
         },
         {
           "command": "persephoneBoards.stopUsingAsDefaultEditor",
-          "when": "view == persephoneBoards.boards && viewItem == board.ok.editor",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.ok\\.editor( |$)/",
           "group": "editor@2"
         },
         {
@@ -331,6 +411,26 @@
           "command": "persephoneBoards.openBoardSettings",
           "when": "view == persephoneBoards.boards && viewItem =~ /^board\\./",
           "group": "settings@1"
+        },
+        {
+          "command": "persephoneBoards.addToThisWorkspace",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.(ok|noEntry)/ && viewItem =~ /(^| )ws\\.none( |$)/",
+          "group": "lists@1"
+        },
+        {
+          "command": "persephoneBoards.removeFromThisWorkspace",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.(ok|noEntry)/ && viewItem =~ /(^| )ws\\.listed( |$)/",
+          "group": "lists@2"
+        },
+        {
+          "command": "persephoneBoards.addToAllWorkspaces",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.(ok|noEntry)/ && viewItem =~ /(^| )all\\.none( |$)/",
+          "group": "lists@3"
+        },
+        {
+          "command": "persephoneBoards.removeFromAllWorkspaces",
+          "when": "view == persephoneBoards.boards && viewItem =~ /^board\\.(ok|noEntry)/ && viewItem =~ /(^| )all\\.listed( |$)/",
+          "group": "lists@4"
         }
       ],
       "commandPalette": [
@@ -377,6 +477,33 @@
         {
           "command": "persephoneBoards.openSettingsOfPanelSlot2",
           "when": "false"
+        },
+        {
+          "command": "persephoneBoards.addBoard",
+          "when": "resourceFilename == board-manifest.json && persephoneBoards.activeManifestNotInstalled"
+        },
+        {
+          "command": "persephoneBoards.addToThisWorkspace",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromThisWorkspace",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.addToAllWorkspaces",
+          "when": "false"
+        },
+        {
+          "command": "persephoneBoards.removeFromAllWorkspaces",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "persephoneBoards.addBoard",
+          "when": "resourceFilename == board-manifest.json && persephoneBoards.activeManifestNotInstalled",
+          "group": "navigation"
         }
       ]
     },

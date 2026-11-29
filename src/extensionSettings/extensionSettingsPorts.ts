@@ -3,7 +3,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as vscode from 'vscode';
-import { BOARD_FOLDERS_SETTING, CONFIG_SECTION } from '../board/boardSources';
+import { BOARD_FOLDERS_SETTING, CONFIG_SECTION, readWorkspaceBoardEntries, WORKSPACE_BOARDS_SETTING, writeWorkspaceBoardEntries } from '../board/boardSources';
 import { bridgeInstallPath } from '../mcp/bridgeInstaller';
 import { MCP_ENABLED_SETTING } from '../mcp/mcpServerController';
 import { readClaudeCodeRegistration } from '../mcp/setup/claudeRegistration';
@@ -11,12 +11,12 @@ import { createVsCodeSetupPorts } from '../mcp/setup/setupMcpCommand';
 import { performSetupChoice, prepareSetup } from '../mcp/setup/setupMcpFlow';
 import { newNonce } from '../pageShell/pageShell';
 import { buildExtensionSettingsHtml } from './pageHtml';
-import type { ExtensionSettingsPage, ExtensionSettingsPorts } from './extensionSettingsController';
+import type { ExtensionSettingsPage, ExtensionSettingsPorts, WorkspaceBoardsPorts } from './extensionSettingsController';
 
 export const EXTENSION_SETTINGS_VIEW_TYPE = 'persephoneBoards.extensionSettings';
 export const EXTENSION_SETTINGS_TITLE = 'Persephone Boards Settings';
 
-const WATCHED_SETTINGS = [MCP_ENABLED_SETTING, `${CONFIG_SECTION}.${BOARD_FOLDERS_SETTING}`, `${CONFIG_SECTION}.editorAssociations`, 'workbench.editorAssociations'];
+const WATCHED_SETTINGS = [MCP_ENABLED_SETTING, `${CONFIG_SECTION}.${BOARD_FOLDERS_SETTING}`, `${CONFIG_SECTION}.${WORKSPACE_BOARDS_SETTING}`, `${CONFIG_SECTION}.editorAssociations`, 'workbench.editorAssociations'];
 
 function createPanel(extensionUri: vscode.Uri): ExtensionSettingsPage {
   const scriptRoot = vscode.Uri.joinPath(extensionUri, 'dist', 'webview');
@@ -42,6 +42,17 @@ function createPanel(extensionUri: vscode.Uri): ExtensionSettingsPage {
   };
 }
 
+/** The user-level `boardFolders` list (All Workspaces); shared with the Add Board commands. */
+export function readBoardFoldersSetting(): string[] {
+  const value = vscode.workspace.getConfiguration(CONFIG_SECTION).get<unknown>(BOARD_FOLDERS_SETTING, []);
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+/** Writes the machine-scoped setting (user settings, never the workspace); undefined restores the default. */
+export async function writeBoardFoldersSetting(value: string[] | undefined): Promise<void> {
+  await vscode.workspace.getConfiguration(CONFIG_SECTION).update(BOARD_FOLDERS_SETTING, value, vscode.ConfigurationTarget.Global);
+}
+
 export interface ExtensionSettingsPortsDeps {
   extensionUri: vscode.Uri;
   extensionPath: string;
@@ -50,22 +61,62 @@ export interface ExtensionSettingsPortsDeps {
   log: (message: string) => void;
 }
 
+function workspaceFolderById(folderId: string): vscode.WorkspaceFolder | undefined {
+  return (vscode.workspace.workspaceFolders ?? []).find((folder) => folder.uri.toString() === folderId);
+}
+
+function createWorkspaceBoardsPorts(): WorkspaceBoardsPorts {
+  return {
+    folders: () =>
+      (vscode.workspace.workspaceFolders ?? []).map((folder) => ({
+        id: folder.uri.toString(),
+        name: folder.name,
+        path: folder.uri.scheme === 'file' ? folder.uri.fsPath : folder.uri.toString(),
+        canEdit: folder.uri.scheme === 'file',
+      })),
+    read: (folderId) => {
+      const folder = workspaceFolderById(folderId);
+      return folder ? readWorkspaceBoardEntries(folder.uri).filter((item): item is string => typeof item === 'string') : [];
+    },
+    write: async (folderId, value) => {
+      const folder = workspaceFolderById(folderId);
+      if (folder) {
+        await writeWorkspaceBoardEntries(folder.uri, value);
+      }
+    },
+    pick: async (folderId) => {
+      const folder = workspaceFolderById(folderId);
+      if (!folder) {
+        return undefined;
+      }
+      const picked = await vscode.window.showOpenDialog({
+        defaultUri: folder.uri,
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        openLabel: 'Add to This Workspace',
+        title: `Select a board folder inside ${folder.name}`,
+      });
+      const uri = picked?.[0];
+      return uri?.scheme === 'file' ? uri.fsPath : undefined;
+    },
+    isTrusted: () => vscode.workspace.isTrusted,
+    warn: (message) => void vscode.window.showWarningMessage(message),
+    info: (message) => void vscode.window.showInformationMessage(message),
+  };
+}
+
 export function createVsCodeExtensionSettingsPorts(deps: ExtensionSettingsPortsDeps): ExtensionSettingsPorts {
   const setupPorts = createVsCodeSetupPorts({ extensionPath: deps.extensionPath, log: deps.log });
-  const boardFolders = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration(CONFIG_SECTION);
   return {
     createPanel: () => createPanel(deps.extensionUri),
+    workspaceBoards: createWorkspaceBoardsPorts(),
     isMcpEnabled: () => vscode.workspace.getConfiguration().get<boolean>(MCP_ENABLED_SETTING, false) === true,
     setMcpEnabled: async (enabled) => {
       await vscode.workspace.getConfiguration().update(MCP_ENABLED_SETTING, enabled, vscode.ConfigurationTarget.Global);
     },
-    readBoardFolders: () => {
-      const value = boardFolders().get<unknown>(BOARD_FOLDERS_SETTING, []);
-      return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-    },
-    writeBoardFolders: async (value) => {
-      await boardFolders().update(BOARD_FOLDERS_SETTING, value, vscode.ConfigurationTarget.Global);
-    },
+    readBoardFolders: readBoardFoldersSetting,
+    writeBoardFolders: writeBoardFoldersSetting,
     pickFolder: async () => {
       const picked = await vscode.window.showOpenDialog({
         canSelectFiles: false,
@@ -98,11 +149,15 @@ export function createVsCodeExtensionSettingsPorts(deps: ExtensionSettingsPortsD
     },
     openVsCodeSettings: () => vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${deps.extensionId}`),
     onDidChangeSettings: (listener) =>
-      vscode.workspace.onDidChangeConfiguration((event) => {
-        if (WATCHED_SETTINGS.some((setting) => event.affectsConfiguration(setting))) {
-          listener();
-        }
-      }),
+      vscode.Disposable.from(
+        vscode.workspace.onDidChangeConfiguration((event) => {
+          if (WATCHED_SETTINGS.some((setting) => event.affectsConfiguration(setting))) {
+            listener();
+          }
+        }),
+        vscode.workspace.onDidChangeWorkspaceFolders(() => listener()),
+        vscode.workspace.onDidGrantWorkspaceTrust(() => listener()),
+      ),
     schedule: (callback, delayMs) => {
       const handle = setTimeout(callback, delayMs);
       return { dispose: () => clearTimeout(handle) };
