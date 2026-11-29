@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { PageCommandError, parseTypeArgs } from '../../debug/pageCommandProtocol';
+import { PageCommandError, parseClickArgs, parseTypeArgs } from '../../debug/pageCommandProtocol';
 import { clickTarget, isExternalHref, typeInto } from '../../webview/pageActions';
 import { RefTable } from '../../webview/pageTargets';
 import { el, setup, type FakeEnv } from './fakeDom';
@@ -20,7 +20,7 @@ async function run<T>(env: FakeEnv, action: () => Promise<T>): Promise<T> {
   return promise;
 }
 
-const click = (env: FakeEnv, target: string, table = new RefTable()) => run(env, () => clickTarget({ target }, table, env));
+const click = (env: FakeEnv, target: string, table = new RefTable()) => run(env, () => clickTarget(parseClickArgs({ target }), table, env));
 const type = (env: FakeEnv, target: string, text: string, options: Record<string, unknown> = {}, table = new RefTable()) =>
   run(env, () => typeInto(parseTypeArgs({ target, text, ...options }), table, env));
 const kinds = (env: FakeEnv) => env.events.map((event) => event.type);
@@ -168,5 +168,66 @@ suite('pageActions: type', () => {
     const { env } = setup(hidden, off);
     assert.strictEqual(await expectCode(type(env, '#h', 'x')), 'not-visible');
     assert.strictEqual(await expectCode(type(env, '#o', 'x')), 'disabled');
+  });
+});
+
+suite('pageActions: click options', () => {
+  const clickWith = (env: FakeEnv, options: Record<string, unknown>, target = '.go') => run(env, () => clickTarget(parseClickArgs({ target, ...options }), new RefTable(), env));
+
+  test('right click: mousedown, mouseup, contextmenu with button 2 and no click', async () => {
+    const { env } = setup(el('button', { class: 'go' }, ['Go']));
+    await clickWith(env, { button: 'right' });
+    assert.deepStrictEqual(kinds(env), ['mousedown', 'mouseup', 'contextmenu']);
+    assert.deepStrictEqual(env.events.map((event) => [event.init?.button, event.init?.buttons]), [[2, 2], [2, 0], [2, 0]]);
+  });
+
+  test('middle click: auxclick with button 1 and no click', async () => {
+    const { env } = setup(el('button', { class: 'go' }, ['Go']));
+    await clickWith(env, { button: 'middle' });
+    assert.deepStrictEqual(kinds(env), ['mousedown', 'mouseup', 'auxclick']);
+    assert.strictEqual(env.events[2].init?.button, 1);
+    assert.strictEqual(env.events[0].init?.buttons, 4);
+  });
+
+  test('clickCount 2: two sequences with detail 1 and 2, then dblclick with detail 2', async () => {
+    const { env } = setup(el('button', { class: 'go' }, ['Go']));
+    await clickWith(env, { clickCount: 2 });
+    assert.deepStrictEqual(kinds(env), ['mousedown', 'mouseup', 'click', 'mousedown', 'mouseup', 'click', 'dblclick']);
+    assert.deepStrictEqual(env.events.map((event) => event.init?.detail), [1, 1, 1, 2, 2, 2, 2]);
+    env.events.length = 0;
+    await clickWith(env, { clickCount: 3 });
+    assert.strictEqual(kinds(env).filter((type) => type === 'click').length, 3);
+    assert.strictEqual(env.events.at(-1)?.init?.detail, 3);
+  });
+
+  test('modifiers are on every event, and the click is a dispatched event (no native click)', async () => {
+    const { env } = setup(el('button', { class: 'go' }, ['Go']));
+    await clickWith(env, { modifiers: ['Control', 'Shift'] });
+    assert.deepStrictEqual(kinds(env), ['mousedown', 'mouseup', 'click']);
+    for (const event of env.events) {
+      assert.strictEqual(event.init?.ctrlKey, true);
+      assert.strictEqual(event.init?.shiftKey, true);
+      assert.strictEqual(event.init?.altKey, false);
+      assert.strictEqual(event.init?.metaKey, false);
+    }
+  });
+
+  test('force skips not-visible and disabled; stale and external-link always apply', async () => {
+    const hidden = el('button', { class: 'go', hidden: '' }, ['H']);
+    const off = el('button', { class: 'off', disabled: '' }, ['D']);
+    const link = el('a', { class: 'ext', href: 'https://example.invalid/' }, ['L']);
+    const { env } = setup(hidden, off, link);
+    assert.strictEqual(await expectCode(clickWith(env, {})), 'not-visible');
+    assert.strictEqual((await clickWith(env, { force: true })).ok, true);
+    assert.strictEqual((await clickWith(env, { force: true }, '.off')).ok, true);
+    assert.strictEqual(await expectCode(clickWith(env, { force: true, button: 'right' }, '.ext')), 'external-link');
+    hidden.isConnected = false;
+    assert.strictEqual(await expectCode(clickWith(env, { force: true })), 'stale-ref');
+  });
+
+  test('no options is exactly the plain path', async () => {
+    const { env } = setup(el('button', { class: 'go' }, ['Go']));
+    await clickWith(env, {});
+    assert.deepStrictEqual(kinds(env), ['mousedown', 'mouseup', 'native-click']);
   });
 });

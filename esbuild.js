@@ -65,6 +65,16 @@ const builds = [
   },
   {
     ...shared,
+    // The lazily loaded in-page rasterizer (`screenshot`): a separate script, fetched on the first screenshot only.
+    entryPoints: ['src/webview/shotRasterizer.ts'],
+    outfile: 'dist/webview/shot-rasterizer.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+    banner: { js: '/*! modern-screenshot 4.7.0 - MIT License, Copyright (c) 2021-present wxm. See THIRD-PARTY-NOTICES.md. */' },
+  },
+  {
+    ...shared,
     entryPoints: ['src/webview/settingsPage.ts'],
     outfile: 'dist/webview/settingsPage.js',
     platform: 'browser',

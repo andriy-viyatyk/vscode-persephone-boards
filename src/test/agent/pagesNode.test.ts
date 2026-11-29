@@ -190,17 +190,17 @@ suite('pagesNode', () => {
     assert.match(changed.note, /has not said hello yet/);
   });
 
-  test('the readOnly set is exactly console, snapshot, waitFor; every other method has a caution; members all have summaries', () => {
+  test('the readOnly set is exactly console, snapshot, screenshot, waitFor; every other method has a caution; members all have summaries', () => {
     const { page } = setup();
     const members = (page('p1').aiVision.members as AgentMember[]);
-    assert.deepStrictEqual(members.filter((member) => member.readOnly).map((member) => member.name), ['console', 'snapshot', 'waitFor']);
+    assert.deepStrictEqual(members.filter((member) => member.readOnly).map((member) => member.name), ['console', 'snapshot', 'screenshot', 'waitFor']);
     for (const member of members) {
       assert.ok(member.summary.length > 0, member.name);
       if (member.kind === 'method' && !member.readOnly) {
         assert.ok(member.caution, `${member.name} needs a caution`);
       }
     }
-    assert.deepStrictEqual(members.filter((member) => member.caution).map((member) => member.name), ['click', 'type', 'eval', 'reload']);
+    assert.deepStrictEqual(members.filter((member) => member.caution).map((member) => member.name), ['click', 'type', 'pressKey', 'select', 'check', 'uncheck', 'eval', 'reload']);
   });
 
   test('frame is a read-only property: the page marker (null before the first load), visibility and load state, free in Restricted Mode', async () => {
@@ -234,8 +234,143 @@ suite('pagesNode', () => {
     for (const request of [{ path: 'pages["p1"].console', args: [] }, { path: 'pages["p1"].snapshot', args: [] }, { path: 'pages["p1"].waitFor', args: [{ text: 'a' }] }, { path: 'pages["p1"].errors' }, { path: 'pages["p1"].console()' }]) {
       assert.strictEqual(await classifyCall(request, root), 'read', JSON.stringify(request));
     }
-    for (const name of ['click', 'type', 'eval', 'reload']) {
+    for (const name of ['click', 'type', 'pressKey', 'select', 'check', 'uncheck', 'eval', 'reload']) {
       assert.strictEqual(await classifyCall({ path: `pages["p1"].${name}`, args: [] }, root), 'method', name);
     }
+  });
+});
+
+suite('pagesNode: US-071 page actions', () => {
+  const lastCall = (port: FakePagesPort) => port.calls.at(-1);
+
+  test('click: a plain call sends no options; options are validated and forwarded; { ref } is accepted', async () => {
+    const { port, page } = setup();
+    await page('p1').click('e3');
+    assert.deepStrictEqual(lastCall(port), { method: 'click', args: ['p1', 'e3'] });
+    await page('p1').click({ ref: 'e4' }, { button: 'right', clickCount: 2, modifiers: ['Shift'], force: true });
+    assert.deepStrictEqual(lastCall(port), { method: 'click', args: ['p1', 'e4', { button: 'right', clickCount: 2, modifiers: ['Shift'], force: true }] });
+    await assert.rejects(async () => page('p1').click('e1', { button: 'back' }), /"button" must be one of "left", "right", "middle"/);
+    await assert.rejects(async () => page('p1').click('e1', { clickCount: 4 }), /"clickCount" must be an integer between 1 and 3/);
+    await assert.rejects(async () => page('p1').click('e1', { modifiers: ['Hyper'] }), /"modifiers"/);
+    await assert.rejects(async () => page('p1').click('e1', { modifiers: 'Shift' }), /"modifiers" must be an array/);
+    await assert.rejects(async () => page('p1').click('e1', { nth: 2 }), /Unknown option "nth".*Valid options: button, clickCount, modifiers, force/);
+    await assert.rejects(async () => page('p1').click('e1', { position: { x: 1, y: 2 } }), /Unknown option "position"/);
+  });
+
+  test('locators: { ref } accepted, other objects and engine strings refused with a hint, for every action', async () => {
+    const { port, page } = setup();
+    await page('p1').type({ ref: 'e2' }, 'hi');
+    assert.deepStrictEqual((lastCall(port)?.args as unknown[]).slice(0, 2), ['p1', 'e2']);
+    await page('p1').check({ ref: 'e5' });
+    await page('p1').uncheck('#agree');
+    await page('p1').select({ ref: 'e6' }, 'a');
+    await page('p1').pressKey('Enter', { target: { ref: 'e7' } });
+    assert.deepStrictEqual(lastCall(port), { method: 'pressKey', args: ['p1', 'Enter', { target: 'e7' }] });
+    for (const bad of [{ role: 'button', name: 'Save' }, { ref: 'e1', nth: 1 }, { ref: 'x1' }, { text: 'Save' }, 'text=Save', 'role=button[name="x"]', 'label=Name', 'ref=e1']) {
+      await assert.rejects(async () => page('p1').click(bad as never), /(object locators other than \{ ref: "e12" \} are not supported|Persephone locator engine that is not supported here).*not supported here/s, JSON.stringify(bad));
+    }
+    await assert.rejects(async () => page('p1').check({ role: 'checkbox' } as never), /not supported here/);
+    await assert.rejects(async () => page('p1').pressKey('Tab', { target: 'text=Go' }), /not supported here/);
+    await assert.rejects(async () => page('p1').select(5 as never, 'a'), /"target" must be a non-empty string/);
+  });
+
+  test('pressKey, select, check and uncheck: arguments, forwarding, results under the untrusted envelope', async () => {
+    const { port, page } = setup();
+    const pressed = await page('p1').pressKey('Shift+Tab');
+    assert.deepStrictEqual(lastCall(port), { method: 'pressKey', args: ['p1', 'Shift+Tab', {}] });
+    assert.strictEqual(keysOf(pressed)[1], 'untrusted');
+    assert.strictEqual(pressed.key, 'Shift+Tab');
+    assert.strictEqual(pressed.ok, true);
+    await assert.rejects(async () => page('p1').pressKey(), /"key" must be a non-empty string/);
+    await assert.rejects(async () => page('p1').pressKey('Enter', { focus: 'click' }), /Unknown option "focus".*Valid options: target/);
+    await assert.rejects(async () => page('p1').pressKey('Enter', { nth: 1 }), /Unknown option "nth"/);
+
+    const selected = await page('p1').select('#c', ['a', 'b']);
+    assert.deepStrictEqual(lastCall(port), { method: 'select', args: ['p1', '#c', ['a', 'b']] });
+    assert.deepStrictEqual(selected.selected, ['a', 'b']);
+    assert.strictEqual(keysOf(selected)[1], 'untrusted');
+    await page('p1').select('#c', 'a');
+    assert.deepStrictEqual(lastCall(port)?.args, ['p1', '#c', ['a']]);
+    for (const bad of [[], [1], undefined, 5, {}]) {
+      await assert.rejects(async () => page('p1').select('#c', bad as never), /"values" must be a string or a non-empty array of strings/, JSON.stringify(bad));
+    }
+
+    const checked = await page('p1').check('e3');
+    assert.deepStrictEqual([checked.checked, checked.changed, keysOf(checked)[1]], [true, true, 'untrusted']);
+    const unchecked = await page('p1').uncheck('e3');
+    assert.deepStrictEqual([unchecked.checked, unchecked.changed], [false, true]);
+    assert.deepStrictEqual(port.calls.slice(-2).map((call) => call.method), ['check', 'uncheck']);
+    await assert.rejects(async () => page('p1').check(), /"target" must be a non-empty string/);
+  });
+
+  test('coded failures of the new actions carry the code and a recovery hint; hidden pages add a note', async () => {
+    const { port, page } = setup();
+    port.failure = codedError('not-checkable', 'x is not a native checkbox');
+    await assert.rejects(page('p1').check('e1'), /\[not-checkable\] check and uncheck work on native checkbox and radio inputs/);
+    port.failure = codedError('not-selectable', 'x is not a <select>');
+    await assert.rejects(page('p1').select('e1', 'a'), /\[not-selectable\] select works on a native <select>/);
+    port.failure = codedError('state-unchanged', 'did not change');
+    await assert.rejects(page('p1').uncheck('e1'), /\[state-unchanged\]/);
+    port.failure = undefined;
+    assert.ok((await page('p2').pressKey('Tab')).note.includes('Call open()'));
+    assert.ok((await page('p2').select('e1', 'a')).note.includes('Call open()'));
+    assert.ok((await page('p2').check('e1')).note.includes('Call open()'));
+  });
+
+  test('waitFor: state, textGone and timeout spellings, conflicts and time are handled before the page is asked', async () => {
+    const { port, page } = setup();
+    await page('p1').waitFor({ selector: '#toast', state: 'hidden', timeout: 3000 });
+    assert.deepStrictEqual(lastCall(port), { method: 'waitFor', args: ['p1', { text: undefined, selector: '#toast', gone: undefined, timeoutMs: 3000, state: 'hidden' }] });
+    await page('p1').waitFor({ textGone: 'Saving' });
+    assert.deepStrictEqual(lastCall(port)?.args, ['p1', { text: 'Saving', selector: undefined, gone: true, timeoutMs: undefined }]);
+    await page('p1').waitFor({ selector: '#a', timeout: 500, timeoutMs: 500 });
+    const before = port.calls.length;
+    await assert.rejects(async () => page('p1').waitFor({ text: 'a', state: 'visible' }), /"state" needs a "selector"/);
+    await assert.rejects(async () => page('p1').waitFor({ selector: '#a', state: 'gone' }), /"state" must be one of "attached", "detached", "visible", "hidden"/);
+    await assert.rejects(async () => page('p1').waitFor({ selector: '#a', state: 'hidden', gone: true }), /instead of "gone"/);
+    await assert.rejects(async () => page('p1').waitFor({ text: 'a', textGone: 'b' }), /either "text" or "textGone"/);
+    await assert.rejects(async () => page('p1').waitFor({ textGone: 'b', gone: false }), /drop "gone: false"/);
+    await assert.rejects(async () => page('p1').waitFor({ selector: '#a', timeout: 1, timeoutMs: 2 }), /differ/);
+    await assert.rejects(async () => page('p1').waitFor({ time: 100 }), /"time" is not supported/);
+    await assert.rejects(async () => page('p1').waitFor({ selector: '#a', time: 100 }), /"time" is not supported/);
+    await assert.rejects(async () => page('p1').waitFor({}), /needs "text" or "selector" \(or "textGone"\)/);
+    assert.strictEqual(port.calls.length, before, 'nothing reached the page');
+  });
+
+  test('every new member is a method with a summary, signature and caution; the readOnly set did not change', () => {
+    const { page } = setup();
+    const members = page('p1').aiVision.members as AgentMember[];
+    for (const name of ['pressKey', 'select', 'check', 'uncheck', 'click']) {
+      const member = members.find((candidate) => candidate.name === name);
+      assert.ok(member, name);
+      assert.strictEqual(member.kind, 'method');
+      assert.ok(!member.readOnly, `${name} is not a read`);
+      assert.ok(member.caution && member.signature && member.summary, name);
+    }
+    assert.ok(members.find((member) => member.name === 'waitFor')?.signature?.includes('state?'));
+    const help = String(page('p1').aiVision.help);
+    for (const needle of ['pressKey(key', 'select(locator', 'check(locator) / uncheck(locator)', '{ ref: "e12" }', 'state ("attached"|"detached"|"visible"|"hidden"', 'textGone', 'isTrusted is false']) {
+      assert.ok(help.includes(needle), needle);
+    }
+  });
+
+  test('Restricted Mode refuses every action and still allows waitFor', async () => {
+    const { node } = setup();
+    const root = { aiVision: { kind: 'Root', summary: 'r', members: [{ name: 'pages', kind: 'property' as const, summary: 's', node: true }], provide: (name: string) => (name === 'pages' ? { value: node } : undefined) } };
+    const restricted = createCallAdapter({ root, isTrusted: () => false, session: new SeenKindsSession() });
+    for (const call of [
+      { path: 'pages["p1"].click', args: ['e1'] },
+      { path: 'pages["p1"].click', args: ['e1', { button: 'right' }] },
+      { path: 'pages["p1"].pressKey', args: ['Enter'] },
+      { path: 'pages["p1"].select', args: ['#c', 'a'] },
+      { path: 'pages["p1"].check', args: ['e3'] },
+      { path: 'pages["p1"].uncheck', args: ['e3'] },
+    ]) {
+      const outcome = await restricted.invoke(call);
+      assert.strictEqual(outcome.isError, true, call.path);
+      assert.match(outcome.blocks.join(' '), /Restricted|trust/i, call.path);
+    }
+    const allowed = await restricted.invoke({ path: 'pages["p1"].waitFor', args: [{ selector: '#a', state: 'hidden' }] });
+    assert.strictEqual(allowed.isError, false, allowed.blocks.join(' '));
   });
 });

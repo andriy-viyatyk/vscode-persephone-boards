@@ -1,7 +1,7 @@
-// The page commands (`snapshot`, `click`, `type`, `waitFor`, `eval`) shared by the host and the webview bundle:
+// The page commands (`snapshot`, `click`, `type`, `pressKey`, `select`, `check`, `uncheck`, `waitFor`, `eval`) shared by the host and the webview bundle:
 // names, argument and result types, error codes, caps and the argument parsers. Pure: no `vscode`, no DOM.
 
-export const PAGE_COMMANDS = ['snapshot', 'click', 'type', 'waitFor', 'eval'] as const;
+export const PAGE_COMMANDS = ['snapshot', 'click', 'type', 'pressKey', 'select', 'check', 'uncheck', 'waitFor', 'eval'] as const;
 export type PageCommandName = (typeof PAGE_COMMANDS)[number];
 
 export const SNAPSHOT_DEFAULT_MAX_LENGTH = 8000;
@@ -18,6 +18,16 @@ export const HOST_TIMEOUT_MARGIN_MS = 2000;
 export const MAX_CODE_CHARS = 100_000;
 export const MAX_TEXT_ARG_CHARS = 100_000;
 export const MAX_SELECTOR_CHARS = 1000;
+export const MAX_SELECT_VALUES = 50;
+export const MAX_KEY_CHARS = 100;
+export const CLICK_COUNT_MAX = 3;
+
+export const MODIFIER_NAMES = ['Alt', 'Control', 'Meta', 'Shift'] as const;
+export type ModifierName = (typeof MODIFIER_NAMES)[number];
+export const CLICK_BUTTONS = ['left', 'right', 'middle'] as const;
+export type ClickButton = (typeof CLICK_BUTTONS)[number];
+export const WAIT_STATES = ['attached', 'detached', 'visible', 'hidden'] as const;
+export type WaitState = (typeof WAIT_STATES)[number];
 
 /** `e1`, `e42`: a ref issued by the last snapshot. Anything else is a CSS selector. */
 export const REF_PATTERN = /^e[1-9]\d{0,5}$/;
@@ -33,6 +43,9 @@ export const PAGE_ERROR_CODES = [
   'disabled',
   'not-editable',
   'external-link',
+  'not-checkable',
+  'not-selectable',
+  'state-unchanged',
   'timeout',
   'eval-error',
   'eval-syntax',
@@ -65,6 +78,21 @@ export interface SnapshotArgs {
 export interface TargetArgs {
   target: string;
 }
+export interface ClickArgs {
+  target: string;
+  button?: ClickButton;
+  clickCount?: number;
+  modifiers?: ModifierName[];
+  force?: boolean;
+}
+export interface PressKeyArgs {
+  key: string;
+  target?: string;
+}
+export interface SelectArgs {
+  target: string;
+  values: string | string[];
+}
 export interface TypeArgs {
   target: string;
   text: string;
@@ -75,7 +103,10 @@ export interface WaitForArgs {
   text?: string;
   selector?: string;
   gone?: boolean;
+  state?: WaitState;
+  textGone?: string;
   timeoutMs?: number;
+  timeout?: number;
 }
 export interface EvalArgs {
   code: string;
@@ -92,6 +123,28 @@ export interface ClickResult {
   ok: true;
   target: string;
   matches?: number;
+}
+export interface PressKeyResult {
+  ok: true;
+  key: string;
+  target: string;
+  matches?: number;
+  /** After Tab: the element that now has focus, or `null` when nothing is tabbable. */
+  focused?: string | null;
+}
+export interface SelectResult {
+  ok: true;
+  target: string;
+  matches?: number;
+  /** Values of the selected options (at most 20). */
+  selected: string[];
+}
+export interface CheckResult {
+  ok: true;
+  target: string;
+  matches?: number;
+  checked: boolean;
+  changed: boolean;
 }
 export interface TypeResult {
   ok: true;
@@ -181,8 +234,99 @@ export function parseSnapshotArgs(raw: unknown): ParsedSnapshotArgs {
   };
 }
 
-export function parseTargetArgs(raw: unknown): TargetArgs {
-  return { target: requiredString(asRecord(raw, 'click'), 'target', MAX_SELECTOR_CHARS) };
+export function parseTargetArgs(raw: unknown, what = 'click'): TargetArgs {
+  return { target: requiredString(asRecord(raw, what), 'target', MAX_SELECTOR_CHARS) };
+}
+
+export interface ParsedClickArgs {
+  target: string;
+  button?: ClickButton;
+  clickCount?: number;
+  modifiers?: ModifierName[];
+  force?: boolean;
+}
+/** The target plus the click options that were given (none given: exactly `{ target }`, the plain click). */
+export function parseClickArgs(raw: unknown): ParsedClickArgs {
+  const record = asRecord(raw, 'click');
+  const parsed: ParsedClickArgs = { target: requiredString(record, 'target', MAX_SELECTOR_CHARS) };
+  const button = record.button;
+  if (button !== undefined && button !== null) {
+    if (typeof button !== 'string' || !(CLICK_BUTTONS as readonly string[]).includes(button)) {
+      return bad(`"button" must be one of ${CLICK_BUTTONS.join(', ')}`);
+    }
+    parsed.button = button as ClickButton;
+  }
+  const count = record.clickCount;
+  if (count !== undefined && count !== null) {
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > CLICK_COUNT_MAX) {
+      return bad(`"clickCount" must be an integer from 1 to ${CLICK_COUNT_MAX}`);
+    }
+    parsed.clickCount = count;
+  }
+  const modifiers = record.modifiers;
+  if (modifiers !== undefined && modifiers !== null) {
+    if (!Array.isArray(modifiers)) {
+      return bad(`"modifiers" must be an array of ${MODIFIER_NAMES.join(', ')}`);
+    }
+    const list: ModifierName[] = [];
+    for (const modifier of modifiers) {
+      if (typeof modifier !== 'string' || !(MODIFIER_NAMES as readonly string[]).includes(modifier)) {
+        return bad(`"modifiers" entries must be one of ${MODIFIER_NAMES.join(', ')}`);
+      }
+      if (!list.includes(modifier as ModifierName)) {
+        list.push(modifier as ModifierName);
+      }
+    }
+    if (list.length > 0) {
+      parsed.modifiers = list;
+    }
+  }
+  const force = optionalBoolean(record, 'force');
+  if (force !== undefined) {
+    parsed.force = force;
+  }
+  return parsed;
+}
+
+export interface ParsedPressKeyArgs {
+  key: string;
+  target?: string;
+}
+/** The chord itself is validated by `parseKeyChord` (`pageKeyTable.ts`), which the host wrapper and the page both call. */
+export function parsePressKeyArgs(raw: unknown): ParsedPressKeyArgs {
+  const record = asRecord(raw, 'pressKey');
+  const target = optionalString(record, 'target', MAX_SELECTOR_CHARS);
+  return {
+    key: requiredString(record, 'key', MAX_KEY_CHARS),
+    ...(target !== undefined && target !== '' ? { target } : {}),
+  };
+}
+
+export interface ParsedSelectArgs {
+  target: string;
+  values: string[];
+}
+export function parseSelectArgs(raw: unknown): ParsedSelectArgs {
+  const record = asRecord(raw, 'select');
+  const target = requiredString(record, 'target', MAX_SELECTOR_CHARS);
+  const values = record.values;
+  const list = typeof values === 'string' ? [values] : values;
+  if (!Array.isArray(list) || list.length === 0) {
+    return bad('"values" must be a string or a non-empty array of strings');
+  }
+  if (list.length > MAX_SELECT_VALUES) {
+    return bad(`"values" has more than ${MAX_SELECT_VALUES} entries`);
+  }
+  for (const value of list) {
+    if (typeof value !== 'string' || value.length > MAX_TEXT_ARG_CHARS) {
+      return bad('"values" entries must be strings');
+    }
+  }
+  return { target, values: list as string[] };
+}
+
+export function parseCheckArgs(raw: unknown, what: 'check' | 'uncheck' = 'check'): TargetArgs {
+  return parseTargetArgs(raw, what);
 }
 
 export interface ParsedTypeArgs {
@@ -205,20 +349,65 @@ export interface ParsedWaitForArgs {
   text?: string;
   selector?: string;
   gone: boolean;
+  state?: WaitState;
   timeoutMs: number;
 }
+/**
+ * Accepts the extension's `{ text, selector, gone, timeoutMs }` and Persephone's spellings: `state` (needs a selector),
+ * `textGone` (= text + gone) and `timeout` (= timeoutMs). Conflicting spellings are refused.
+ */
 export function parseWaitForArgs(raw: unknown): ParsedWaitForArgs {
   const record = asRecord(raw, 'waitFor');
-  const text = optionalString(record, 'text', MAX_TEXT_ARG_CHARS);
+  if (record.time !== undefined && record.time !== null) {
+    return bad('"time" is not supported; wait on a condition (text, selector, state)');
+  }
+  const textGone = optionalString(record, 'textGone', MAX_TEXT_ARG_CHARS);
+  let text = optionalString(record, 'text', MAX_TEXT_ARG_CHARS);
   const selector = optionalString(record, 'selector', MAX_SELECTOR_CHARS);
+  let gone = optionalBoolean(record, 'gone') ?? false;
+  const stateRaw = record.state;
+  let state: WaitState | undefined;
+  if (stateRaw !== undefined && stateRaw !== null) {
+    if (typeof stateRaw !== 'string' || !(WAIT_STATES as readonly string[]).includes(stateRaw)) {
+      return bad(`"state" must be one of ${WAIT_STATES.join(', ')}`);
+    }
+    state = stateRaw as WaitState;
+  }
+  if (textGone !== undefined && textGone !== '') {
+    if (text !== undefined && text !== '') {
+      return bad('use either "text" or "textGone", not both');
+    }
+    if (record.gone === false) {
+      return bad('"textGone" already means gone; drop "gone: false"');
+    }
+    text = textGone;
+    gone = true;
+  }
+  if (state !== undefined) {
+    if (selector === undefined || selector === '') {
+      return bad('"state" needs a "selector"');
+    }
+    if (record.gone === true) {
+      return bad('use state: "hidden" or "detached" instead of "gone"');
+    }
+  }
   if ((text === undefined || text === '') && (selector === undefined || selector === '')) {
-    return bad('waitFor needs "text" or "selector"');
+    return bad('waitFor needs "text" or "selector" (or "textGone")');
+  }
+  let timeoutMs = clampedNumber(record, 'timeoutMs', 1, WAIT_MAX_MS, WAIT_DEFAULT_MS);
+  if (record.timeout !== undefined && record.timeout !== null) {
+    const alias = clampedNumber(record, 'timeout', 1, WAIT_MAX_MS, WAIT_DEFAULT_MS);
+    if (record.timeoutMs !== undefined && record.timeoutMs !== null && alias !== timeoutMs) {
+      return bad('"timeout" and "timeoutMs" differ; give one of them');
+    }
+    timeoutMs = alias;
   }
   return {
     ...(text !== undefined && text !== '' ? { text } : {}),
     ...(selector !== undefined && selector !== '' ? { selector } : {}),
-    gone: optionalBoolean(record, 'gone') ?? false,
-    timeoutMs: clampedNumber(record, 'timeoutMs', 1, WAIT_MAX_MS, WAIT_DEFAULT_MS),
+    gone,
+    ...(state !== undefined ? { state } : {}),
+    timeoutMs,
   };
 }
 

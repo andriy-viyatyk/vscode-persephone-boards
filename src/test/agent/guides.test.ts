@@ -81,6 +81,13 @@ suite('guides', () => {
     await assertResolve(inner);
   });
 
+  test('the vision guide teaches the in-window screenshot and when to use the test instance', () => {
+    for (const word of ['boards.pages["p1"].screenshot()', 'Two ways to see a board', 'pixel exact', 'untrusted', 'fullPage']) {
+      assert.ok(GUIDE_PAGES.vision.includes(word), word);
+    }
+    assert.ok(GUIDE_PAGES.overview.includes('boards.pages["p1"].screenshot()'));
+  });
+
   test('the vision guide names the rules an agent must know', () => {
     for (const word of ['window_css', 'Restricted Mode', 'untrusted', 'w..', 'e..', 'not a sandbox', 'minimized', '3 s', 'JSON']) {
       assert.ok(GUIDE_PAGES.vision.toLowerCase().includes(word.toLowerCase()), word);

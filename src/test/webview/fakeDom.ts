@@ -1,5 +1,5 @@
 // A tiny DOM and a scripted `PageEnv` for the page-command unit tests: no jsdom, no layout, no browser.
-import type { EventInit, PageEnv, PageNode, PageRect, PageStyle } from '../../webview/pageDom';
+import type { EventInit, PageBounds, PageEnv, PageLayout, PageNode, PageRect, PageStyle } from '../../webview/pageDom';
 
 export class FakeNode implements PageNode {
   nodeType: number;
@@ -90,23 +90,32 @@ export class ManualTimers {
   }
 }
 
+/** A comma list of `tag#id.class[attr]` compounds (an attribute part is presence only). */
 function matchesSimple(node: FakeNode, selector: string): boolean {
   if (node.nodeType !== 1) {
     return false;
   }
-  const match = /^([a-z0-9]*)(?:#([\w-]+))?((?:\.[\w-]+)*)$/i.exec(selector.trim());
-  if (!match) {
-    throw new Error(`unsupported selector ${selector}`);
-  }
-  const [, tag, id, classes] = match;
-  if (tag && node.tagName?.toLowerCase() !== tag.toLowerCase()) {
-    return false;
-  }
-  if (id && node.attrs.id !== id) {
-    return false;
-  }
-  const have = (node.attrs.class ?? '').split(/\s+/);
-  return classes.split('.').filter(Boolean).every((cls) => have.includes(cls));
+  return selector.split(',').some((part) => {
+    const match = /^([a-z0-9]*)(?:#([\w-]+))?((?:\.[\w-]+)*)((?:\[[\w-]+\])*)$/i.exec(part.trim());
+    if (!match) {
+      throw new Error(`unsupported selector ${selector}`);
+    }
+    const [, tag, id, classes, attributes] = match;
+    if (tag && node.tagName?.toLowerCase() !== tag.toLowerCase()) {
+      return false;
+    }
+    if (id && node.attrs.id !== id) {
+      return false;
+    }
+    const have = (node.attrs.class ?? '').split(/\s+/);
+    if (!classes.split('.').filter(Boolean).every((cls) => have.includes(cls))) {
+      return false;
+    }
+    return attributes
+      .split(']')
+      .filter(Boolean)
+      .every((attribute) => attribute.slice(1) in node.attrs);
+  });
 }
 
 /** A scripted `PageEnv` over a `FakeNode` tree. */
@@ -123,7 +132,19 @@ export class FakeEnv implements PageEnv {
   pageTitle = 'Test page';
   visibleText = '';
   prevented = new Set<string>();
+  /** The focused element reported by `activeElement()`. */
+  active: FakeNode | null = null;
+  /** Runs on every native click (a test makes it toggle `checked`, for example). */
+  onNativeClick: (node: FakeNode) => void = () => undefined;
   scriptHandler: (code: string, env: FakeEnv) => void = () => undefined;
+  /** Urls passed to `loadScript`; `loadHandler` decides what the script does (call a global, or fail through `onError`). */
+  readonly loadedScripts: string[] = [];
+  loadHandler: (url: string, onError: () => void, env: FakeEnv) => void = () => undefined;
+  pageLayout: PageLayout = { scrollX: 0, scrollY: 0, innerWidth: 800, innerHeight: 600, scrollWidth: 800, scrollHeight: 600, devicePixelRatio: 1 };
+  readonly bounds = new Map<FakeNode, PageBounds>();
+  readonly backgrounds = new Map<FakeNode, string>();
+  /** The `<html>` element reported by `documentElement()`. */
+  readonly root = el('html');
   private randomCounter = 0;
 
   constructor(readonly body: FakeNode) {}
@@ -167,6 +188,7 @@ export class FakeEnv implements PageEnv {
     return this.all().find((node) => node.attrs.id === id) ?? null;
   }
   focus(node: PageNode): void {
+    this.active = node as FakeNode;
     this.calls.push(`focus:${(node as FakeNode).tagName}`);
   }
   scrollIntoView(node: PageNode): void {
@@ -178,6 +200,7 @@ export class FakeEnv implements PageEnv {
   }
   nativeClick(node: PageNode): void {
     this.events.push({ node: node as FakeNode, type: 'native-click' });
+    this.onNativeClick(node as FakeNode);
   }
   setValue(node: PageNode, value: string): void {
     (node as FakeNode).value = value;
@@ -187,6 +210,14 @@ export class FakeEnv implements PageEnv {
     const select = node as FakeNode;
     select.options?.forEach((option, at) => (option.selected = at === index));
     select.value = select.options?.[index]?.attrs.value ?? select.options?.[index]?.textContent ?? '';
+  }
+  setSelectedOptions(node: PageNode, indices: readonly number[]): void {
+    const select = node as FakeNode;
+    select.options?.forEach((option, at) => (option.selected = indices.includes(at)));
+    this.calls.push('set-selected-options');
+  }
+  activeElement(): PageNode | null {
+    return this.active;
   }
   setText(node: PageNode, content: string): void {
     (node as FakeNode).textContent = content;
@@ -200,6 +231,18 @@ export class FakeEnv implements PageEnv {
   }
   mutate(): void {
     [...this.observers].forEach((callback) => callback());
+  }
+  documentElement = (): PageNode => this.root;
+  getBounds(node: PageNode): PageBounds {
+    return this.bounds.get(node as FakeNode) ?? { x: 0, y: 0, width: 100, height: 20 };
+  }
+  layout = (): PageLayout => this.pageLayout;
+  backgroundColorOf(node: PageNode): string {
+    return this.backgrounds.get(node as FakeNode) ?? 'rgba(0, 0, 0, 0)';
+  }
+  loadScript(url: string, onError: () => void): void {
+    this.loadedScripts.push(url);
+    this.loadHandler(url, onError, this);
   }
   injectScript(code: string): void {
     this.scripts.push(code);

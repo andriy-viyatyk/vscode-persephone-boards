@@ -9,7 +9,7 @@ import { BoardStateStore } from '../../bridge/boardStateStore';
 import { BRIDGE_METHODS, type BridgeServices } from '../../bridge/bridgeMethods';
 import type { LivePage } from '../../debug/livePage';
 import { PageCommandError } from '../../debug/pageCommandProtocol';
-import { clickInPage, evalInPage, snapshotPage, typeInPage, waitForInPage } from '../../debug/pageCommands';
+import { checkInPage, clickInPage, evalInPage, pressKeyInPage, selectInPage, snapshotPage, typeInPage, waitForInPage } from '../../debug/pageCommands';
 import { PageRegistry } from '../../debug/pageRegistry';
 import { BoardHost } from '../../host/boardHost';
 import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
@@ -188,6 +188,94 @@ suite('Page commands integration (real webview)', () => {
     const inPage = await clickInPage(page, '#inpage');
     assert.strictEqual(inPage.ok, true);
     assert.strictEqual(await evalText('window.location.href.includes("example.invalid")'), 'false');
+  });
+
+  test('click options: right gives contextmenu, middle auxclick, clickCount 2 dblclick, modifiers on the events', async () => {
+    const log = async (): Promise<string> => evalText('mouseLog.join("|")');
+    const reset = async (): Promise<void> => void (await evalText('mouseLog.length = 0; 1'));
+    await reset();
+    await clickInPage(page, '#mouse', { button: 'right' });
+    const right = await log();
+    assert.ok(right.includes('contextmenu:2'), right);
+    assert.ok(!right.split('|').some((entry) => entry.startsWith('click:')), `no click for a right click: ${right}`);
+    await reset();
+    await clickInPage(page, '#mouse', { button: 'middle' });
+    const middle = await log();
+    assert.ok(middle.includes('auxclick:1'), middle);
+    assert.ok(!middle.split('|').some((entry) => entry.startsWith('click:')), middle);
+    await reset();
+    await clickInPage(page, '#mouse', { clickCount: 2 });
+    const double = (await log()).split('|');
+    assert.deepStrictEqual(double.filter((entry) => entry.startsWith('click:')), ['click:0:1:false', 'click:0:2:false']);
+    assert.ok(double.includes('dblclick:0:2:false'), double.join('|'));
+    await reset();
+    await clickInPage(page, '#mouse', { modifiers: ['Control'] });
+    const modified = (await log()).split('|');
+    assert.deepStrictEqual(modified.filter((entry) => entry.startsWith('click:')), ['click:0:1:true']);
+    console.log(`CLICK EVENT ORDER right=${right} middle=${middle} double=${double.join('|')} modified=${modified.join('|')}`);
+  });
+
+  test('a modified click still runs activation behaviour (checkbox toggle)', async () => {
+    const before = await evalText("document.getElementById('agree').checked");
+    await clickInPage(page, '#agree', { modifiers: ['Shift'] });
+    const after = await evalText("document.getElementById('agree').checked");
+    assert.notStrictEqual(after, before, 'a dispatched modified click toggles the checkbox');
+  });
+
+  test('pressKey: key fields and modifiers, Enter submits the form, Tab moves focus, unknown keys are refused', async () => {
+    await evalText('keyLog.length = 0; 1');
+    await pressKeyInPage(page, 'Control+a', { target: '#keys' });
+    const keys = (await evalText('keyLog.join("|")')).split('|');
+    assert.ok(keys.includes('keydown:Control:ControlLeft:17:true'), keys.join('|'));
+    assert.ok(keys.includes('keydown:a:KeyA:65:true'), keys.join('|'));
+    assert.ok(!keys.some((entry) => entry.startsWith('keypress')), 'Control+A has no keypress');
+    assert.strictEqual(await evalText("document.activeElement.id"), 'keys');
+    await typeInPage(page, '#name', 'Bob');
+    const entered = await pressKeyInPage(page, 'Enter', { target: '#name' });
+    assert.strictEqual(entered.target.startsWith('<input>'), true);
+    assert.strictEqual(await evalText("document.getElementById('submitted').textContent"), 'Bob');
+    const tabbed = await pressKeyInPage(page, 'Tab', { target: '#name' });
+    assert.strictEqual(await evalText('document.activeElement.id'), 'send');
+    assert.strictEqual(tabbed.focused, '<button> "Send"');
+    await pressKeyInPage(page, 'Shift+Tab');
+    assert.strictEqual(await evalText('document.activeElement.id'), 'name');
+    assert.strictEqual(await errorCode(pressKeyInPage(page, 'Entr')), 'invalid-params');
+  });
+
+  test('select: multiple values, by label, and the error codes', async () => {
+    const multi = await selectInPage(page, '#multi', ['1', 'Three']);
+    assert.deepStrictEqual(multi.selected, ['1', '3']);
+    assert.strictEqual(await evalText("document.getElementById('multivalue').textContent"), '1,3');
+    const single = await selectInPage(page, '#color', 'Blue');
+    assert.deepStrictEqual(single.selected, ['b']);
+    assert.strictEqual(await evalText("document.getElementById('colorvalue').textContent"), 'b');
+    assert.strictEqual(await errorCode(selectInPage(page, '#color', ['r', 'g'])), 'invalid-params');
+    assert.strictEqual(await errorCode(selectInPage(page, '#color', 'Purple')), 'invalid-params');
+    assert.strictEqual(await errorCode(selectInPage(page, '#inc', 'x')), 'not-selectable');
+  });
+
+  test('check and uncheck: native checkbox, a hidden input through its label, no-op, and the error codes', async () => {
+    const checked = await checkInPage(page, '#fancy', true);
+    assert.deepStrictEqual([checked.checked, checked.changed], [true, true]);
+    assert.strictEqual(await evalText("document.getElementById('fancy').checked"), 'true');
+    assert.strictEqual((await checkInPage(page, '#fancy', true)).changed, false);
+    const unchecked = await checkInPage(page, '#fancy', false);
+    assert.deepStrictEqual([unchecked.checked, unchecked.changed], [false, true]);
+    assert.strictEqual(await evalText("document.getElementById('fancy').checked"), 'false');
+    await checkInPage(page, '#agree', true);
+    assert.strictEqual(await evalText("document.getElementById('agree').checked"), 'true');
+    assert.strictEqual(await errorCode(checkInPage(page, '#color', true)), 'not-checkable');
+  });
+
+  test('waitFor states: detached, hidden, attached, visible and the textGone alias', async () => {
+    assert.ok((await waitForInPage(page, { selector: '#nodisplay', state: 'attached' })).ok);
+    assert.ok((await waitForInPage(page, { selector: '#nodisplay', state: 'hidden' })).ok);
+    assert.ok((await waitForInPage(page, { selector: '#missing', state: 'detached' })).ok);
+    assert.ok((await waitForInPage(page, { selector: '#inc', state: 'visible' })).ok);
+    await evalText("setTimeout(function () { document.getElementById('soon').remove(); }, 200); 1");
+    assert.ok((await waitForInPage(page, { selector: '#soon', state: 'detached', timeoutMs: 5000 })).ok);
+    assert.strictEqual(await errorCode(waitForInPage(page, { selector: '#inc', state: 'hidden', timeout: 400 })), 'timeout');
+    assert.ok((await waitForInPage(page, { textGone: 'text that is not there at all' })).ok);
   });
 
   test('eval: expression, statements, async, objects, large strings', async () => {

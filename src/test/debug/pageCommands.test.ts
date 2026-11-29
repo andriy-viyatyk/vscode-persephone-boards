@@ -2,8 +2,11 @@ import * as assert from 'assert';
 import { DebugRequestError } from '../../debug/debugRequests';
 import { PageCommandError } from '../../debug/pageCommandProtocol';
 import {
+  checkInPage,
   clickInPage,
   evalInPage,
+  pressKeyInPage,
+  selectInPage,
   snapshotPage,
   typeInPage,
   waitForInPage,
@@ -101,5 +104,68 @@ suite('host page commands', () => {
   test('a malformed answer is an internal error', async () => {
     assert.strictEqual((await failure(snapshotPage(new FakePage(() => 5)))).code, 'internal');
     assert.strictEqual((await failure(snapshotPage(new FakePage(() => ({ refs: 1 }))))).code, 'internal');
+  });
+});
+
+suite('host page commands: US-071 actions', () => {
+  test('clickInPage sends options only when given; pressKey, select, check and uncheck send their commands', async () => {
+    const page = new FakePage((command) => {
+      switch (command) {
+        case 'click':
+          return { ok: true, target: '<button> "Go"' };
+        case 'pressKey':
+          return { ok: true, key: 'Tab', target: '<body>', focused: '<button> "Go"' };
+        case 'select':
+          return { ok: true, target: '<select>', matches: 1, selected: ['g'] };
+        default:
+          return { ok: true, target: '<input>', checked: command === 'check', changed: true };
+      }
+    });
+    await clickInPage(page, 'e1');
+    await clickInPage(page, '#a', { button: 'right', clickCount: 2, modifiers: ['Shift'], force: true });
+    assert.deepStrictEqual(await pressKeyInPage(page, 'Tab'), { ok: true, key: 'Tab', target: '<body>', focused: '<button> "Go"' });
+    await pressKeyInPage(page, 'Enter', { target: '#name' });
+    assert.deepStrictEqual(await selectInPage(page, '#c', 'g'), { ok: true, target: '<select>', matches: 1, selected: ['g'] });
+    assert.deepStrictEqual(await checkInPage(page, 'e5', true), { ok: true, target: '<input>', checked: true, changed: true });
+    assert.deepStrictEqual(await checkInPage(page, 'e5', false), { ok: true, target: '<input>', checked: false, changed: true });
+    assert.deepStrictEqual(
+      page.requests.map((request) => [request.command, request.args, request.timeoutMs]),
+      [
+        ['click', { target: 'e1' }, 10_000],
+        ['click', { target: '#a', button: 'right', clickCount: 2, modifiers: ['Shift'], force: true }, 10_000],
+        ['pressKey', { key: 'Tab' }, 10_000],
+        ['pressKey', { key: 'Enter', target: '#name' }, 10_000],
+        ['select', { target: '#c', values: ['g'] }, 10_000],
+        ['check', { target: 'e5' }, 10_000],
+        ['uncheck', { target: 'e5' }, 10_000],
+      ],
+    );
+  });
+
+  test('waitFor passes state and the normalised spellings; the host timeout follows timeout', async () => {
+    const page = new FakePage(() => ({ ok: true, elapsedMs: 3 }));
+    await waitForInPage(page, { selector: '#a', state: 'hidden', timeout: 1500 });
+    await waitForInPage(page, { textGone: 'Saving' });
+    assert.deepStrictEqual(page.requests[0].args, { selector: '#a', gone: false, state: 'hidden', timeoutMs: 1500 });
+    assert.strictEqual(page.requests[0].timeoutMs, 3500);
+    assert.deepStrictEqual(page.requests[1].args, { text: 'Saving', gone: true, timeoutMs: 5000 });
+  });
+
+  test('invalid arguments send nothing: unknown key, bad button, empty values, state without selector', async () => {
+    const page = new FakePage(() => ({}));
+    assert.strictEqual((await failure(pressKeyInPage(page, 'Entr'))).code, 'invalid-params');
+    assert.strictEqual((await failure(pressKeyInPage(page, 'Controll+A'))).code, 'invalid-params');
+    assert.strictEqual((await failure(clickInPage(page, 'e1', { button: 'back' as unknown as 'left' }))).code, 'invalid-params');
+    assert.strictEqual((await failure(selectInPage(page, '#c', []))).code, 'invalid-params');
+    assert.strictEqual((await failure(checkInPage(page, '', true))).code, 'invalid-params');
+    assert.strictEqual((await failure(waitForInPage(page, { text: 'x', state: 'hidden' }))).code, 'invalid-params');
+    assert.strictEqual(page.requests.length, 0);
+  });
+
+  test('coded page errors of the new commands pass through', async () => {
+    const page = new FakePage(() => {
+      throw new DebugRequestError('not-checkable', 'x is not a checkbox', true);
+    });
+    assert.strictEqual((await failure(checkInPage(page, 'e1', true))).code, 'not-checkable');
   });
 });

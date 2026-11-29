@@ -622,6 +622,7 @@
     "ai-vision": "~1.5.1",
     "esbuild": "^0.28",
     "eslint": "^10",
+    "modern-screenshot": "~4.7.0",
     "ovsx": "^1.4.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8"

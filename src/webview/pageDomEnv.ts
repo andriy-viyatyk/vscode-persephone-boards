@@ -4,6 +4,8 @@
 import type { EventInit, PageEnv, PageNode, PageRect, PageStyle } from './pageDom';
 import { getChromeRoots } from './persephone/chrome/chromeRegistry';
 
+const MOUSE_EVENT_TYPES = ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'auxclick'];
+
 export function createPageDomEnv(): PageEnv {
   const doc = document;
   const win = window;
@@ -33,6 +35,8 @@ export function createPageDomEnv(): PageEnv {
   const inputValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   const textareaValueSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
   const selectedIndexSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')?.set;
+  const optionSelectedSetter = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, 'selected')?.set;
+  const activeElementGetter = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement')?.get;
   const bodyInnerText = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.get;
   const NativeMouseEvent = MouseEvent;
   const NativeKeyboardEvent = KeyboardEvent;
@@ -55,6 +59,24 @@ export function createPageDomEnv(): PageEnv {
       const rect = getRectOf.call(asElement(node));
       return { width: rect.width, height: rect.height };
     },
+    documentElement: () => asNode(doc.documentElement),
+    getBounds: (node) => {
+      const rect = getRectOf.call(asElement(node));
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    },
+    layout: () => {
+      const root = doc.documentElement;
+      return {
+        scrollX: win.scrollX,
+        scrollY: win.scrollY,
+        innerWidth: win.innerWidth,
+        innerHeight: win.innerHeight,
+        scrollWidth: root.scrollWidth,
+        scrollHeight: root.scrollHeight,
+        devicePixelRatio: win.devicePixelRatio,
+      };
+    },
+    backgroundColorOf: (node) => computed(asElement(node)).backgroundColor,
     getVisibleText: () => {
       const body = doc.body;
       const parts: string[] = [];
@@ -108,10 +130,35 @@ export function createPageDomEnv(): PageEnv {
     dispatch: (node: PageNode, type: string, init: EventInit = {}): boolean => {
       const base = { bubbles: true, cancelable: true };
       let event: Event;
-      if (type === 'mousedown' || type === 'mouseup' || type === 'click') {
-        event = new NativeMouseEvent(type, { ...base, view: win, button: 0 });
+      const modifierFlags = {
+        ctrlKey: init.ctrlKey ?? false,
+        shiftKey: init.shiftKey ?? false,
+        altKey: init.altKey ?? false,
+        metaKey: init.metaKey ?? false,
+      };
+      if (MOUSE_EVENT_TYPES.includes(type)) {
+        event = new NativeMouseEvent(type, {
+          ...base,
+          ...modifierFlags,
+          view: win,
+          button: init.button ?? 0,
+          buttons: init.buttons ?? 0,
+          detail: init.detail ?? 0,
+        });
       } else if (type === 'keydown' || type === 'keypress' || type === 'keyup') {
-        event = new NativeKeyboardEvent(type, { ...base, key: init.key ?? '', code: init.key ?? '' });
+        const keyInit: KeyboardEventInit = {
+          ...base,
+          ...modifierFlags,
+          key: init.key ?? '',
+          code: init.code ?? init.key ?? '',
+          location: init.location ?? 0,
+        };
+        if (init.keyCode !== undefined) {
+          keyInit.keyCode = init.keyCode;
+          keyInit.charCode = type === 'keypress' ? init.keyCode : 0;
+          (keyInit as { which?: number }).which = init.keyCode;
+        }
+        event = new NativeKeyboardEvent(type, keyInit);
       } else if (type === 'input') {
         event = new NativeInputEvent(type, { ...base, inputType: init.inputType ?? '', data: init.data ?? null });
       } else {
@@ -136,6 +183,19 @@ export function createPageDomEnv(): PageEnv {
         (asElement(node) as HTMLSelectElement).selectedIndex = index;
       }
     },
+    setSelectedOptions: (node, indices) => {
+      const options = (asElement(node) as HTMLSelectElement).options;
+      for (let index = 0; index < options.length; index++) {
+        const option = options[index];
+        const selected = indices.includes(index);
+        if (optionSelectedSetter) {
+          optionSelectedSetter.call(option, selected);
+        } else {
+          option.selected = selected;
+        }
+      }
+    },
+    activeElement: () => asNode((activeElementGetter?.call(doc) as Element | null | undefined) ?? null),
     setText: (node, text) => {
       asElement(node).textContent = text;
     },
@@ -168,6 +228,12 @@ export function createPageDomEnv(): PageEnv {
       const parent = doc.head ?? doc.documentElement;
       appendChild.call(parent, script);
       removeElement.call(script);
+    },
+    loadScript: (url, onError) => {
+      const script = createElement.call(doc, 'script');
+      script.src = url;
+      script.onerror = onError;
+      appendChild.call(doc.head ?? doc.documentElement, script);
     },
     defineGlobal: (name, value) => {
       defineProperty(win, name, { value, configurable: true, enumerable: false, writable: false });

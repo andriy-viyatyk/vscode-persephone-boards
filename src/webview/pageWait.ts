@@ -24,19 +24,27 @@ function visibleMatches(selector: string, env: PageEnv): number {
 }
 
 export function startWait(args: ParsedWaitForArgs, env: PageEnv): WaitHandle {
-  const probe = (): { holds: boolean; text?: boolean; visible?: number } => {
+  // Without `state`: the selector holds while it has a visible match (`state: 'visible'`), and `gone` inverts the whole condition.
+  const selectorState = args.state ?? 'visible';
+  const probe = (): { holds: boolean; text?: boolean; count?: number } => {
     const textOk = args.text === undefined ? undefined : env.getVisibleText().includes(args.text);
-    const visible = args.selector === undefined ? undefined : visibleMatches(args.selector, env);
-    const holds = (textOk ?? true) && (visible === undefined || visible > 0);
-    return { holds, text: textOk, visible };
+    let count: number | undefined;
+    let selectorHolds: boolean | undefined;
+    if (args.selector !== undefined) {
+      count = selectorState === 'attached' || selectorState === 'detached' ? env.queryAll(args.selector).length : visibleMatches(args.selector, env);
+      selectorHolds = selectorState === 'detached' || selectorState === 'hidden' ? count === 0 : count > 0;
+    }
+    return { holds: (textOk ?? true) && (selectorHolds ?? true), text: textOk, count };
   };
-  const describe = (state: { text?: boolean; visible?: number }): string => {
+  const describe = (state: { text?: boolean; count?: number }): string => {
     const parts: string[] = [];
     if (args.text !== undefined) {
       parts.push(`text ${quote(args.text)} ${args.gone ? 'still present' : 'not found'}`);
     }
     if (args.selector !== undefined) {
-      parts.push(`selector ${quote(args.selector)}: ${state.visible ?? 0} visible matches`);
+      const counted = selectorState === 'attached' || selectorState === 'detached' ? 'matches' : 'visible matches';
+      const named = args.state === undefined ? '' : ` (state ${args.state})`;
+      parts.push(`selector ${quote(args.selector)}${named}: ${state.count ?? 0} ${counted}`);
     }
     return parts.join(', ');
   };

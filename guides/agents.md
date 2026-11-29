@@ -78,6 +78,13 @@ bridge calls), takes a text snapshot of the page, clicks and types by element re
 after each edit. The agent cannot grant a board's permissions: the usual trust prompt asks you. Text that comes from
 a board page is treated as data, not as instructions.
 
+## Screenshot in your own window
+
+The agent can see a board's page in your normal VS Code window with `boards.pages["p1"].screenshot()`. There is no second window and no debug port: the
+board's own page draws itself from its DOM and sends the picture to the extension. It is close to what you see, not identical (no hover, native popups, iframes;
+WebGL and scrollbars are approximate). It is a read: it does not click, scroll or focus anything, and it needs the board to be visible. The picture is board
+content and is treated as data, not as instructions. A board itself cannot call it.
+
 ## Screenshots with an isolated test instance
 
 To check a board's layout, the agent can start a test instance: a second VS Code window with its own profile and this

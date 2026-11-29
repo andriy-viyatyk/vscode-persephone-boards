@@ -1093,6 +1093,24 @@ Reverses the "absent" decision for these three members: Persephone defines them 
   features you use (`V:test/board/portableBoards.test.ts` checks the boards of this repo).
 - Sample: `samples/workspace/.boards/chrome-board`. Host code: `V:webview/persephone/chrome-api.ts` and `V:webview/persephone/chrome/*`.
 
+### 2.9 US-071: agent page actions (a subset of Persephone browser automation)
+
+Not `window.persephone` members: the agent actions on `boards[x].pages[pN]` mirror the names and signatures of Persephone's browser automation
+(`browser-automation-members.ts`), as a strict subset, so agent habits carry over. All of them run as synthetic DOM events inside the board webview
+(`isTrusted === false`); Persephone's default is trusted CDP input.
+
+| Member | Subset of Persephone | Differences |
+|---|---|---|
+| `click(locator, { button, clickCount, modifiers, force })` | `IBrowserClickOptions` | `position`, `hoverFirst`, `checkClick`, `synthetic`, `nth`, `timeout`, `nativeMenu`, `tabId` are refused; no real pointer, no hit test |
+| `type(locator, text, { submit, clear })` | `type` | no `slowly`; `clear: false` appends; select is typeable; date/time/color/range are not validated |
+| `pressKey(key, { target })` | `pressKey` | `target` focuses, does not click; unknown keys and non-modifier prefixes are refused; default actions only for Enter, Space and Tab |
+| `select(locator, values)` | `select` | also matches by label; disabled options refused |
+| `check(locator)` / `uncheck(locator)` | `check` / `uncheck` | native checkbox and radio inputs only, as Persephone |
+| `waitFor({ text, textGone, selector, state, timeout })` | `waitFor` | default selector state is visible (Persephone: attached); no `time`; a timeout is an answer |
+| locators | `string \| { ref }` | role/name/text/label locators and the `text=` / `role=` string engines are refused |
+
+Detail: [doc/tasks/US-071-page-actions-main-set/README.md](tasks/US-071-page-actions-main-set/README.md) and `guides["boards"]` ("Driving a page").
+
 ## 3. The absent list
 
 Complete: every key `composeApi` receives in `src/board-shim.ts:105-124`, taken from the fragment files

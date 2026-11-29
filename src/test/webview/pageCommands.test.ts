@@ -13,9 +13,9 @@ async function code(promise: unknown): Promise<string | undefined> {
 }
 
 suite('pageCommands', () => {
-  test('the handler map has exactly the five commands', () => {
+  test('the handler map has exactly the ten commands', () => {
     const { env } = setup();
-    assert.deepStrictEqual(Object.keys(createPageCommands(env).handlers).sort(), ['click', 'eval', 'snapshot', 'type', 'waitFor']);
+    assert.deepStrictEqual(Object.keys(createPageCommands(env).handlers).sort(), ['check', 'click', 'eval', 'pressKey', 'screenshot', 'select', 'snapshot', 'type', 'uncheck', 'waitFor']);
   });
 
   test('arguments are validated with invalid-params', async () => {
@@ -26,6 +26,12 @@ suite('pageCommands', () => {
     assert.strictEqual(await code(Promise.resolve().then(() => handlers.waitFor({}))), 'invalid-params');
     assert.strictEqual(await code(Promise.resolve().then(() => handlers.eval({ code: 5 }))), 'invalid-params');
     assert.strictEqual(await code(Promise.resolve().then(() => handlers.snapshot({ maxDepth: 'x' }))), 'invalid-params');
+    assert.strictEqual(await code(Promise.resolve().then(() => handlers.click({ target: 'x', button: 'back' }))), 'invalid-params');
+    assert.strictEqual(await code(Promise.resolve().then(() => handlers.pressKey({}))), 'invalid-params');
+    assert.strictEqual(await code(Promise.resolve().then(() => handlers.pressKey({ key: 'Entr' }))), 'invalid-params');
+    assert.strictEqual(await code(Promise.resolve().then(() => handlers.select({ target: 'x' }))), 'invalid-params');
+    assert.strictEqual(await code(Promise.resolve().then(() => handlers.check({}))), 'invalid-params');
+    assert.strictEqual(await code(Promise.resolve().then(() => handlers.uncheck({}))), 'invalid-params');
   });
 
   test('snapshot and click share one RefTable', async () => {

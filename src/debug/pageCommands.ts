@@ -4,26 +4,34 @@ import { DEFAULT_REQUEST_TIMEOUT_MS, DebugRequestError } from './debugRequests';
 import {
   HOST_TIMEOUT_MARGIN_MS,
   PageCommandError,
+  parseCheckArgs,
+  parseClickArgs,
   parseEvalArgs,
+  parsePressKeyArgs,
+  parseSelectArgs,
   parseSnapshotArgs,
-  parseTargetArgs,
   parseTypeArgs,
   parseWaitForArgs,
+  type CheckResult,
+  type ClickArgs,
   type ClickResult,
   type EvalResult,
+  type PressKeyResult,
+  type SelectResult,
   type SnapshotArgs,
   type SnapshotResult,
   type TypeResult,
   type WaitForArgs,
   type WaitForResult,
 } from './pageCommandProtocol';
+import { parseKeyChord } from './pageKeyTable';
 
 /** The part of `LivePage` used here. */
 export interface PageRequester {
   request(command: string, args?: unknown, timeoutMs?: number): Promise<unknown>;
 }
 
-async function call(page: PageRequester, command: string, args: unknown, timeoutMs: number): Promise<Record<string, unknown>> {
+export async function call(page: PageRequester, command: string, args: unknown, timeoutMs: number): Promise<Record<string, unknown>> {
   let answer: unknown;
   try {
     answer = await page.request(command, args, timeoutMs);
@@ -67,10 +75,47 @@ export async function snapshotPage(page: PageRequester, args: SnapshotArgs = {})
   };
 }
 
-export async function clickInPage(page: PageRequester, target: string): Promise<ClickResult> {
-  const parsed = parseTargetArgs({ target });
+export async function clickInPage(page: PageRequester, target: string, options: Omit<ClickArgs, 'target'> = {}): Promise<ClickResult> {
+  const parsed = parseClickArgs({ target, ...options });
   const answer = await call(page, 'click', parsed, DEFAULT_REQUEST_TIMEOUT_MS);
   return { ok: true, target: expectString(answer, 'target'), ...(typeof answer.matches === 'number' ? { matches: answer.matches } : {}) };
+}
+
+export async function pressKeyInPage(page: PageRequester, key: string, options: { target?: string } = {}): Promise<PressKeyResult> {
+  const parsed = parsePressKeyArgs({ key, ...options });
+  parseKeyChord(parsed.key); // an unknown key or modifier fails here, before anything is sent
+  const answer = await call(page, 'pressKey', parsed, DEFAULT_REQUEST_TIMEOUT_MS);
+  return {
+    ok: true,
+    key: typeof answer.key === 'string' ? answer.key : parsed.key,
+    target: expectString(answer, 'target'),
+    ...(typeof answer.matches === 'number' ? { matches: answer.matches } : {}),
+    ...(typeof answer.focused === 'string' || answer.focused === null ? { focused: answer.focused } : {}),
+  };
+}
+
+export async function selectInPage(page: PageRequester, target: string, values: string | string[]): Promise<SelectResult> {
+  const parsed = parseSelectArgs({ target, values });
+  const answer = await call(page, 'select', parsed, DEFAULT_REQUEST_TIMEOUT_MS);
+  return {
+    ok: true,
+    target: expectString(answer, 'target'),
+    ...(typeof answer.matches === 'number' ? { matches: answer.matches } : {}),
+    selected: Array.isArray(answer.selected) ? answer.selected.filter((value): value is string => typeof value === 'string') : [],
+  };
+}
+
+export async function checkInPage(page: PageRequester, target: string, desired: boolean): Promise<CheckResult> {
+  const command = desired ? 'check' : 'uncheck';
+  const parsed = parseCheckArgs({ target }, command);
+  const answer = await call(page, command, parsed, DEFAULT_REQUEST_TIMEOUT_MS);
+  return {
+    ok: true,
+    target: expectString(answer, 'target'),
+    ...(typeof answer.matches === 'number' ? { matches: answer.matches } : {}),
+    checked: answer.checked === true,
+    changed: answer.changed === true,
+  };
 }
 
 export async function typeInPage(

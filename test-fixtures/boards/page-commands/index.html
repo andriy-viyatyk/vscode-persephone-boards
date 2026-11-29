@@ -60,9 +60,32 @@ document.querySelector = function (selector) { if (fromBootstrap()) { window.__u
 <input type="hidden" id="hid" value="hidden-input">
 <iframe srcdoc="<p>frame text</p>" title="inner"></iframe>
 <div id="section">Section</div>
+<div id="mouse" tabindex="0" style="padding:4px;border:1px solid">Mouse area</div>
+<p>Mouse log: <span id="mlog"></span></p>
+<input id="keys" type="text" aria-label="Keys">
+<p>Key log: <span id="klog"></span></p>
+<select id="multi" multiple aria-label="Multi"><option value="1">One</option><option value="2">Two</option><option value="3">Three</option></select>
+<p>Multi: <span id="multivalue"></span></p>
+<input id="fancy" type="checkbox" style="display:none"><label for="fancy" id="fancylabel">Fancy toggle</label>
+<p id="soon">Soon gone</p>
 <script>
 var events = [];
 function note(text) { events.push(text); document.getElementById('events').textContent = events.join(','); }
+var mouseLog = [];
+['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'auxclick'].forEach(function (type) {
+  document.getElementById('mouse').addEventListener(type, function (event) {
+    mouseLog.push(type + ':' + event.button + ':' + event.detail + ':' + event.ctrlKey);
+  });
+});
+var keyLog = [];
+['keydown', 'keypress', 'keyup'].forEach(function (type) {
+  document.getElementById('keys').addEventListener(type, function (event) {
+    keyLog.push(type + ':' + event.key + ':' + event.code + ':' + event.keyCode + ':' + event.ctrlKey);
+  });
+});
+document.getElementById('multi').addEventListener('change', function (event) {
+  document.getElementById('multivalue').textContent = Array.prototype.map.call(event.target.selectedOptions, function (option) { return option.value; }).join(',');
+});
 var count = 0;
 document.getElementById('inc').addEventListener('click', function () {
   count++;

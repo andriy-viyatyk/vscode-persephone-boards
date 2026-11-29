@@ -3,6 +3,27 @@ import type { AssociateOutcome, BoardRecord, BoardReloadOutcome, BoardsPort, Cre
 import type { IAiVisible } from '../../agent/aiVisionLoader';
 import type { ConsoleEntry, ConsoleQuery, ConsoleRead, PageRecord, PageReloadOutcome, PagesPort } from '../../agent/nodes/pagesNode';
 import { TEMPLATES } from '../../agent/boardTemplates';
+import type { ShotAnswer, ShotArgs } from '../../debug/pageShotProtocol';
+
+/** A real 1x1 PNG. */
+export const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+export function shotAnswer(extra: Partial<ShotAnswer> = {}): ShotAnswer {
+  return {
+    bytes: new Uint8Array(Buffer.from(TINY_PNG_BASE64, 'base64')),
+    mimeType: 'image/png',
+    width: 1,
+    height: 1,
+    scale: 1,
+    cssSize: { width: 800, height: 600 },
+    devicePixelRatio: 1,
+    format: 'png',
+    captured: 'viewport',
+    region: { x: 0, y: 0, width: 800, height: 600 },
+    notes: [],
+    ...extra,
+  };
+}
 
 export function boardRecord(ref: string, extra: Partial<BoardRecord> = {}): BoardRecord {
   return {
@@ -134,10 +155,17 @@ export class FakePagesPort implements PagesPort {
     return value;
   };
   snapshot = (id: string, args: object) => this.command('snapshot', [id, args], { text: '- button "Go" [ref=e1]', refs: 1, truncated: false, title: 'T' });
-  click = (id: string, target: string) => this.command('click', [id, target], { ok: true as const, target: 'button "Go"', matches: 1 });
+  click = (id: string, target: string, options?: object) =>
+    this.command('click', options === undefined ? [id, target] : [id, target, options], { ok: true as const, target: 'button "Go"', matches: 1 });
+  pressKey = (id: string, key: string, options: object) => this.command('pressKey', [id, key, options], { ok: true as const, key, target: 'textbox "Name"', focused: undefined as string | null | undefined });
+  select = (id: string, target: string, values: string[]) => this.command('select', [id, target, values], { ok: true as const, target: 'combobox "Color"', selected: values });
+  check = (id: string, target: string) => this.command('check', [id, target], { ok: true as const, target: 'checkbox "Agree"', checked: true, changed: true });
+  uncheck = (id: string, target: string) => this.command('uncheck', [id, target], { ok: true as const, target: 'checkbox "Agree"', checked: false, changed: true });
   type = (id: string, target: string, text: string, options: object) => this.command('type', [id, target, text, options], { ok: true as const, target: 'textbox "Name"', valueLength: text.length });
   waitFor = (id: string, args: object) => this.command('waitFor', [id, args], { ok: true as const, elapsedMs: 12 });
   eval = (id: string, code: string, options: object) => this.command('eval', [id, code, options], { type: 'number', text: '42', truncated: false });
+  shot: ShotAnswer = shotAnswer();
+  screenshot = (id: string, args: ShotArgs) => this.command('screenshot', [id, args], this.shot);
   reload = async (id: string) => {
     this.calls.push({ method: 'reload', args: [id] });
     return this.reloadResult;

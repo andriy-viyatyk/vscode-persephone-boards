@@ -50,7 +50,7 @@ board, opens it, sees it, fixes it", and that needs the board host and the `call
 | Board bridge | `postMessage` RPC webview ⇄ extension host, exposed to the page as `window.persephone` | All privileged work (fs, process, network) runs in the host, gated by manifest permissions |
 | Agent endpoint (VS Code chat) | Language model tool: `languageModelTools` + `vscode.lm.registerTool` | The extension asks nothing per call (US-068); any approval VS Code or the chat client adds for extension tools is theirs; VS Code chat needs Copilot |
 | VS Code surface | `commands.getCommands/executeCommand`, `workspace.getConfiguration().update`, `window.tabGroups`, terminals, tasks, debug, `languages.getDiagnostics`, extensions | **No access to the workbench DOM** — an extension cannot read, click or screenshot VS Code's own UI |
-| Board DOM/console/input | Own debug channel injected by the board bootstrap (we own the webview HTML) | Covers inspect / click / type / eval / errors / reload, no CDP |
+| Board DOM/console/input | Own debug channel injected by the board bootstrap (we own the webview HTML) | Covers inspect / click / type / pressKey / select / check / eval / errors / reload (the actions subset Persephone browser automation, US-071), no CDP |
 | Pixel screenshots | CDP on a VS Code started with `--remote-debugging-port` | See "Isolated test instance" |
 
 ### Isolated test instance (the vision workaround)
@@ -80,7 +80,7 @@ code --user-data-dir <scratch>/profile --extensions-dir <scratch>/ext \
 | `BoardHost` | Opens a board in a `WebviewPanel` / `WebviewView` / custom editor; owns the webview bootstrap |
 | `BoardBridge` | `postMessage` RPC; implements the board API (own global, versioned); enforces manifest `permissions` |
 | `FileAssociations` | Maps manifest `fileMasks` to `workbench.editorAssociations`; resolves which board opens a file |
-| `BoardDebugChannel` | Console/errors, DOM snapshot, click/type/eval, reload — for the agent |
+| `BoardDebugChannel` | Console/errors, DOM snapshot, click/type/pressKey/select/check/eval, reload — for the agent |
 | `PageApp` | One page's exposed model (`persephone.aiVision.expose`): validated registration, requests to it over the debug channel, notify limiter; mounted at `pages["pN"].app` |
 | `ChatTool` | VS Code language model tool `call` for VS Code's agent chat (no server) |
 | `McpWindowServer` | Per-window MCP server (localhost HTTP, token, registry file) over the same `CallTree`; off by default (`src/mcp/`) |
@@ -154,7 +154,7 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 ### Phase 5 — Agent board workflow
 **Done:** [EPIC-006](epics/EPIC-006.md) (the `boards` area, a debug channel into live board pages, page commands, board guides), completed 2026-11-28.
 - `boards` node: create from template, open, reload, associate file type, read console/errors,
-  DOM snapshot, click/type/eval via `BoardDebugChannel`.
+  DOM snapshot, click/type/pressKey/select/check/eval via `BoardDebugChannel`.
 - Agent-facing guides (how to write a board for VS Code).
 - **Exit:** an agent builds a new board from a prompt and debugs it to working without vision.
 

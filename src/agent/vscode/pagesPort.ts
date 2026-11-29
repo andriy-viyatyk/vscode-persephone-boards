@@ -4,8 +4,9 @@ import type { DebugLevel } from '../../debug/debugProtocol';
 import type { HostEntryKind } from '../../debug/debugBuffer';
 import type { LivePage } from '../../debug/livePage';
 import type { PageRegistry } from '../../debug/pageRegistry';
-import { clickInPage, evalInPage, snapshotPage, typeInPage, waitForInPage } from '../../debug/pageCommands';
+import { checkInPage, clickInPage, evalInPage, pressKeyInPage, selectInPage, snapshotPage, typeInPage, waitForInPage } from '../../debug/pageCommands';
 import type { ConsoleRead, PageRecord, PagesPort } from '../nodes/pagesNode';
+import { createPageShotPort } from './pageShotPort';
 import type { PageReloader } from './pageReloader';
 import { workspacePathOf } from './targetResolver';
 
@@ -84,10 +85,15 @@ export function createVsCodePagesPort(deps: VsCodePagesPortDeps): PagesPort {
       };
     },
     snapshot: (id, args) => snapshotPage(page(id), args),
-    click: (id, target) => clickInPage(page(id), target),
+    click: (id, target, options) => clickInPage(page(id), target, options),
     type: (id, target, text, options) => typeInPage(page(id), target, text, options),
+    pressKey: (id, key, options) => pressKeyInPage(page(id), key, options),
+    select: (id, target, values) => selectInPage(page(id), target, values),
+    check: (id, target) => checkInPage(page(id), target, true),
+    uncheck: (id, target) => checkInPage(page(id), target, false),
     waitFor: (id, args) => waitForInPage(page(id), args),
     eval: (id, code, options) => evalInPage(page(id), code, options),
+    screenshot: createPageShotPort(pages),
     reload: (id) => deps.reloader.reloadPage(id),
     app: (id) => pages.get(id)?.app.proxy,
     frameOf: (id) => {

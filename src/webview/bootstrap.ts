@@ -3,6 +3,7 @@ import { vscodeApi } from './vscodeApi';
 import { BridgeClient } from './bridgeClient';
 import { createAppChannel } from './appChannel';
 import { installDebugPage, type InstalledDebugPage } from './debugPage';
+import { bootstrapUrl } from './bootstrapUrl';
 import { createPageCommands } from './pageCommands';
 import { createPageDomEnv } from './pageDomEnv';
 import { installPersephone } from './persephone/installPersephone';
@@ -50,7 +51,7 @@ function installDebug(): InstalledDebugPage | undefined {
     // Page commands (US-028) share the debug channel; a failure here must not stop capture either.
     let commands: ReturnType<typeof createPageCommands> | undefined;
     try {
-      commands = createPageCommands(createPageDomEnv());
+      commands = createPageCommands(createPageDomEnv(), { bootstrapUrl });
     } catch {
       commands = undefined;
     }

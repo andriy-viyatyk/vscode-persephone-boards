@@ -98,3 +98,68 @@ suite('pageWait', () => {
     assert.strictEqual(parseWaitForArgs({ text: 'x' }).timeoutMs, 5000);
   });
 });
+
+suite('pageWait: state', () => {
+  test('attached: any match counts, even a hidden one; detached: no match at all', async () => {
+    const hidden = el('div', { id: 'h', hidden: '' });
+    const { env } = setup(hidden);
+    assert.deepStrictEqual(await wait(env, { selector: '#h', state: 'attached' }).promise, { ok: true, elapsedMs: 0 });
+    const gone = wait(env, { selector: '#h', state: 'detached' });
+    assert.strictEqual(env.observers.size, 1);
+    env.body.childNodes.length = 0;
+    env.mutate();
+    assert.deepStrictEqual(await gone.promise, { ok: true, elapsedMs: 0 });
+    assert.deepStrictEqual(await wait(env, { selector: '#h', state: 'detached' }).promise, { ok: true, elapsedMs: 0 });
+  });
+
+  test('visible: needs a visible match, on mutation', async () => {
+    const box = el('div', { id: 'v', hidden: '' });
+    const { env } = setup(box);
+    const handle = wait(env, { selector: '#v', state: 'visible' });
+    assert.strictEqual(env.observers.size, 1);
+    delete box.attrs.hidden;
+    env.mutate();
+    assert.deepStrictEqual(await handle.promise, { ok: true, elapsedMs: 0 });
+  });
+
+  test('hidden: no match, or no visible match, holds at once; a visible one waits', async () => {
+    const box = el('div', { id: 'v' });
+    const { env } = setup(box);
+    assert.deepStrictEqual(await wait(env, { selector: '#missing', state: 'hidden' }).promise, { ok: true, elapsedMs: 0 });
+    const handle = wait(env, { selector: '#v', state: 'hidden' });
+    assert.strictEqual(env.observers.size, 1);
+    box.attrs.hidden = '';
+    env.mutate();
+    assert.deepStrictEqual(await handle.promise, { ok: true, elapsedMs: 0 });
+  });
+
+  test('state with text: both must hold', async () => {
+    const box = el('div', { id: 'v' });
+    const { env } = setup(box);
+    const handle = wait(env, { selector: '#v', state: 'visible', text: 'ready' });
+    env.mutate();
+    env.visibleText = 'ready';
+    env.mutate();
+    assert.deepStrictEqual(await handle.promise, { ok: true, elapsedMs: 0 });
+  });
+
+  test('the timeout message names the state; without state it is unchanged', async () => {
+    const { env } = setup(el('div', { id: 'v' }));
+    const detached = wait(env, { selector: '#v', state: 'detached', timeoutMs: 300 });
+    env.timers.advance(300);
+    assert.strictEqual(await outcome(detached.promise), 'timeout: selector "#v" (state detached): 1 matches after 300 ms');
+    const hidden = wait(env, { selector: '#v', state: 'hidden', timeoutMs: 300 });
+    env.timers.advance(300);
+    assert.strictEqual(await outcome(hidden.promise), 'timeout: selector "#v" (state hidden): 1 visible matches after 300 ms');
+  });
+
+  test('textGone and timeout spellings behave like gone and timeoutMs; a state with a missing selector is refused', async () => {
+    const { env } = setup();
+    env.visibleText = 'Saving';
+    const handle = wait(env, { textGone: 'Saving', timeout: 400 });
+    env.visibleText = '';
+    env.mutate();
+    assert.deepStrictEqual(await handle.promise, { ok: true, elapsedMs: 0 });
+    assert.throws(() => wait(env, { text: 'x', state: 'hidden' }), (error: unknown) => error instanceof PageCommandError && error.code === 'invalid-params');
+  });
+});
