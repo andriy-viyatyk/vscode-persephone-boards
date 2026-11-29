@@ -2,12 +2,15 @@
 // captures every prototype method it needs when the bootstrap runs, before any board script can replace them.
 // Proved by the integration test, not by unit tests.
 import type { EventInit, PageEnv, PageNode, PageRect, PageStyle } from './pageDom';
+import { getChromeRoots } from './persephone/chrome/chromeRegistry';
 
 export function createPageDomEnv(): PageEnv {
   const doc = document;
   const win = window;
   const documentQuery = Document.prototype.querySelector;
   const documentQueryAll = Document.prototype.querySelectorAll;
+  const elementQuery = Element.prototype.querySelector;
+  const elementQueryAll = Element.prototype.querySelectorAll;
   const getElementById = Document.prototype.getElementById;
   const createElement = Document.prototype.createElement;
   const appendChild = Node.prototype.appendChild;
@@ -42,6 +45,7 @@ export function createPageDomEnv(): PageEnv {
 
   return {
     documentBody: () => asNode(doc.body),
+    chromeRoots: () => getChromeRoots(),
     title: () => doc.title,
     getStyle: (node): PageStyle => {
       const style = computed(asElement(node));
@@ -53,14 +57,39 @@ export function createPageDomEnv(): PageEnv {
     },
     getVisibleText: () => {
       const body = doc.body;
-      if (!body) {
-        return '';
+      const parts: string[] = [];
+      if (body) {
+        const text = bodyInnerText?.call(body) as string | undefined;
+        parts.push(text ?? body.textContent ?? '');
       }
-      const text = bodyInnerText?.call(body) as string | undefined;
-      return text ?? body.textContent ?? '';
+      // The chrome sits in a shadow root: its text (the status text, control labels) is part of what the page shows.
+      for (const root of getChromeRoots()) {
+        const text = bodyInnerText?.call(asElement(root)) as string | undefined;
+        parts.push(text ?? root.textContent ?? '');
+      }
+      return parts.join('\n');
     },
-    querySelector: (selector) => asNode(documentQuery.call(doc, selector)),
-    queryAll: (selector) => slice.call(documentQueryAll.call(doc, selector)) as unknown as PageNode[],
+    // The document first, then the chrome roots: a board's own match wins, and a ref-less click can still reach `board-toolbar-control-<id>`.
+    querySelector: (selector) => {
+      const found = documentQuery.call(doc, selector);
+      if (found) {
+        return asNode(found);
+      }
+      for (const root of getChromeRoots()) {
+        const inChrome = elementQuery.call(asElement(root), selector);
+        if (inChrome) {
+          return asNode(inChrome);
+        }
+      }
+      return null;
+    },
+    queryAll: (selector) => {
+      const found = slice.call(documentQueryAll.call(doc, selector)) as unknown as PageNode[];
+      for (const root of getChromeRoots()) {
+        found.push(...(slice.call(elementQueryAll.call(asElement(root), selector)) as unknown as PageNode[]));
+      }
+      return found;
+    },
     getById: (id) => asNode(getElementById.call(doc, id)),
     focus: (node) => {
       try {
@@ -112,8 +141,25 @@ export function createPageDomEnv(): PageEnv {
     },
     requestSubmit: (form) => requestSubmitOf.call(asElement(form) as HTMLFormElement),
     observe: (callback) => {
-      const observer = new NativeMutationObserver(() => callback());
-      observer.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+      const observeOptions = { subtree: true, childList: true, attributes: true, characterData: true };
+      const watched = new Set<Node>();
+      // The document observer does not cross the chrome's shadow root, so each chrome root is observed too (a root that appears later is
+      // picked up on the next mutation of the document, and the 100 ms tick of `waitFor` covers the rest).
+      const watchChrome = (): void => {
+        for (const root of getChromeRoots()) {
+          const element = asElement(root);
+          if (!watched.has(element)) {
+            watched.add(element);
+            observer.observe(element, observeOptions);
+          }
+        }
+      };
+      const observer = new NativeMutationObserver(() => {
+        watchChrome();
+        callback();
+      });
+      observer.observe(doc, observeOptions);
+      watchChrome();
       return () => observer.disconnect();
     },
     injectScript: (code) => {

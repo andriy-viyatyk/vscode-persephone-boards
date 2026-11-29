@@ -73,7 +73,7 @@
     await P.storage.set('plain', { a: [1, null] });
     report.storage = { value: await P.storage.get('plain'), keys: await P.storage.keys() };
     try { await P.storage.set('nan', NaN); } catch (error) { report.storageBad = error.message; }
-    report.absent = ['state', 'themes', 'service', 'onSaveRequest', 'onDiscardRequest', 'toolbar', 'setBoardBusy', 'tor'].map((name) => typeof P[name]);
+    report.absent = ['state', 'themes', 'service', 'onSaveRequest', 'onDiscardRequest', 'navigation', 'setBoardBusy', 'tor'].map((name) => typeof P[name]);
     report.varShow = typeof P.var.show;
     report.writeImage = typeof P.clipboard.writeImage;
   } catch (error) {

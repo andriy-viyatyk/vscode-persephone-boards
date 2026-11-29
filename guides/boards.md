@@ -13,7 +13,7 @@ boards, dev-tool boards that run scripts or shell commands. They are:
 
 **A board runs in Persephone unchanged.** The page API is `window.persephone`, a strict subset of Persephone's board API
 (same names, signatures and error texts), and styling uses Persephone's `--p-*` theme variables, so the same folder works in
-both hosts. Persephone-only members (its browser, content providers, capabilities, toolbar and status bar) are
+both hosts. Persephone-only members (its browser, content providers, capabilities, secondary views) are
 absent here: they are `undefined`, and a board that wants one feature-detects it with `persephone.x?.()`. Persephone-only
 manifest keys are parsed and ignored with a warning. The full list of members, the absent list and the VS Code differences
 are in the agent guide `guides["boards-api"]` and in [doc/persephone-subset.md](../doc/persephone-subset.md). Boards from the
@@ -158,7 +158,28 @@ opens Persephone's variable editor, `executeNode` runs on Persephone's Node, `ge
 VS Code limits (file size, job counts, fetch caps, notification flood cap) do not apply. A board stays portable as long as it
 sticks to the rules in `guides["boards"]`: relative URLs, no remote resources, no Web Workers or frames, no
 `alert`/`confirm`/`prompt`, `--p-*` styling, `?.` for members on the absent list, and a `minBridgeVersion` that matches the members
-it uses. A board that needs something Persephone-only (its browser, toolbar, capabilities) says so in its description.
+it uses. A board that needs something Persephone-only (its browser, secondary views, capabilities) says so in its description.
+
+### Toolbar and footer
+
+`persephone.toolbar` (`set`, `update`, `setText`, `onAction`), `persephone.statusBar` (`set`, `update`, `onAction`) and
+`persephone.setStatusText` work with Persephone's names, validation, caps (8 controls, 8 status items) and warnings, so a board
+that declares them at top level runs unchanged. The bars are drawn inside the board's own page, and only while they have something to
+show: the toolbar needs a visible control or non-empty `setText()` text, the footer a non-hidden item or non-empty `setStatusText()` text.
+A board that never uses them has no chrome and no layout change (the sample `chrome-board` shows every control type).
+
+- **Layout.** Declared chrome takes the top 30px and the bottom 30px of the window, reserved with padding on `<html>`. Size the layout
+  with `html, body { height: 100% }` plus flex or grid (works in both hosts). Do not use `vh` / `min-height: 100vh`,
+  `position: fixed; inset: 0`, absolute positioning against the viewport, or sticky / fixed headers at `top: 0`: they collide with the bars
+  here (in Persephone the board is already below its bar, so they work there). Keep `html` padding at zero, without `!important`.
+- **Differences from Persephone.** The **...** button appears only while a `placement: "board-menu"` menu has items and lists only the board's
+  items (no Reload, Open log or Properties); there are no Explorer, history or editor-switch buttons and no text-slot tooltip; `select` is a native
+  `<select>`; the chrome is isolated from board CSS and from `querySelectorAll`; plain keys typed in the toolbar do not reach board hotkey
+  handlers.
+- **Versions.** The base is at the 1.30.0 floor; a text `button` / `menu` `label` and `placement: "board-menu"` need 1.35.0,
+  `placement: "start"` and `input` 1.38.0, status-bar `variant: "chip"` 1.42.0, `breadcrumb` 1.49.0. Declare the highest of the features you use.
+- **Agents** reach controls through the page tools by `data-name`: `board-toolbar-control-<id>`, `board-toolbar-more`, menu rows
+  `board-control-<controlId>-<itemId>`, `board-status-bar-item-<id>`.
 
 ---
 

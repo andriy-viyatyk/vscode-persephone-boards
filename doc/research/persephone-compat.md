@@ -41,8 +41,8 @@ Persephone's own guides already advise.
 | `openContent({language, content})` | untitled document | full |
 | `notify(message, type)` | `showInformationMessage`/`Warning`/`Error` | full |
 | `setWorking`, `setBoardBusy`/`getBoardBusy` | no-op / process-keepalive flag | partial |
-| `statusBar.*`, `setStatusText` | VS Code status bar items while the board is active | possible, later |
-| `toolbar.*` | could render a thin toolbar inside the webview | possible, later |
+| `statusBar.*`, `setStatusText` | a footer drawn inside the board's webview while it has something to show | full (US-059); see `doc/persephone-subset.md` 2.8 |
+| `toolbar.*` | a toolbar drawn inside the board's webview while it has something to show | full (US-059); see `doc/persephone-subset.md` 2.8 |
 | `alert/confirm/prompt` overrides | not possible (synchronous) | absent |
 | `aiVision.expose/createElements` | bundle `ai-vision/remote` into the page; the page posts the shape, and the host mounts it as `boards.pages["pN"].app` in our `call` tree and forwards calls | full (EPIC-008 US-043) |
 | `call` (appScripting), `themes.*`, services, capabilities, `content.open`, `host.streamUrl`, `source.*`, `icons`, `openTree`, `navigation`, secondary views, `setWorkingFolder`, `getFolderPath` | Persephone-only | absent |

@@ -7,6 +7,7 @@ import { PERSEPHONE_BOOT_ID, fallbackPersephoneBoot, parsePersephoneBoot, type P
 import type { ThemeKind } from '../../bridge/protocol';
 import type { BridgeClient } from '../bridgeClient';
 import { themeKindFromClasses } from '../themeKind';
+import { createDomChromePort } from './chrome/chromeHost';
 import { createPersephoneApi } from './composePersephone';
 import { createHandshake } from './handshake';
 import { installLinkRouting } from './linkClickDom';
@@ -50,6 +51,8 @@ export function installPersephone(client: BridgeClient, state: WebviewPageState,
         readBlob: (blob) => (blob as Blob).arrayBuffer(),
       },
       log: console,
+      // Lazy: no DOM is touched until a board calls toolbar / statusBar / setStatusText with something to show.
+      chrome: createDomChromePort({ warn: (message) => console.warn(message), error: (...args) => console.error(...args) }),
       // The real ESM library (bundled by esbuild); `ai-vision-api.ts` only sees the structural `AiVisionPageLib`.
       aiVision: { lib: { AI_VISION_SCHEMA_VERSION, expose, createElements, highlightElement }, channel: appChannel },
     });

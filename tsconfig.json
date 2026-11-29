@@ -29,6 +29,11 @@
     "src/webview/persephone/themeDom.ts",
     "src/webview/persephone/pageStateDom.ts",
     "src/webview/persephone/installPersephone.ts",
-    "src/webview/persephone/linkClickDom.ts"
+    "src/webview/persephone/linkClickDom.ts",
+    "src/webview/persephone/chrome/chromeHost.ts",
+    "src/webview/persephone/chrome/toolbarView.ts",
+    "src/webview/persephone/chrome/statusBarView.ts",
+    "src/webview/persephone/chrome/menuPopup.ts",
+    "src/webview/persephone/chrome/chromeIcons.ts"
   ]
 }

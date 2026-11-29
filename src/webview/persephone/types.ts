@@ -3,6 +3,7 @@
 // entry in `FRAGMENTS` (`composePersephone.ts`); each top-level key has exactly one owning fragment.
 import type { PersephoneBoot } from '../../bridge/persephoneBoot';
 import type { BridgeClient } from '../bridgeClient';
+import type { ChromeSnapshot } from './chrome/chromeState';
 import type { FetchDom } from './fetchWire';
 
 /** The concrete colours of one theme revision. */
@@ -38,6 +39,20 @@ export interface HandshakeInfo {
   visible: boolean;
 }
 
+/** What the user did in the board's toolbar or footer; the fragment validates it before a board callback sees it. */
+export interface ChromeActionSinks {
+  toolbar(action: { id: unknown; type: unknown; value?: unknown }): void;
+  statusBar(action: { id: unknown }): void;
+}
+
+/** The DOM end of toolbar, statusBar and setStatusText: touches no DOM until the first snapshot that needs a bar. */
+export interface ChromePort {
+  /** Shows, updates or removes the bars to match the snapshot (called synchronously after every catalog change). */
+  render(snapshot: ChromeSnapshot): void;
+  /** Where the bars report user actions (set once, at install). */
+  setActions(sinks: ChromeActionSinks): void;
+}
+
 export interface PersephoneDeps {
   client: BridgeClient;
   boot: PersephoneBoot;
@@ -47,6 +62,8 @@ export interface PersephoneDeps {
   whenHandshake(): Promise<HandshakeInfo>;
   /** The browser objects `persephone.fetch` needs (`Response`, `DOMException`, `Blob`); real in the page, fake in tests. */
   fetchDom: FetchDom;
+  /** The board toolbar and footer (US-059); real in the page, fake in tests. */
+  chrome: ChromePort;
   log: Pick<Console, 'error' | 'warn'>;
   /** The board-model channel and the ai-vision library (injected: the library is ESM-only, see `ai-vision-api.ts`). */
   aiVision: { lib: AiVisionPageLib; channel: AppChannel };

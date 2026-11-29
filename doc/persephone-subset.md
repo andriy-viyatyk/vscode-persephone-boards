@@ -68,8 +68,8 @@ sealed; we do not freeze it either.
   list. Moving the pin without that review would let a board declare `minBridgeVersion` for a member
   we silently lack. The pin is a statement "everything this version defines that we provide, we
   provide exactly".
-- **Absent members do not change the version.** A board that needs `persephone.toolbar` declares
-  `minBridgeVersion: "1.49.0"` (or whatever its guide says) and feature-detects (`persephone.toolbar?.set`).
+- **Absent members do not change the version.** A board that needs `persephone.setSecondaryViews` declares
+  `minBridgeVersion: "1.49.0"` (or whatever its guide says) and feature-detects (`persephone.setSecondaryViews?.(...)`).
   We pass the version gate (1.67.0 >= 1.49.0) and the member is `undefined`. This is the intended
   contract and is the same advice Persephone's own guides give
   (`guides/bridge.md:172-178`, `guides/bridge-versions.md:126`).
@@ -1008,6 +1008,61 @@ extension's, so a path is portable only when both hosts define it (below).
 - Sample: `samples/workspace/.boards/app-call-board`. Host code: `V:agent/boardCall.ts`, `V:agent/boardCallFilter.ts`, `V:agent/callResolve.ts`, `V:bridge/persephoneCallMethods.ts`,
   `V:webview/persephone/actions-api.ts`.
 
+### 2.8 US-059: `toolbar`, `statusBar`, `setStatusText`
+
+Reverses the "absent" decision for these three members: Persephone defines them (`shim/chrome-api.ts:47-64`), so providing them breaks no rule. Pinned bridge stays
+1.67.0, so everything Persephone defines for them up to 1.67.0 is provided. `persephone.view` stays in `core-api.ts` (always `"main"`).
+
+| Member | Behaviour (Persephone's names, signatures, coercions) |
+|---|---|
+| `toolbar.set(controls)` | replaces the control catalog; a non-array is `[]` silently |
+| `toolbar.update(partial)` | patches controls by `id`; a non-array is `[]` silently |
+| `toolbar.setText(text)` | the transient text slot; a non-string becomes `String(text ?? "")` |
+| `toolbar.onAction(cb)` | `cb({ id, type, value? })`; returns the unsubscribe; no replay; a `button` never carries a value; a throwing callback is logged as `persephone.toolbar.onAction callback error:` |
+| `statusBar.set(items)` / `update(id, patch)` / `onAction(cb)` | text and button items; `cb({ id })`; label `persephone.statusBar.onAction callback error:` |
+| `setStatusText(text)` | the legacy footer label; never throws |
+
+- **Validation, caps, warnings and patch semantics are Persephone's by construction**: `V:webview/persephone/chrome/boardChromeProtocol.ts` and `uiCatalog.ts` are verbatim copies of
+  `renderer/editors/board/chrome/board-chrome-protocol.ts` and `ipc/board-bridge/ui-catalog.ts` (a drift test compares them when `PERSEPHONE_SRC` points at Persephone's `src`).
+  8 controls and 8 status items at most; safe ids `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`; seven control types (`button`, `toggle`, `menu`, `select`, `segmented`, `input`, `breadcrumb`);
+  `placement: "start"` and `"board-menu"`; status-bar `variant: "chip"`, `align: "end"`, `hidden`, `tone` (`normal`, `muted`, `error`, `accent`); icons `{ name }`, `{ svg }`, `{ file }`.
+  Every warning goes to the board's debug log (`ui.log`) through the console capture. The catalog half is `chromeState.ts` (the warnings of `BoardFrameChrome`: an `update` for an unknown
+  control warns, `statusBar.update` before any `statusBar.set` is silent).
+- **Icons.** `{ name }` reads a copy of Persephone's 121-icon registry (`iconSet.ts`; a test compares the names when `PERSEPHONE_SRC` is set); an unknown name warns
+  `Ignored board toolbar icon for "<id>": Unknown toolbar icon "<name>".` and an icon button shows the `circle` fallback. `{ svg }` is sanitised with Persephone's rules (64 KiB,
+  `svg` root with a `viewBox`, element and attribute allow-lists, no `on*` / `style` / non-fragment links, concrete colours become `currentColor` unless `preserveColors`).
+  `{ file }` is board-root-relative only (no absolute path, no `..`), read page-side against the board folder: `.svg` is fetched and sanitised, other types become an `<img>`.
+- **Where it is drawn (VS Code differences).** Inside the board's own document, in an open shadow root of a `<persephone-board-chrome>` element under `<html>` (so board CSS,
+  `querySelectorAll` and `document.body.innerHTML = ""` cannot reach it), 30px toolbar on top and 30px footer at the bottom, `position: fixed`. **Persephone always has both bars (they
+  carry its own buttons); here a bar exists only while it has something to show**: the toolbar with at least one visible control (a `board-menu` menu counts only with items) or a
+  non-empty `setText()`, the footer with at least one non-hidden item or a non-empty `setStatusText()`. A board that never uses them has no element, no `<style>` and no layout change.
+  Calls render immediately (Persephone queues them until `load`; nothing observable differs).
+- **The layout rule.** While a bar is up, one `<style data-persephone-chrome>` sets `:root { box-sizing: border-box; padding-top: 30px; padding-bottom: 30px; scroll-padding-... }`
+  (only the visible side). Layouts that resolve against `html` (`html, body { height: 100% }` with flex or grid, `position: relative` bodies, normal flow) fit between the bars and keep
+  the native scroller. Layouts that do not collide with the bars: `vh` / `min-height: 100vh`, `position: fixed; inset: 0`, `position: absolute` against the viewport and
+  `position: sticky; top: 0` headers (in Persephone the board is already below its bar, so they work there). A board that sets `!important` padding on `html`, or `html.cls` /
+  inline-style padding, defeats the reservation. No `--p-*` inset variable is added (Persephone defines none).
+- **Not reproduced:** Persephone's own toolbar buttons (Explorer, history, editor switch) and the Reload / Open log / Board properties entries of its **...** menu; the **...** button
+  (`data-name="board-toolbar-more"`, icon `more-horiz`) appears only while a `board-menu` menu has items and lists only those items; the tooltip of the text slot (it is the board path in Persephone);
+  Persephone's own footer items (pipe, provider, encoding); the typeahead of the `select` control (a native `<select>` here: same `onAction` with the option value); the localised
+  "Clear" title of the input clear button (English only); the dark / light variants of the `persephone` icon (dark only).
+- **Colours.** Only `--p-*` variables. The `accent` status tone and the current breadcrumb part use `--p-link` (Persephone's `--color-primary-text` / `--color-misc-blue` have no `--p-*` counterpart);
+  `board-color` maps its four panels to `--p-accent`, `--p-success`, `--p-warning`, `--p-error`.
+- **Narrow views.** The controls group scrolls horizontally (scrollbar hidden) and never wraps, so the 30px reservation always holds.
+- **Agent addressing** keeps Persephone's names: `data-name="board-toolbar-control-<id>"` (on the interactive element: the `<button>`, the switch `<button role="switch">`, the `<select>`, the `<input>`;
+  a segmented control and a breadcrumb are containers with `[data-value]` buttons / `[data-part]` spans), `board-toolbar-control-<id>-clear`, `board-toolbar-more`, menu rows
+  `board-control-<controlId>-<itemId>`, `board-status-bar-item-<id>`, structure `board-toolbar`, `board-toolbar-start-controls`, `board-toolbar-breadcrumbs`, `board-toolbar-controls`,
+  `board-status-bar`. The page tools (`boards[x].pages[pN]` click, type, snapshot, waitFor) read the chrome roots next to `document` (`PageEnv.chromeRoots()`).
+- **Keyboard and pointer.** Plain keys (no Ctrl / Meta / Alt, not Escape or an F-key) and `pointerdown` / `mousedown` / `click` / `contextmenu` inside the chrome do not reach board
+  handlers on `document` / `window`, so board hotkeys and click-outside handlers do not fire from the bars; Ctrl / Meta / Alt combinations, Escape and F-keys bubble, so VS Code keybindings
+  keep working with focus in the toolbar input. A board that registers document-level key handlers can still check `event.composedPath()[0]`.
+- **Reload and teardown.** A reload replaces the document, so the board re-declares at load. Clearing both catalogs and both texts removes the host element, the `<style>` and every timer.
+- **Bridge versions** (the gate needs no change: 1.67.0 is at or above all of them; every board with an object `permissions` is at 1.30.0 or higher already): the undated base
+  (`toolbar.set / update / onAction`, `setStatusText`), `toolbar.setText` (1.11.0), `statusBar` (1.27.0) and `segmented` (1.28.0) are at or below that floor; a text `button` / `menu`
+  `label` and `placement: "board-menu"` need **1.35.0**, `placement: "start"` and `input` **1.38.0**, status-bar `variant: "chip"` **1.42.0**, `breadcrumb` **1.49.0**. Declare the highest of the
+  features you use (`V:test/board/portableBoards.test.ts` checks the boards of this repo).
+- Sample: `samples/workspace/.boards/chrome-board`. Host code: `V:webview/persephone/chrome-api.ts` and `V:webview/persephone/chrome/*`.
+
 ## 3. The absent list
 
 Complete: every key `composeApi` receives in `src/board-shim.ts:105-124`, taken from the fragment files
@@ -1026,8 +1081,6 @@ with `persephone.x?.()` / `typeof persephone.x?.y === "function"`. Nothing is st
 | `content.open` | `shim/source-api.ts:95-106` | returns a `board://` pipe URL of Persephone's content pipeline |
 | `host.streamUrl` | `shim/host-content-api.ts:26-31` | `editorKind: "stream-host"` needs Persephone's pipe |
 | `state.init/get/set/merge/onChange` | `shim/shared-state-api.ts:21-32` | frame-shared state with opt-in persistence, built for main + secondary views; **not** our old `boardApi.state` (that is `storage`). A single-frame variant on top of `pageState` is a possible later addition (open question 3) |
-| `toolbar.set/update/setText/onAction` | `shim/chrome-api.ts:47-55` | Persephone's board toolbar; possible later (roadmap), would have to match exactly |
-| `statusBar.set/update/onAction`, `setStatusText` | `shim/chrome-api.ts:57-64` | Persephone's status bar; possible later |
 | `setSecondaryViews` | `shim/chrome-api.ts:65-67` | Persephone sidebar panels over the same board; manifest `secondaryViews` is parsed and ignored with a warning |
 | `navigation.createReturnUrl`, `navigation.onReturn` | `shim/chrome-api.ts:68-71` | Persephone link return flow |
 | `themes.*` (13 methods) | `shim/themes-api.ts:6-20,73-87` | edits Persephone's themes; `themes` permission is parsed and ignored |

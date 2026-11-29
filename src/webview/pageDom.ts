@@ -46,6 +46,11 @@ export interface EventInit {
 /** Everything environmental the page commands need; the real one captures its prototypes when the bootstrap runs. */
 export interface PageEnv {
   documentBody(): PageNode | null;
+  /**
+   * The containers of the board chrome (toolbar and footer) while it is up, `[]` otherwise. They live in a shadow root, which
+   * `querySelector` and the body walk do not enter, so the selector lookups, the snapshot and `getVisibleText` read them too.
+   */
+  chromeRoots(): readonly PageNode[];
   title(): string;
   getStyle(node: PageNode): PageStyle;
   getRect(node: PageNode): PageRect;

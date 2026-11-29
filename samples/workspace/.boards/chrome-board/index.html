@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chrome Board</title>
+<link rel="stylesheet" href="board-base.css">
+<style>
+  /* Declared chrome takes the top and bottom 30px of the window: size the layout with html/body 100% + flex, not with vh. */
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  header { flex: 0 0 auto; padding: var(--p-space-md) var(--p-space-xl); border-bottom: 1px solid var(--p-border); }
+  h1 { font-weight: 600; margin: 0; font-size: 1.2em; }
+  main { flex: 1 1 auto; overflow: auto; padding: var(--p-space-md) var(--p-space-xl); }
+  #log { margin: 0; white-space: pre-wrap; color: var(--p-text-muted); }
+</style>
+</head>
+<body>
+<header><h1>Chrome Board</h1></header>
+<main>
+  <p>Use the toolbar above and the footer below; every action is logged here.</p>
+  <pre id="log"></pre>
+</main>
+<script>
+  const log = (text) => {
+    const pre = document.getElementById("log");
+    pre.textContent = text + "\n" + pre.textContent;
+  };
+  const state = { live: false, mode: "list", view: "table", query: "", path: "src/boards", count: 12 };
+
+  persephone.toolbar.set([
+    { id: "home", type: "button", placement: "start", icon: { name: "home" }, title: "Home" },
+    { id: "refresh", type: "button", label: "Refresh", icon: { name: "refresh" } },
+    { id: "live", type: "toggle", label: "Live", value: false },
+    { id: "mode", type: "select", label: "Mode", value: "list", options: [{ value: "list", label: "List" }, { value: "grid", label: "Grid" }] },
+    { id: "view", type: "segmented", value: "table", options: [{ value: "table", label: "Table" }, { value: "chart", icon: { name: "view-landscape" }, title: "Chart" }] },
+    { id: "search", type: "input", value: "", placeholder: "Search" },
+    { id: "path", type: "breadcrumb", rootLabel: "Root", value: state.path },
+    { id: "more", type: "menu", placement: "board-menu", items: [{ id: "clear", label: "Clear log" }, { id: "export", label: "Export", disabled: true }] },
+  ]);
+  persephone.toolbar.setText("Sample toolbar");
+  persephone.statusBar.set([
+    { id: "count", type: "text", text: state.count + " items" },
+    { id: "mode", type: "text", text: "list", variant: "chip", tone: "muted" },
+    { id: "add", type: "button", text: "Add", icon: { name: "plus" } },
+    { id: "state", type: "text", text: "offline", align: "end", tone: "error" },
+    { id: "hint", type: "text", text: "Turn Live on to see this", hidden: true },
+  ]);
+  persephone.setStatusText("ready");
+
+  persephone.toolbar.onAction((event) => {
+    log("toolbar " + JSON.stringify(event));
+    if (event.id === "live") {
+      state.live = event.value;
+      persephone.statusBar.update("state", { text: state.live ? "live" : "offline", tone: state.live ? "accent" : "error" });
+      persephone.statusBar.update("hint", { hidden: !state.live });
+    } else if (event.id === "mode") {
+      persephone.statusBar.update("mode", { text: event.value });
+    } else if (event.id === "path") {
+      state.path = event.value;
+      persephone.toolbar.setText("Now in: " + (event.value || "root"));
+    } else if (event.id === "more" && event.value === "clear") {
+      document.getElementById("log").textContent = "";
+    } else if (event.id === "refresh") {
+      persephone.setStatusText("refreshed at " + new Date().toLocaleTimeString());
+    }
+  });
+  persephone.statusBar.onAction((event) => {
+    log("status " + JSON.stringify(event));
+    state.count += 1;
+    persephone.statusBar.update("count", { text: state.count + " items" });
+  });
+</script>
+</body>
+</html>

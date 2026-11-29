@@ -48,19 +48,23 @@ const SUPPORTED = new Set([
   'version', 'view', 'locale', 'i18n', 'storage', 'pageState', 'settings', 'var', 'notify', 'clipboard', 'theme', 'getTheme', 'tokens',
   'getTokens', 'onThemeChange', 'getFilePath', 'host', 'page', 'readFile', 'writeFile', 'trashFile',
   'listFolder', 'watch', 'getFileAccess', 'openFileDialog', 'saveFileDialog', 'openFolderDialog', 'rememberFolder', 'rememberFile',
-  'openRawLink', 'openContent', 'execute', 'executeNode', 'getJobs', 'fetch', 'aiVision', 'call',
+  'openRawLink', 'openContent', 'execute', 'executeNode', 'getJobs', 'fetch', 'aiVision', 'call', 'toolbar', 'statusBar', 'setStatusText',
 ]);
 
 /** The absent list (section 3): `undefined` here, so a board may use one only after a `?.` / `typeof` check. */
 const ABSENT = new Set([
-  'setBoardBusy', 'getBoardBusy', 'setWorking', 'getSourceUrl', 'source', 'getFolderPath', 'setWorkingFolder', 'content', 'state', 'toolbar',
-  'statusBar', 'setStatusText', 'setSecondaryViews', 'navigation', 'themes', 'registerTypeScriptProject', 'unregisterTypeScriptProject',
+  'setBoardBusy', 'getBoardBusy', 'setWorking', 'getSourceUrl', 'source', 'getFolderPath', 'setWorkingFolder', 'content', 'state',
+  'setSecondaryViews', 'navigation', 'themes', 'registerTypeScriptProject', 'unregisterTypeScriptProject',
   'openBoard', 'service', 'services', 'providers', 'intent', 'getCapability', 'capabilities', 'icons', 'voiceTyping',
   'onSaveRequest', 'onDiscardRequest',
 ]);
 
 /** The bridge version that introduced a member (section 4.3); every board declares at least the highest one it uses. */
 const MEMBER_VERSION: Record<string, string> = {
+  // US-059: the undated base of the toolbar, the 1.27.0 status bar and setStatusText are all at or below the floor an object `permissions` forces.
+  toolbar: '1.30.0',
+  statusBar: '1.30.0',
+  setStatusText: '1.30.0',
   call: '1.59.0', // documented by 1.59.0 (`$help` / `$describe`); the exact introduction is not recorded, so the conservative one
   'var.delete': '1.67.0',
   'var.keys': '1.67.0',
@@ -78,6 +82,19 @@ const MEMBER_VERSION: Record<string, string> = {
   settings: '1.13.0',
   clipboard: '1.12.0',
 };
+
+/**
+ * The bridge version that introduced each toolbar / status-bar feature (doc/persephone-subset.md section 2.8), found by its source shape.
+ * `segmented` (1.28.0) and the base are at the 1.30.0 floor an object `permissions` forces, so only the later ones can raise it.
+ */
+const CHROME_FEATURE_VERSIONS: readonly (readonly [feature: string, pattern: RegExp, version: string])[] = [
+  ['segmented control', /type:\s*['"]segmented['"]/, '1.28.0'],
+  ['placement "board-menu"', /placement:\s*['"]board-menu['"]/, '1.35.0'],
+  ['placement "start"', /placement:\s*['"]start['"]/, '1.38.0'],
+  ['input control', /type:\s*['"]input['"]/, '1.38.0'],
+  ['status-bar chip', /variant:\s*['"]chip['"]/, '1.42.0'],
+  ['breadcrumb control', /type:\s*['"]breadcrumb['"]/, '1.49.0'],
+];
 
 function compareVersions(a: string, b: string): number {
   const left = a.split('.').map(Number);
@@ -192,6 +209,18 @@ suite('portable boards', () => {
                 compareVersions(declared, needed) >= 0,
                 `${board.label}/${file.name}: persephone.${use.member}${use.sub ? `.${use.sub}` : ''} needs ${needed}, the manifest says ${declared}`,
               );
+            }
+          }
+        }
+      });
+
+      test('minBridgeVersion covers the toolbar / status-bar features the board declares (US-059)', () => {
+        const manifestText = fs.readFileSync(path.join(board.folder, 'board-manifest.json'), 'utf8');
+        const declared = parseBoardManifest(JSON.parse(board.template ? render(manifestText) : manifestText)).manifest.minBridgeVersion ?? '0';
+        for (const file of scripts) {
+          for (const [feature, pattern, needed] of CHROME_FEATURE_VERSIONS) {
+            if (pattern.test(file.text)) {
+              assert.ok(compareVersions(declared, needed) >= 0, `${board.label}/${file.name}: ${feature} needs ${needed}, the manifest says ${declared}`);
             }
           }
         }

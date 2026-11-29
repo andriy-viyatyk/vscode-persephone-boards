@@ -128,7 +128,10 @@ export class FakeEnv implements PageEnv {
 
   constructor(readonly body: FakeNode) {}
 
+  /** The shadow-root containers of the board chrome (empty: no chrome up). `querySelector`, `queryAll`, the text and the snapshot read them. */
+  chrome: FakeNode[] = [];
   documentBody = (): PageNode => this.body;
+  chromeRoots = (): readonly PageNode[] => this.chrome;
   title = (): string => this.pageTitle;
   getStyle(node: PageNode): PageStyle {
     return { display: 'block', visibility: 'visible', cursor: 'auto', ...this.styles.get(node as FakeNode) };
@@ -140,7 +143,7 @@ export class FakeEnv implements PageEnv {
     return this.rects.get(node as FakeNode) ?? { width: 100, height: 20 };
   }
   getVisibleText(): string {
-    return this.visibleText;
+    return [this.visibleText, ...this.chrome.map((root) => root.textContent ?? '')].filter((part) => part !== '').join(String.fromCharCode(10));
   }
   private all(root: FakeNode = this.body): FakeNode[] {
     const found: FakeNode[] = [];
@@ -155,7 +158,7 @@ export class FakeEnv implements PageEnv {
     if (selector.includes('!!')) {
       throw new SyntaxError(`'${selector}' is not a valid selector`);
     }
-    return this.all().filter((node) => matchesSimple(node, selector));
+    return [...this.all(), ...this.chrome.flatMap((root) => this.all(root))].filter((node) => matchesSimple(node, selector));
   }
   querySelector(selector: string): PageNode | null {
     return this.queryAll(selector)[0] ?? null;

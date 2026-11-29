@@ -170,6 +170,12 @@ export function takeSnapshot(args: ParsedSnapshotArgs, table: RefTable, env: Pag
   };
 
   walk(root, 0, false);
+  if (args.selector === undefined) {
+    // The board chrome (toolbar and footer) is outside `<body>`: list it after the board so its controls get refs too.
+    for (const chromeRoot of env.chromeRoots()) {
+      walk(chromeRoot, 0, false);
+    }
+  }
 
   const title = collapse(env.title());
   const refsText = refCount === 0 ? '' : firstRef === lastRef ? `  e${firstRef}` : `  e${firstRef}-e${lastRef}`;

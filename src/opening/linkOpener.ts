@@ -70,11 +70,14 @@ export class VsCodeLinkOpener implements LinkOpenerPort, vscode.Disposable {
   }
 
   async openInBrowser(url: string): Promise<void> {
-    const commands = await vscode.commands.getCommands(true);
-    if (!commands.includes('simpleBrowser.show')) {
+    // Not gated on `getCommands()`: the built-in Simple Browser contributes `simpleBrowser.show` but registers it only when
+    // it activates (its activation events are `onCommand:simpleBrowser.api.open`, `onOpenExternalUri:*`, ...), so the list
+    // lacks it until Simple Browser has been used once. Executing activates it; a failure (disabled or missing) is the denial.
+    try {
+      await vscode.commands.executeCommand('simpleBrowser.show', url);
+    } catch {
       throw coded('permission-denied', permissionDeniedMessage('openExternal'));
     }
-    await vscode.commands.executeCommand('simpleBrowser.show', url);
   }
 
   dispose(): void {

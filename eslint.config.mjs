@@ -86,4 +86,9 @@ export default defineConfig([
       },
     },
   },
+  {
+    // Verbatim copies of Persephone's board-chrome contract (US-059): its single-line `if` statements are kept so a drift test can compare the files.
+    files: ['src/webview/persephone/chrome/uiCatalog.ts', 'src/webview/persephone/chrome/boardChromeProtocol.ts'],
+    rules: { curly: 'off' },
+  },
 ]);

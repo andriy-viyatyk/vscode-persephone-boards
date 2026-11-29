@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Fixture Persephone Chrome</title>
+<style>
+  /* The fixture proves isolation: these board rules must not restyle the chrome. */
+  button { background: rgb(255, 0, 0) !important; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; }
+  header, footer { flex: 0 0 auto; height: 24px; }
+  main { flex: 1 1 auto; overflow: auto; }
+</style>
+</head>
+<body>
+<header id="top">Top <button id="own">Own</button></header>
+<main id="main">Main</main>
+<footer id="bottom">Bottom</footer>
+<script>
+  // Nothing is declared at load: a board that does not use the chrome must see no change. The test calls these.
+  window.actions = [];
+  persephone.toolbar.onAction(function (event) { window.actions.push(['toolbar', event]); });
+  persephone.statusBar.onAction(function (event) { window.actions.push(['status', event]); });
+  window.declare = function () {
+    persephone.toolbar.set([
+      { id: 'start', type: 'button', placement: 'start', icon: { name: 'home' }, title: 'Start' },
+      { id: 'refresh', type: 'button', label: 'Refresh', icon: { file: 'icon.svg' } },
+      { id: 'live', type: 'toggle', label: 'Live', value: false },
+      { id: 'mode', type: 'select', value: 'a', options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }] },
+      { id: 'view', type: 'segmented', value: 'one', options: [{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }] },
+      { id: 'search', type: 'input', value: '', placeholder: 'Search' },
+      { id: 'path', type: 'breadcrumb', rootLabel: 'Root', value: 'a/b/c' },
+      { id: 'actions', type: 'menu', placement: 'board-menu', items: [{ id: 'one', label: 'Action one' }, { id: 'two', label: 'Action two', disabled: true }] },
+    ]);
+    persephone.toolbar.setText('hello');
+    persephone.statusBar.set([
+      { id: 'count', type: 'text', text: '12 items' },
+      { id: 'chip', type: 'text', text: 'chip', variant: 'chip', tone: 'muted' },
+      { id: 'save', type: 'button', text: 'Save', icon: { svg: '<svg viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="red"/></svg>' } },
+      { id: 'end', type: 'text', text: 'end', align: 'end', tone: 'accent' },
+      { id: 'secret', type: 'text', text: 'secret', hidden: true },
+    ]);
+    persephone.setStatusText('ready');
+  };
+  window.clearAll = function () {
+    persephone.toolbar.set([]);
+    persephone.toolbar.setText('');
+    persephone.statusBar.set([]);
+    persephone.setStatusText('');
+  };
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 const esbuild = require('esbuild');
+const fs = require('fs');
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -80,7 +81,35 @@ const builds = [
   },
 ];
 
+/** Writes `dist/webview/chrome-icons.json` (the lazily loaded chrome icons) from the single source, `iconSet.ts`. */
+async function writeIconSet() {
+  const result = await esbuild.build({
+    stdin: {
+      contents: "export { ICON_SET } from './iconSet'; export { CORE_ICONS } from './coreIcons';",
+      resolveDir: 'src/webview/persephone/chrome',
+      loader: 'ts',
+    },
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    logLevel: 'silent',
+  });
+  const module = { exports: {} };
+  new Function('module', 'exports', result.outputFiles[0].text)(module, module.exports);
+  const core = Object.keys(module.exports.CORE_ICONS ?? {});
+  const icons = {};
+  for (const [name, entry] of Object.entries(module.exports.ICON_SET)) {
+    if (!core.includes(name)) {
+      icons[name] = entry;
+    }
+  }
+  fs.mkdirSync('dist/webview', { recursive: true });
+  fs.writeFileSync('dist/webview/chrome-icons.json', JSON.stringify(icons));
+}
+
 async function main() {
+  await writeIconSet();
   const contexts = await Promise.all(builds.map((options) => esbuild.context(options)));
   if (watch) {
     await Promise.all(contexts.map((context) => context.watch()));

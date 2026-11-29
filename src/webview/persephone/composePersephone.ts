@@ -3,6 +3,7 @@
 // key has exactly one owning fragment, so the duplicate check is the guard. DOM-free.
 import { createActionsApi } from './actions-api';
 import { createAiVisionApi } from './ai-vision-api';
+import { createChromeApi } from './chrome-api';
 import { createCoreApi } from './core-api';
 import { createExecuteApi } from './execute-api';
 import { createFetchApi } from './fetch-api';
@@ -33,6 +34,7 @@ export const FRAGMENTS: readonly PersephoneFragment[] = [
   createHostContentApi,
   createPageApi,
   createAiVisionApi,
+  createChromeApi,
 ];
 
 export function createPersephoneApi(deps: PersephoneDeps, fragments: readonly PersephoneFragment[] = FRAGMENTS): object {

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "Chrome Board",
+  "description": "Sample board: the toolbar, the footer and setStatusText with every control type, and a log of every action.",
+  "author": "Persephone Boards",
+  "version": "0.1.0",
+  "minBridgeVersion": "1.49.0",
+  "permissions": {}
+}

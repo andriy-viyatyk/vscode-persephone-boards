@@ -2,9 +2,10 @@
 import { fallbackPersephoneBoot } from '../../../bridge/persephoneBoot';
 import { P_COLORS, fallbackFor } from '../../../theme/pThemeContract';
 import { BridgeClient } from '../../../webview/bridgeClient';
+import type { ChromeSnapshot } from '../../../webview/persephone/chrome/chromeState';
 import type { FetchDom } from '../../../webview/persephone/fetchWire';
 import type { AiVisionPageLib, AppChannel } from '../../../webview/persephone/types';
-import type { PageStatePort, PersephoneDeps, ThemeResolver, ThemeSnapshot } from '../../../webview/persephone/types';
+import type { ChromeActionSinks, ChromePort, PageStatePort, PersephoneDeps, ThemeResolver, ThemeSnapshot } from '../../../webview/persephone/types';
 
 export interface PostedRequest {
   id: number;
@@ -108,10 +109,26 @@ export const UNUSED_AI_VISION_LIB: AiVisionPageLib = {
   highlightElement: undefined,
 };
 
+/** Records every snapshot the chrome fragment renders and keeps the action sinks, so a test can play the user. */
+export class FakeChromePort implements ChromePort {
+  readonly snapshots: ChromeSnapshot[] = [];
+  sinks: ChromeActionSinks | undefined;
+  render(snapshot: ChromeSnapshot): void {
+    this.snapshots.push(snapshot);
+  }
+  setActions(sinks: ChromeActionSinks): void {
+    this.sinks = sinks;
+  }
+  get last(): ChromeSnapshot | undefined {
+    return this.snapshots[this.snapshots.length - 1];
+  }
+}
+
 export function makeDeps(overrides: Partial<PersephoneDeps> = {}) {
   const transport = makeClient();
   const state = new FakeState();
   const theme = new FakeTheme();
+  const chrome = new FakeChromePort();
   const deps: PersephoneDeps = {
     client: transport.client,
     boot: fallbackPersephoneBoot('dark'),
@@ -119,9 +136,10 @@ export function makeDeps(overrides: Partial<PersephoneDeps> = {}) {
     theme,
     whenHandshake: () => Promise.resolve({ contentHost: false, visible: false }),
     fetchDom: makeFetchDom(),
+    chrome,
     log: { error: () => undefined, warn: () => undefined },
     aiVision: { lib: UNUSED_AI_VISION_LIB, channel: new FakeAppChannel() },
     ...overrides,
   };
-  return { deps, transport, state, theme };
+  return { deps, transport, state, theme, chrome };
 }
