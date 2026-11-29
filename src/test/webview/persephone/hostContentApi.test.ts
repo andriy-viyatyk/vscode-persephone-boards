@@ -16,7 +16,7 @@ type Host = {
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 const NOT_HOST = 'persephone.host is available only for content-host boards';
 
-function build(info: HandshakeInfo = { contentHost: true, visible: true }) {
+function build(info: HandshakeInfo = { contentHost: true, visible: true, busy: false }) {
   const errors: unknown[][] = [];
   const warnings: unknown[][] = [];
   const env = makeDeps({
@@ -48,7 +48,7 @@ suite('persephone host content', () => {
   });
 
   test('a board that is not a content host: getContent/getLanguage reject with the exact plain error, the rest is inert', async () => {
-    const env = build({ contentHost: false, visible: true });
+    const env = build({ contentHost: false, visible: true, busy: false });
     for (const call of [() => env.host.getContent(), () => env.host.getLanguage()]) {
       await assert.rejects(call(), (error: Error & { code?: string }) => {
         assert.strictEqual(error.message, NOT_HOST);

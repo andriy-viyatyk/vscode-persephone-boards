@@ -62,7 +62,7 @@ suite('Debug channel integration (real webview)', () => {
       log,
       {
                 attach: (panel, entry, _host, page) => {
-          const bridge = new BoardBridge(panel.webview, entry, [...BRIDGE_METHODS, ...createPersephoneHostMethods({ hostedFilePath: () => undefined, contentHost: undefined, visible: () => true })], services, log, {
+          const bridge = new BoardBridge(panel.webview, entry, [...BRIDGE_METHODS, ...createPersephoneHostMethods({ hostedFilePath: () => undefined, contentHost: undefined, visible: () => true, busy: () => false })], services, log, {
             onError: page ? (info) => page.recordBridgeError(info) : undefined,
           });
           return { dispose: () => bridge.dispose() };

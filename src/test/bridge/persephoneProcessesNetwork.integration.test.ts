@@ -137,7 +137,7 @@ suite('window.persephone processes and network in a real webview', () => {
     this.timeout(120000);
     const { entryId, report: result } = await report('Fixture Persephone Exec');
     assert.strictEqual(result.failure, undefined, String(result.failure));
-    assert.deepStrictEqual(result.members, { execute: 'function', executeNode: 'function', getJobs: 'function', setBoardBusy: 'undefined' });
+    assert.deepStrictEqual(result.members, { execute: 'function', executeNode: 'function', getJobs: 'function', setBoardBusy: 'function', getBoardBusy: 'function' });
     assert.strictEqual(
       HOST_BYTES_AS_BASE64,
       false,

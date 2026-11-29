@@ -59,6 +59,8 @@ import { createVsCodeSettingsPagePorts } from './settingsPage/settingsPagePorts'
 import { registerSlotCommands } from './slots/slotCommands';
 import { registerSlotViews } from './slots/slotViewProvider';
 import { BoardDecorationProvider } from './views/boardDecoration';
+import { BusyBadge } from './views/busyBadge';
+import { BoardBusyState } from './host/boardBusyState';
 import { BoardsTreeProvider } from './views/boardsTreeProvider';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -104,6 +106,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // `persephone.call` of a board (US-054): the agent tree below is built after the panels' bridges, so the port is assigned later.
   // eslint-disable-next-line prefer-const
   let boardCall: BoardCallPort | undefined;
+  const busyState = new BoardBusyState();
   const hooks: BoardPanelHooks = {
     beforeLoad: (entry, host) => permissions.ensure(entry, host.mode ?? 'ask'),
     themeKind: () => services.themeKind(),
@@ -111,6 +114,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     attach: (panel, entry, host, page) =>
       attachBoardBridge(panel, entry, host, services, log, {
         processes,
+        busy: busyState,
         files: { dialogs: fileDialogs, link: linkOpener },
         extensionVersion: String(context.extension.packageJSON.version),
         boardDataRoot: context.globalStorageUri.fsPath,
@@ -268,6 +272,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     onAssociationsChanged.event,
     { describe: (entry) => permissions.describe(entry), onDidChange: permissions.onDidChange },
     { origin: (entry) => addBoard.originSource.origin(entry), onDidChange: addBoard.originSource.onDidChange },
+    busyState,
   );
   context.subscriptions.push(
     onAssociationsChanged,
@@ -277,10 +282,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
   );
+  const treeView = vscode.window.createTreeView('persephoneBoards.boards', { treeDataProvider: treeProvider, showCollapseAll: false });
+  const decorations = new BoardDecorationProvider(busyState);
   context.subscriptions.push(
     treeProvider,
-    vscode.window.createTreeView('persephoneBoards.boards', { treeDataProvider: treeProvider, showCollapseAll: false }),
-    vscode.window.registerFileDecorationProvider(new BoardDecorationProvider()),
+    treeView,
+    decorations,
+    vscode.window.registerFileDecorationProvider(decorations),
+    new BusyBadge(treeView, busyState),
   );
   await addBoard.start();
 }

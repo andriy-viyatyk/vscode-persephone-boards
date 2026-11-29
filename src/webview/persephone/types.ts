@@ -37,6 +37,7 @@ export interface HandshakeInfo {
   filePath?: string;
   contentHost: boolean;
   visible: boolean;
+  busy: boolean;
 }
 
 /** What the user did in the board's toolbar or footer; the fragment validates it before a board callback sees it. */

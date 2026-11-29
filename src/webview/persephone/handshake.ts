@@ -9,7 +9,7 @@ import type { HandshakeInfo } from './types';
 /** Validates the host's reply: a non-string path is `undefined`, a non-boolean flag is `false`. */
 export function parseHandshake(result: unknown): HandshakeInfo {
   const record = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
-  const info: HandshakeInfo = { contentHost: record.contentHost === true, visible: record.visible === true };
+  const info: HandshakeInfo = { contentHost: record.contentHost === true, visible: record.visible === true, busy: record.busy === true };
   if (typeof record.filePath === 'string' && record.filePath !== '') {
     info.filePath = record.filePath;
   }

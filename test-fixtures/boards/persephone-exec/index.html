@@ -12,7 +12,7 @@
   const P = window.persephone;
   const expectedByte = (index) => index % 256;
   try {
-    report.members = { execute: typeof P.execute, executeNode: typeof P.executeNode, getJobs: typeof P.getJobs, setBoardBusy: typeof P.setBoardBusy };
+    report.members = { execute: typeof P.execute, executeNode: typeof P.executeNode, getJobs: typeof P.getJobs, setBoardBusy: typeof P.setBoardBusy, getBoardBusy: typeof P.getBoardBusy };
 
     // 1. binary output, host -> page, byte exact (70000 bytes, several chunks)
     const bytes = await P.executeNode('scripts/bytes.js', ['70000']).getBytes();

@@ -48,12 +48,12 @@ const SUPPORTED = new Set([
   'version', 'view', 'locale', 'i18n', 'storage', 'pageState', 'settings', 'var', 'notify', 'clipboard', 'theme', 'getTheme', 'tokens',
   'getTokens', 'onThemeChange', 'getFilePath', 'host', 'page', 'readFile', 'writeFile', 'trashFile',
   'listFolder', 'watch', 'getFileAccess', 'openFileDialog', 'saveFileDialog', 'openFolderDialog', 'rememberFolder', 'rememberFile',
-  'openRawLink', 'openContent', 'execute', 'executeNode', 'getJobs', 'fetch', 'aiVision', 'call', 'toolbar', 'statusBar', 'setStatusText',
+  'openRawLink', 'openContent', 'execute', 'executeNode', 'getJobs', 'setBoardBusy', 'getBoardBusy', 'fetch', 'aiVision', 'call', 'toolbar', 'statusBar', 'setStatusText',
 ]);
 
 /** The absent list (section 3): `undefined` here, so a board may use one only after a `?.` / `typeof` check. */
 const ABSENT = new Set([
-  'setBoardBusy', 'getBoardBusy', 'setWorking', 'getSourceUrl', 'source', 'getFolderPath', 'setWorkingFolder', 'content', 'state',
+  'setWorking', 'getSourceUrl', 'source', 'getFolderPath', 'setWorkingFolder', 'content', 'state',
   'setSecondaryViews', 'navigation', 'themes', 'registerTypeScriptProject', 'unregisterTypeScriptProject',
   'openBoard', 'service', 'services', 'providers', 'intent', 'getCapability', 'capabilities', 'icons', 'voiceTyping',
   'onSaveRequest', 'onDiscardRequest',

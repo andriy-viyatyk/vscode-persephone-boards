@@ -314,6 +314,61 @@ suite('persephone.execute (integration, real processes)', () => {
     assert.ok(await waitUntil(() => !isAlive(grandchild2), 10000), 'closing the panel killed the tree');
   });
 
+  test('busy page reload (hello) keeps the jobs, silently: getJobs lists them, kill works, busy true survives; a later non-busy reload kills the rest', async () => {
+    const panel = open();
+    const { jobId } = await startNode(panel, 'scripts/sleep.js', ['30000'], { name: 'sleeper' });
+    const init = (): Promise<Message> => panel.webview.call(PERSEPHONE_METHODS.init, {});
+    assert.strictEqual((await init()).result.busy, false);
+    panel.webview.fire(PERSEPHONE_METHODS.setBusy, { busy: 'true' }); // not a boolean: ignored
+    assert.strictEqual((await init()).result.busy, false);
+    panel.webview.fire(PERSEPHONE_METHODS.setBusy, { busy: true });
+    assert.strictEqual((await init()).result.busy, true);
+
+    await panel.webview.call('hello', { clientVersion: '1.0.0' });
+    await panel.webview.call('hello', { clientVersion: '1.0.0' }); // several reloads while busy
+    const listed = (await panel.webview.call(PERSEPHONE_METHODS.executeJobs, {})).result.jobs;
+    assert.deepStrictEqual(listed.map((job: { jobId: string; name: string }) => [job.jobId, job.name]), [[jobId, 'sleeper']]);
+    assert.strictEqual((await init()).result.busy, true, 'the new page reads the earlier state');
+
+    const other = await startNode(panel, 'scripts/sleep.js', ['30000'], { name: 'second' });
+    panel.webview.fire(PERSEPHONE_METHODS.executeKill, { jobId });
+    let remaining = 2;
+    for (let i = 0; i < 200 && remaining !== 1; i++) {
+      remaining = (await panel.webview.call(PERSEPHONE_METHODS.executeJobs, {})).result.jobs.length;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.strictEqual(remaining, 1, 'the retained job was killed through the new page');
+    assert.strictEqual(panel.webview.events(jobId, 'exit').length, 0, 'a retained job reports nothing');
+
+    panel.webview.fire(PERSEPHONE_METHODS.setBusy, { busy: false });
+    await panel.webview.call('hello', { clientVersion: '1.0.0' });
+    assert.deepStrictEqual((await panel.webview.call(PERSEPHONE_METHODS.executeJobs, {})).result.jobs, []);
+    assert.strictEqual(panel.webview.events(other.jobId, 'exit').length, 0);
+  });
+
+  test('busy but execute revoked: the reload kills the jobs; closing a busy panel kills them too', async () => {
+    const panel = open();
+    const { jobId } = await startNode(panel, 'scripts/sleep.js', ['30000']);
+    panel.webview.fire(PERSEPHONE_METHODS.setBusy, { busy: true });
+    grants.set(false, false);
+    await panel.webview.call('hello', { clientVersion: '1.0.0' });
+    assert.deepStrictEqual((await panel.webview.call(PERSEPHONE_METHODS.executeJobs, {})).result.jobs, []);
+    assert.strictEqual(panel.webview.events(jobId, 'exit').length, 0);
+
+    grants.set(false, true);
+    const second = open();
+    const pidFile = path.join(temp, 'busy-dispose.pid');
+    await startNode(second, 'scripts/grandchild.js', [pidFile]);
+    assert.ok(await waitUntil(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').length > 0));
+    const grandchild = Number(fs.readFileSync(pidFile, 'utf8'));
+    strays.push(grandchild);
+    second.webview.fire(PERSEPHONE_METHODS.setBusy, { busy: true });
+    await second.webview.call('hello', { clientVersion: '1.0.0' });
+    assert.ok(isAlive(grandchild), 'kept by the busy reload');
+    second.dispose();
+    assert.ok(await waitUntil(() => !isAlive(grandchild), 10000), 'closing the busy panel killed the tree');
+  });
+
   test('a grant revoked mid-run kills the job at the next flush', async () => {
     const panel = open();
     const { jobId } = await startNode(panel, 'scripts/ticker.js', ['20000']);

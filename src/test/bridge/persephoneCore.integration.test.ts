@@ -113,8 +113,8 @@ suite('window.persephone core in a real webview', () => {
     assert.strictEqual(report.failure, undefined, String(report.failure));
     assert.strictEqual(report.type, 'object');
     assert.deepStrictEqual(report.keys, [
-      'aiVision', 'call', 'clipboard', 'execute', 'executeNode', 'fetch', 'getFileAccess', 'getFilePath', 'getJobs', 'getTheme', 'getTokens', 'host', 'i18n', 'listFolder', 'locale', 'notify', 'onThemeChange', 'openContent', 'openFileDialog',
-      'openFolderDialog', 'openRawLink', 'page', 'pageState', 'readFile', 'rememberFile', 'rememberFolder', 'saveFileDialog', 'setStatusText', 'settings', 'statusBar', 'storage', 'theme', 'tokens', 'toolbar',
+      'aiVision', 'call', 'clipboard', 'execute', 'executeNode', 'fetch', 'getBoardBusy', 'getFileAccess', 'getFilePath', 'getJobs', 'getTheme', 'getTokens', 'host', 'i18n', 'listFolder', 'locale', 'notify', 'onThemeChange', 'openContent', 'openFileDialog',
+      'openFolderDialog', 'openRawLink', 'page', 'pageState', 'readFile', 'rememberFile', 'rememberFolder', 'saveFileDialog', 'setBoardBusy', 'setStatusText', 'settings', 'statusBar', 'storage', 'theme', 'tokens', 'toolbar',
       'trashFile', 'var', 'version', 'view', 'watch', 'writeFile',
     ]);
     assert.strictEqual(report.legacyGlobal, 'undefined', 'the removed legacy global is gone');
@@ -164,7 +164,7 @@ suite('window.persephone core in a real webview', () => {
     assert.deepStrictEqual(report.storage, { value: { a: [1, null] }, keys: ['plain'] });
     assert.strictEqual(report.storageBad, 'Invalid board storage value: numbers must be finite.');
 
-    assert.deepStrictEqual(report.absent, ['undefined', 'undefined', 'undefined', 'undefined', 'undefined', 'undefined', 'undefined', 'undefined']);
+    assert.deepStrictEqual(report.absent, ['undefined', 'undefined', 'undefined', 'undefined', 'undefined', 'undefined', 'undefined']);
     assert.strictEqual(report.varShow, 'undefined');
     assert.strictEqual(report.writeImage, 'undefined');
     assert.deepStrictEqual(bootWarnings.filter((warning) => /de\.json|en\.json/.test(warning)), []);

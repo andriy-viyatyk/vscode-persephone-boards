@@ -28,6 +28,8 @@ export interface PersephonePagePort {
   contentHost: ContentHostPort | undefined;
   /** The page's tab or view is on screen now. */
   visible(): boolean;
+  /** The board's busy flag; `false` for a content host. */
+  busy(): boolean;
   log?: { warn(message: string): void };
 }
 
@@ -38,7 +40,7 @@ export function createPersephoneHostMethods(port: PersephonePagePort): BridgeMet
     {
       name: PERSEPHONE_METHODS.init,
       handler: (): PersephoneInit => {
-        const init: PersephoneInit = { contentHost: port.contentHost !== undefined, visible: port.visible() };
+        const init: PersephoneInit = { contentHost: port.contentHost !== undefined, visible: port.visible(), busy: port.busy() };
         const filePath = port.hostedFilePath();
         if (filePath !== undefined) {
           init.filePath = filePath;

@@ -18,11 +18,12 @@ function fakeHost(calls: string[] = []): ContentHostPort {
   };
 }
 
-function methods(options: { path?: string; contentHost?: ContentHostPort; visible?: boolean; warnings?: string[] }) {
+function methods(options: { path?: string; contentHost?: ContentHostPort; visible?: boolean; busy?: boolean; warnings?: string[] }) {
   const table = createPersephoneHostMethods({
     hostedFilePath: () => options.path,
     contentHost: options.contentHost,
     visible: () => options.visible ?? true,
+    busy: () => options.busy ?? false,
     log: { warn: (message) => void options.warnings?.push(message) },
   });
   const call = (name: string, params?: unknown): unknown => {
@@ -39,11 +40,13 @@ suite('createPersephoneHostMethods', () => {
   });
 
   test('init shapes: tab/view, simple editor, content-host editor', async () => {
-    assert.deepStrictEqual(methods({ visible: false }).call('persephone.init'), { contentHost: false, visible: false });
-    assert.deepStrictEqual(methods({ path: '/a/b.txt' }).call('persephone.init'), { contentHost: false, visible: true, filePath: '/a/b.txt' });
+    assert.deepStrictEqual(methods({ visible: false }).call('persephone.init'), { contentHost: false, visible: false, busy: false });
+    assert.deepStrictEqual(methods({ path: '/a/b.txt' }).call('persephone.init'), { contentHost: false, visible: true, busy: false, filePath: '/a/b.txt' });
+    assert.deepStrictEqual(methods({ busy: true }).call('persephone.init'), { contentHost: false, visible: true, busy: true });
     assert.deepStrictEqual(methods({ path: '/a/b.txt', contentHost: fakeHost() }).call('persephone.init'), {
       contentHost: true,
       visible: true,
+      busy: false,
       filePath: '/a/b.txt',
     });
   });

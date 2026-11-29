@@ -47,4 +47,24 @@ suite('FlowWindow', () => {
     assert.strictEqual(window.bytesInFlight, 0);
     assert.deepStrictEqual(calls, []);
   });
+
+  test('release resumes a paused producer and ignores later bytes and acknowledgements', () => {
+    const { window, calls } = make();
+    window.posted(150);
+    assert.deepStrictEqual(calls, ['pause']);
+    window.release();
+    assert.deepStrictEqual(calls, ['pause', 'resume']);
+    assert.strictEqual(window.isPaused, false);
+    window.posted(10_000);
+    window.acknowledged(10);
+    assert.strictEqual(window.bytesInFlight, 0);
+    assert.deepStrictEqual(calls, ['pause', 'resume'], 'a released window never pauses again');
+  });
+
+  test('release of an unpaused window resumes nothing', () => {
+    const { window, calls } = make();
+    window.posted(10);
+    window.release();
+    assert.deepStrictEqual(calls, []);
+  });
 });

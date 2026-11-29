@@ -353,7 +353,7 @@ live host (`shim/host-content-api.ts:24-50`). `streamUrl` is absent (section 3).
 - Content is the full text, no size limit in the bridge. Persephone owns encoding, encryption, dirty
   state, undo and auto-save (`renderer/editors/board/BoardContentEditorModel.ts:21-27,139-150`).
 - `setBoardBusy` is ignored for content-host boards (they never survive navigation:
-  `BoardContentEditorModel.ts:163-171`).
+  `BoardContentEditorModel.ts:163-171`); `getBoardBusy()` stays `false` there (US-065, section 2.4).
 - **VS Code mapping:** `V:bridge/boardDocumentSync.ts` (`readContent`, `setText` with minimal-replace edit,
   `save`, change events with `DocumentEchoTracker`) + `V:bridge/persephoneHostMethods.ts`. VS Code owns dirty,
   undo and save, as Persephone's host does. Wire: request `persephone.host.content` (`{ content, language,
@@ -724,7 +724,7 @@ no early output is lost: `shared/execute-handle.ts:81-167`).
   with `shell: true` a missing program is an ordinary non-zero exit plus stderr text, not an `error`.
 - Output is coalesced (about 16 ms per message), delivered as binary chunks (`Uint8Array`).
 - Lifetime: every job a board started is killed when the board unloads (reload, navigation), the
-  page/tab closes, or the app quits, unless the board set `setBoardBusy(true)` (absent here, section 3)
+  page/tab closes, or the app quits, unless the board set `setBoardBusy(true)` (provided here since US-065, see `P.setBoardBusy` below)
   (`main/board-host/BoardJobRetention.ts:35-74`, `guides/bridge.md:185-213`). No default timeout and no
   output cap in Persephone.
 - Kill: `kill(signal?)` kills the **whole process tree** (Windows `taskkill /PID <pid> /T /F`; POSIX
@@ -791,9 +791,34 @@ utility process (`node:sqlite` built in), `NODE_NO_WARNINGS=1`, `PERSEPHONE_BOAR
 jobs, including jobs of an earlier board lifetime kept alive by `setBoardBusy(true)`; the entries are
 **control-only** (no stdout/stderr/exit streaming; output produced while unloaded is dropped).
 `command` is the command line (for a node job: the absolute script path). Ungated.
-**Mapping:** `ProcessRegistry` of the panel. Without `setBoardBusy` nothing survives a reload, so the list holds
-the jobs started by the current page. Control-only handles built from the job id, `kill`/`write`/`endStdin`
-routed to the runner.
+**Mapping:** `JobSession` of the panel. Without `setBoardBusy(true)` nothing survives a reload, so the list holds
+the jobs started by the current page; while busy it also holds the retained jobs of every earlier page lifetime
+(control-only handles built from the job id, `kill`/`write`/`endStdin` routed to the runner; output and the exit of a
+retained job are dropped, and its id and caps are freed when it exits).
+
+#### `P.setBoardBusy(busy)` / `P.getBoardBusy()` (US-065)
+
+`setBoardBusy(busy: boolean): void`, `getBoardBusy(): Promise<boolean>` (`shim/page-api.ts:102-113`, host side
+`BoardJobRetention.busyOwners`). While a board is busy, its `execute` jobs survive a reload of the same board page;
+after the reload `getBoardBusy()` returns the earlier state (`false` on a fresh board) and `getJobs()` returns the
+surviving jobs. `setBoardBusy` stores `!!busy` and is fire-and-forget; `getBoardBusy()` returns the local value or waits
+for the handshake (a failed handshake rejects with the plain `Persephone host is unavailable.`).
+
+**Mapping:** the busy flag is per page and lives on the host (`src/host/boardBusyState.ts`, method `persephone.busy`,
+`busy` in the `persephone.init` reply), so it outlives reloads of that webview. A page start (`hello`) while busy and with
+the `execute` grant still present calls `JobSession.detachAll` (jobs go silent, their flow window is released so a paused
+stream cannot block); otherwise all jobs are killed as before. The host reads the flag as a strict boolean.
+
+**VS Code differences** (Persephone-compatible boards are unaffected):
+- Busy is not cleared when the jobs exit (same as Persephone): a board resets it itself, for example when `getJobs()` is empty.
+- Busy and the retained jobs are lost, and the jobs killed, when the tab or view closes, when the board changes in a slot,
+  when VS Code disposes a view, on a window reload and on deactivation (Persephone keeps a model alive across navigation; VS Code has no such case).
+- A page start with busy `false` kills every job of the panel, including jobs of older lifetimes (Persephone keeps those of an older sink).
+- A revoked `execute` grant kills the retained jobs at the next page start or the next output.
+- In-flight `fetch` requests are aborted on reload; only jobs are retained.
+- A content-host board ignores `setBoardBusy` (a warning in the output channel); `getBoardBusy()` is `false`.
+- Update, delete and rename are never blocked: this extension has no such flows.
+- The Boards tree marks a busy board (blue label, `busy ·` prefix, tooltip line) and the Persephone Boards activity-bar icon shows the number of busy boards.
 
 #### `P.fetch(url, init?)`
 
@@ -1073,7 +1098,6 @@ with `persephone.x?.()` / `typeof persephone.x?.y === "function"`. Nothing is st
 |---|---|---|
 | `page.setMuted`, `page.onMuteToggle` | `shim/page-api.ts:67-71` | tab mute button: no VS Code tab chrome |
 | `voiceTyping.autoStopSilenceMs`, `voiceTyping.onAutoStopSilenceChange` | `shim/page-api.ts:77-83` | Persephone's voice typing |
-| `setBoardBusy`, `getBoardBusy` | `shim/page-api.ts:102-113` | job survival across board reloads is a Persephone page lifecycle; here a reload kills the page's jobs (see `getJobs`) |
 | `setWorking` | `shim/page-api.ts:114-116` | animates a Persephone tab icon; a candidate for a later epic (status bar / title spinner) |
 | `getSourceUrl`, `source.initialSourceContext`, `source.initialSourcePrivateSession`, `source.navigate`, `source.onOpen` | `shim/source-api.ts:81,86-94` | Persephone's source/pipe model (URLs, archives, contexts) |
 | `getFolderPath` | `shim/source-api.ts:82` | direct-folder editors (`folderEditorMasks`) have no VS Code equivalent |

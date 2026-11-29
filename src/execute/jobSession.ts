@@ -316,6 +316,22 @@ export class JobSession {
     this.jobs.clear();
   }
 
+  /**
+   * Page reload while the board is busy: the jobs live on without the page. They turn silent (no output, no exit event; the
+   * new page re-finds them with `list()` and controls them with `kill` / `stdin`), and their flow window is released so a
+   * paused stream cannot block forever on acknowledgements that never come. A job that exits later frees its id and its caps.
+   */
+  detachAll(reason: string): void {
+    if (this.jobs.size === 0) {
+      return;
+    }
+    this.deps.log.info(`[${this.deps.boardName}] execute: keeping ${this.jobs.size} job(s) (${reason}, board busy)`);
+    for (const record of this.jobs.values()) {
+      record.silent = true;
+      record.window?.release();
+    }
+  }
+
   dispose(): void {
     this.killAll('panel closed', { silent: true });
     this.disposed = true;

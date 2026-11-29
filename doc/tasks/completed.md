@@ -4,6 +4,7 @@ Completed tasks, newest first.
 
 | ID | Title | Epic | Notes |
 |----|-------|------|-------|
+| [US-065](US-065-board-busy/README.md) | Board busy retention: `persephone.setBoardBusy` / `getBoardBusy`, busy rows blue with `busy ·` in the Boards tree, busy-board count badge on the activity-bar icon | — | Verified in VS Code 2026-11-29: busy row and badge on/off, a busy reload keeps the job and `getJobs()` re-finds it, a non-busy reload and closing the tab stop it; "D" + busy, count 2 and sidebar boards by tests |
 | US-064 | Boards view: Search Boards title button (quick pick of all boards with Boards / Editors separators; searches name, description and file masks); default-editor "D" badge without colour | — | No task document. Verified in VS Code 2026-11-29: button, sections, filtering |
 | US-063 | Boards view: each group splits into Boards (apps) and Editors (boards with `fileMasks`, collapsed) | — | No task document. Verified in VS Code 2026-11-29 |
 | US-062 | Agent guide: always create a meaningful `icon.svg` for a new board; the board watcher also picks up `index.html` and icon files written after the manifest | — | No task document; the watcher fix came from the user's "no index.html" report |

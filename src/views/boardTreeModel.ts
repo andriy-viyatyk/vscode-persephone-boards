@@ -28,6 +28,8 @@ export interface BoardTooltip {
   issues: string[];
   /** Masks for which this board is the default editor. */
   defaultFor?: string[];
+  /** The board's processes are kept while it reloads (`setBoardBusy`). */
+  busy?: true;
   /** Granted / requested / denied / restricted permission lines (plain words). */
   permissions?: string[];
 }
@@ -83,6 +85,8 @@ export interface BoardTreeItem {
   contextValue: string;
   /** The board is the default editor for at least one file mask (the row gets a "D" badge). */
   defaultEditor?: boolean;
+  /** The board called `setBoardBusy(true)` (the row gets a blue label). */
+  busy?: true;
 }
 
 export type BoardTreeNode = BoardTreeGroup | BoardTreeSection | BoardTreeItem;
@@ -161,6 +165,7 @@ export function buildBoardItem(
   defaultMasks: ReadonlyMap<string, string[]> = new Map(),
   permissionLines: readonly string[] = [],
   origin?: BoardOrigin,
+  busy = false,
 ): BoardTreeItem {
   const originTokens = origin ? ` ws.${origin.workspace} all.${origin.all}` : '';
   const folder = entry.folder.fsPath;
@@ -208,7 +213,7 @@ export function buildBoardItem(
     ...base,
     state: 'ok',
     // A visible marker when the board is the default editor for some file type (the masks are in the tooltip).
-    description: defaultFor.length > 0 ? `default editor · ${describeOk(entry, options)}` : describeOk(entry, options),
+    description: `${busy ? 'busy · ' : ''}${defaultFor.length > 0 ? 'default editor · ' : ''}${describeOk(entry, options)}`,
     icon: entry.iconUri && isListableIcon(entry.iconUri) ? { kind: 'file', uri: entry.iconUri } : { kind: 'codicon', id: 'layout' },
     tooltip: {
       name: entry.name,
@@ -216,10 +221,12 @@ export function buildBoardItem(
       folder,
       issues,
       ...(defaultFor.length > 0 ? { defaultFor } : {}),
+      ...(busy ? { busy: true as const } : {}),
       ...(permissionLines.length > 0 ? { permissions: [...permissionLines] } : {}),
     },
     contextValue: `${masks.length > 0 ? 'board.ok.editor' : 'board.ok'}${originTokens}`,
     ...(defaultFor.length > 0 ? { defaultEditor: true } : {}),
+    ...(busy ? { busy: true as const } : {}),
   };
 }
 
@@ -230,6 +237,7 @@ export function buildBoardTree(
   defaultMasks: ReadonlyMap<string, string[]> = new Map(),
   describePermissions: (entry: BoardEntry) => readonly string[] = () => [],
   describeOrigin?: (entry: BoardEntry) => BoardOrigin,
+  isBusy: (entry: BoardEntry) => boolean = () => false,
 ): BoardTreeBranch[] {
   const branches: BoardTreeBranch[] = [];
   for (const source of GROUP_ORDER) {
@@ -241,7 +249,7 @@ export function buildBoardTree(
     for (const section of SECTION_ORDER) {
       const children = inSource
         .filter((entry) => sectionOf(entry) === section)
-        .map((entry) => buildBoardItem(entry, options, defaultMasks, describePermissions(entry), describeOrigin?.(entry)));
+        .map((entry) => buildBoardItem(entry, options, defaultMasks, describePermissions(entry), describeOrigin?.(entry), isBusy(entry)));
       if (children.length > 0) {
         sections.push({
           section: {

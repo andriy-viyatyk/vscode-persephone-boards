@@ -184,3 +184,23 @@ suite('boardTreeModel: list origin tokens', () => {
     assert.deepStrictEqual(tree[0].sections[0].children.map((item) => item.contextValue), ['board.ok ws.dotBoards all.none', 'board.ok ws.dotBoards all.listed']);
   });
 });
+
+suite('buildBoardItem busy', () => {
+  const item = (busy: boolean, defaultFor: string[] = []) =>
+    buildBoardItem(entry('busy', 'folders'), options, new Map(defaultFor.length > 0 ? [['t/busy', defaultFor]] : []), [], undefined, busy);
+
+  test('busy sets the flag, the tooltip flag and the description prefix; idle sets nothing', () => {
+    assert.strictEqual(item(false).busy, undefined);
+    assert.strictEqual(item(false).tooltip.busy, undefined);
+    const busy = item(true);
+    assert.strictEqual(busy.busy, true);
+    assert.strictEqual(busy.tooltip.busy, true);
+    assert.ok(busy.description.startsWith('busy · '));
+    assert.ok(item(true, ['*.x']).description.startsWith('busy · default editor · '));
+  });
+
+  test('buildBoardTree asks isBusy for every board', () => {
+    const tree = buildBoardTree([entry('a', 'folders'), entry('b', 'folders')], options, new Map(), () => [], undefined, (e) => e.name === 'b');
+    assert.deepStrictEqual(tree[0].sections[0].children.map((child) => child.busy), [undefined, true]);
+  });
+});

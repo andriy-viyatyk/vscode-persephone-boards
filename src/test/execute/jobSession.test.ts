@@ -316,4 +316,97 @@ suite('JobSession (fake spawn)', () => {
     assert.ok(pauses.includes('resume'));
     assert.strictEqual(events('stdout')[1].data.chunk.length, 5);
   });
+
+  test('detachAll keeps the jobs, silently: list() and kill() work, no output or exit reaches the page', async () => {
+    const registry = new ProcessRegistry();
+    const { session, children, request, events, kills, waitFor, messages } = setup({ registry });
+    await session.start(request('a', { opts: { name: 'keeper' } }));
+    session.detachAll('page reload');
+    assert.deepStrictEqual(session.list(), [{ jobId: 'a', command: 'prog', name: 'keeper' }]);
+    assert.strictEqual(registry.count, 1);
+    assert.ok(messages.some((message) => message.includes('keeping 1 job(s) (page reload, board busy)')));
+    children[0].stdout.write(Buffer.from('after detach'));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.strictEqual(events().length, 0, 'output after the detach is dropped');
+    session.kill('a');
+    await waitFor(() => kills.length === 1);
+    await waitFor(() => session.list().length === 0);
+    assert.strictEqual(events('exit').length, 0, 'the exit of a detached job is not reported');
+    assert.strictEqual(registry.count, 0);
+  });
+
+  test('a detached job that exits frees its id, its registry slot and the caps, and posts nothing', async () => {
+    const registry = new ProcessRegistry(8);
+    const { session, children, request, events, waitFor, posted } = setup({ registry });
+    for (let i = 0; i < 8; i++) {
+      await session.start(request(`j${i}`));
+    }
+    session.detachAll('page reload');
+    assert.match((await failure(session.start(request('over')))).message, /Too many running processes \(8\)/);
+    children[0].end(0);
+    await waitFor(() => session.list().length === 7);
+    assert.strictEqual(registry.count, 7);
+    await session.start(request('j0')); // the id and the slot are free again
+    assert.strictEqual(session.list().length, 8);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.strictEqual(events('exit').length, 0);
+    assert.strictEqual(posted.length, 0);
+  });
+
+  test('detachAll releases a paused stream so the child cannot block on acknowledgements that never come', async () => {
+    const { session, children, request, events, waitFor } = setup({ windowHigh: 10, windowLow: 4 });
+    await session.start(request('j1'));
+    const pauses: string[] = [];
+    children[0].stdout.on('pause', () => pauses.push('pause'));
+    children[0].stdout.on('resume', () => pauses.push('resume'));
+    children[0].stdout.write(Buffer.alloc(12, 1));
+    await waitFor(() => events('stdout').length === 1);
+    await waitFor(() => pauses.includes('pause'));
+    session.detachAll('page reload');
+    await waitFor(() => pauses.includes('resume'));
+    session.ack('j1', 12); // a late ack of the old page changes nothing
+    children[0].stdout.write(Buffer.alloc(50, 2));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.strictEqual(pauses.filter((entry) => entry === 'pause').length, 1, 'never paused again');
+    assert.strictEqual(events('stdout').length, 1);
+  });
+
+  test('detachAll after several reloads: jobs of every earlier lifetime stay listed and killable', async () => {
+    const { session, request, kills, waitFor } = setup();
+    await session.start(request('old', { opts: { name: 'first' } }));
+    session.detachAll('page reload');
+    await session.start(request('mid', { opts: { name: 'second' } }));
+    session.detachAll('page reload');
+    await session.start(request('new'));
+    session.detachAll('page reload');
+    assert.deepStrictEqual(session.list().map((job) => job.jobId), ['old', 'mid', 'new']);
+    session.kill('old');
+    session.kill('mid');
+    await waitFor(() => kills.length === 2);
+    await waitFor(() => session.list().length === 1);
+    session.killAll('page reload', { silent: true }); // a later page that is not busy kills the rest
+    assert.deepStrictEqual(session.list(), []);
+    await waitFor(() => kills.length === 3);
+  });
+
+  test('detachAll with no job is a no-op, and dispose still kills detached jobs', async () => {
+    const { session, request, kills, waitFor } = setup();
+    session.detachAll('page reload');
+    await session.start(request('a'));
+    session.detachAll('page reload');
+    session.dispose();
+    await waitFor(() => kills.length === 1);
+    assert.deepStrictEqual(session.list(), []);
+  });
+
+  test('a detached job loses its grant: the next output kills it, silently', async () => {
+    let allowed = true;
+    const { session, children, request, events, kills, waitFor } = setup({ allowed: () => allowed });
+    await session.start(request('a'));
+    session.detachAll('page reload');
+    allowed = false;
+    children[0].stdout.write(Buffer.from('x'));
+    await waitFor(() => kills.length === 1);
+    assert.strictEqual(events().length, 0);
+  });
 });

@@ -134,7 +134,7 @@ export function makeDeps(overrides: Partial<PersephoneDeps> = {}) {
     boot: fallbackPersephoneBoot('dark'),
     state,
     theme,
-    whenHandshake: () => Promise.resolve({ contentHost: false, visible: false }),
+    whenHandshake: () => Promise.resolve({ contentHost: false, visible: false, busy: false }),
     fetchDom: makeFetchDom(),
     chrome,
     log: { error: () => undefined, warn: () => undefined },

@@ -24,6 +24,8 @@ export const PERSEPHONE_METHODS = {
   clipboardWriteText: 'persephone.clipboard.writeText',
   /** Handshake (US-040): the hosted file path, whether `host.*` is live and the page visibility. */
   init: 'persephone.init',
+  /** `setBoardBusy` (US-065), fire-and-forget, params `{ busy: boolean }`. */
+  setBusy: 'persephone.busy',
   hostContent: 'persephone.host.content',
   hostSetContent: 'persephone.host.setContent',
   hostSave: 'persephone.host.save',
@@ -115,6 +117,8 @@ export interface PersephoneInit {
   filePath?: string;
   contentHost: boolean;
   visible: boolean;
+  /** The board's busy flag (US-065): survives a reload of the page. */
+  busy: boolean;
 }
 
 /** Reply of `persephone.host.content`: the document text as VS Code holds it (own EOL, not normalised). */

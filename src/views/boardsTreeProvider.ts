@@ -3,7 +3,8 @@ import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import type { BoardOrigin } from '../boardInstall/boardOrigin';
 import { OPEN_BOARD_COMMAND } from '../host/openBoardCommand';
-import { defaultEditorRowUri } from './boardDecoration';
+import type { BoardBusyState } from '../host/boardBusyState';
+import { boardRowUri } from './boardDecoration';
 import {
   buildBoardTree,
   escapeMarkdown,
@@ -56,6 +57,9 @@ function toTooltip(tooltip: BoardTooltip): vscode.MarkdownString {
   if (tooltip.permissions && tooltip.permissions.length > 0) {
     markdown.appendMarkdown(`${tooltip.permissions.map((line) => escapeMarkdown(line)).join('  \n')}\n\n`);
   }
+  if (tooltip.busy) {
+    markdown.appendMarkdown('Busy: its running processes are kept when the board reloads.\n\n');
+  }
   markdown.appendMarkdown(`${escapeMarkdown(tooltip.folder)}\n\n`);
   if (tooltip.issues.length > 0) {
     markdown.appendMarkdown(`${tooltip.issues.map((issue) => `- ${escapeMarkdown(issue)}`).join('\n')}\n`);
@@ -80,18 +84,20 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
     onAssociationsChanged: vscode.Event<void> = () => ({ dispose: () => undefined }),
     private readonly permissionInfo: PermissionInfo = { describe: () => [], onDidChange: () => ({ dispose: () => undefined }) },
     private readonly originInfo?: OriginInfo,
+    private readonly busyState?: Pick<BoardBusyState, 'isBusy' | 'onDidChange'>,
   ) {
     this.subscription = vscode.Disposable.from(
       registry.onDidChange(() => this.emitter.fire()),
       onAssociationsChanged(() => this.emitter.fire()),
       permissionInfo.onDidChange(() => this.emitter.fire()),
       originInfo?.onDidChange(() => this.emitter.fire()) ?? { dispose: () => undefined },
+      busyState?.onDidChange(() => this.emitter.fire()) ?? { dispose: () => undefined },
     );
   }
 
   getChildren(element?: BoardTreeNode): BoardTreeNode[] {
     const origin = this.originInfo;
-    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.defaultMasks(), (entry) => this.permissionInfo.describe(entry), origin ? (entry) => origin.origin(entry) : undefined);
+    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.defaultMasks(), (entry) => this.permissionInfo.describe(entry), origin ? (entry) => origin.origin(entry) : undefined, (entry) => this.busyState?.isBusy(entry.key) === true);
     if (!element) {
       return branches.map((branch) => branch.group);
     }
@@ -134,9 +140,9 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
     item.iconPath = toIcon(node.icon);
     item.tooltip = toTooltip(node.tooltip);
     item.contextValue = node.contextValue;
-    if (node.defaultEditor) {
-      // Picked up by BoardDecorationProvider: a "D" badge (uncoloured, so the label keeps its normal colour).
-      item.resourceUri = defaultEditorRowUri(node.key);
+    if (node.busy || node.defaultEditor) {
+      // Picked up by BoardDecorationProvider: a "D" badge for a default editor, a blue colour while busy.
+      item.resourceUri = boardRowUri(node.key, node.defaultEditor === true);
     }
     if (node.state === 'ok') {
       item.command = { command: OPEN_BOARD_COMMAND, title: 'Open Board', arguments: [node.key] };

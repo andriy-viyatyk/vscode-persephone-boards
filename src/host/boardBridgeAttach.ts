@@ -8,6 +8,7 @@ import { BoardDocumentSync } from '../bridge/boardDocumentSync';
 import { BRIDGE_METHODS, type BridgeMethod, type BridgeServices } from '../bridge/bridgeMethods';
 import { HOST_BYTES_AS_BASE64, PERSEPHONE_CONTENT_EVENT, PERSEPHONE_VISIBILITY_EVENT, SETTINGS_CHANGE_EVENT } from '../bridge/protocol';
 import { hostedFilePath } from '../bridge/hostedFile';
+import { createPersephoneBusyMethods } from '../bridge/persephoneBusyMethods';
 import { createPersephoneHostMethods } from '../bridge/persephoneHostMethods';
 import { isContentHost } from '../board/contentHostGate';
 import { createAppMethods } from '../bridge/appMethods';
@@ -36,11 +37,14 @@ import { vsCodeRememberPrompt, type RememberPromptPort } from '../files/remember
 import { createVsCodeWatcherSource } from '../files/watcherSource';
 import { VsCodeContentOpener } from '../opening/contentOpener';
 import { VsCodeLinkOpener } from '../opening/linkOpener';
+import type { BoardBusyState, BusyHandle } from './boardBusyState';
 import { BoardNotifier } from './boardNotifier';
 import type { BoardHostContext } from './boardPanelHooks';
 import type { PageVisibilitySource } from './pageVisibilitySource';
 
 export interface AttachOptions {
+  /** The extension's busy registry (US-065); without it the page's busy flag is private and nothing observes it. */
+  busy?: BoardBusyState;
   /** Test seam for the content-change debounce. */
   documentDebounceMs?: number;
   /** Test seam: extra methods appended to the method table. `extension.ts` never passes it. */
@@ -196,13 +200,23 @@ export function attachBoardBridge(
     link: options.files?.link ?? new VsCodeLinkOpener(),
     content: options.files?.content ?? new VsCodeContentOpener(),
   });
+  // `setBoardBusy` (US-065): the flag lives on the host, so it outlives reloads of this webview and dies with it.
+  const noBusyHandle = (): BusyHandle => {
+    let value = false;
+    return { get: () => value, set: (busy) => void (value = busy), dispose: () => void (value = false) };
+  };
+  const busyHandle: BusyHandle = options.busy?.panel(entry.key) ?? noBusyHandle();
   // A new page has no run handles: whatever the old page started is killed (and reports nothing).
   const hooks = {
     onError: options.onBridgeError,
     onPageStart: () => {
       watchHub?.dropAll();
       folderCursors.clear();
-      jobs?.killAll('page reload', { silent: true });
+      if (busyHandle.get() && services.permissions.effective(entry).allows('execute')) {
+        jobs?.detachAll('page reload');
+      } else {
+        jobs?.killAll('page reload', { silent: true });
+      }
       network?.killAll('page reload', { silent: true });
     },
   };
@@ -215,6 +229,7 @@ export function attachBoardBridge(
   };
   const executeDisposable: vscode.Disposable = {
     dispose: () => {
+      busyHandle.dispose();
       jobs?.dispose();
       network?.dispose();
     },
@@ -269,8 +284,10 @@ export function attachBoardBridge(
     hostedFilePath: () => (host.kind === 'editor' ? hostedFilePath(host.document.uri) : undefined),
     contentHost: sync,
     visible: () => visibility?.visible ?? true,
+    busy: () => !contentHost && busyHandle.get(),
     log,
   });
-  bridge = new BoardBridge(panel.webview, entry, [...baseMethods, ...pageMethods, ...extraMethods], services, log, hooks);
+  const busyMethods = createPersephoneBusyMethods({ set: (busy) => busyHandle.set(busy), contentHost, log });
+  bridge = new BoardBridge(panel.webview, entry, [...baseMethods, ...pageMethods, ...busyMethods, ...extraMethods], services, log, hooks);
   return vscode.Disposable.from(bridge, ...(sync ? [sync] : []), settingsSubscription, fsDisposable, executeDisposable, visibilitySubscription);
 }
