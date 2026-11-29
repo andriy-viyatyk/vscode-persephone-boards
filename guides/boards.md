@@ -30,7 +30,7 @@ folder listed in `persephoneBoards.boardFolders` (All Workspaces); see [Board li
   board-manifest.json   { "schemaVersion": 1, "name": "Hello Board", "author": "me", "minBridgeVersion": "1.30.0", "permissions": {} }
   index.html            links board-base.css first; inline <style> and <script> are fine
   board-base.css        Persephone's shared base styles (copied by the agent's boards.create)
-  icon.svg              optional; use a fixed mid-grey such as #808080 (shown as an image, so currentColor is black)
+  icon.svg              the tab and tree icon; agents always add one; use a fixed mid-grey such as #808080 (shown as an image, so currentColor is black)
 ```
 
 Boards are single documents with no network access unless you grant `network` (see [Network](network.md)). Style them with the Persephone
@@ -103,24 +103,33 @@ folder, **All Workspaces** for your user settings.
 
 ## Boards as file editors
 
-A board that lists `fileMasks` in its manifest can edit matching files. `"editorKind": "content-host"` makes it the editor of
-the document text:
+A board that lists `fileMasks` in its manifest can edit matching files. In the Boards view such boards are listed under
+**Editors** (collapsed) in their group, apart from the **Boards** you open from the panel. `"editorKind": "content-host"` makes it
+the editor of the document text:
 
 ```json
 { "schemaVersion": 1, "name": "Todo Board", "author": "me", "minBridgeVersion": "1.30.0", "permissions": {},
   "fileMasks": ["*.todo"], "editorPriority": 10, "editorName": "Todo list", "editorKind": "content-host" }
 ```
 
-- **Open With... → Persephone Board** opens a file in the best matching board (highest
-  `editorPriority`; a tie asks which board). VS Code keeps the file as a normal text document, so
-  dirty state, Ctrl+S, undo/redo and hot exit work as usual.
+- **Every board with `fileMasks` becomes the default editor of those files automatically**: when the board appears, when its
+  manifest changes, and for existing boards at startup. It writes only the User `workbench.editorAssociations` (never a
+  repository file); `*` and `*.*` are not applied. `editorPriority` only orders boards that share a mask (the highest opens; a tie
+  asks which board). **Open With... → Persephone Board** also opens a file in the best matching board. VS Code keeps the file as
+  a normal text document, so dirty state, Ctrl+S, undo/redo and hot exit work as usual.
+- The user keeps the last word: after **Reopen Editor With...** then **Configure default editor for '*.x'...** (or deleting the
+  entry), the extension never sets that mask again. Turn the automatic default off with the setting `persephoneBoards.autoDefaultEditor`.
+  A mapped file whose board is not available in the current window opens as text, with a message.
+- **Change the default editor of a file type** (for an agent: `guides["recipes"]`): set `workbench.editorAssociations` in User
+  settings, for example `"*.md": "default"` (VS Code's text editor) or another editor's id; `persephoneBoards.editor` is the board editor.
 - A content-host board reads and edits the text with `persephone.host`: `await getContent()` (once, in a `try`: it rejects when the
   page is not an editor), `setContent(text)` (synchronous, one undoable edit), `save()`, `getLanguage()` and
   `onContentChange((content, language) => ...)`, which is not called for the board's own writes. The text is raw (CRLF is kept);
   there is no dirty marker and no `setModified`: persist on change. `await persephone.getFilePath()` is the file path.
-- **Persephone Boards: Use Board as Default Editor...** (also on a board's context menu in the Boards
-  view) makes a board the default editor for one of its masks, in user or workspace settings.
-  **Stop Using Board as Default Editor...** undoes it.
+- **Persephone Boards: Pin Board as Default Editor...** (also on a board's context menu in the Boards view) is the explicit,
+  troubleshooting version: it pins a board to one of its masks (also `*` or `*.*`), in user or workspace settings, in both
+  `persephoneBoards.editorAssociations` and `workbench.editorAssociations`. **Unpin Board as Default Editor...** removes it and
+  also an automatic mapping, and the extension does not set that mask again.
 
 `samples/workspace/.boards/todo-board/` edits `samples/workspace/shopping.todo`.
 
@@ -128,8 +137,8 @@ This repository's own **Tasks board** (`.boards/tasks-board/`) is a worked examp
 the editor for `doc/active-work.md`, reads the YAML frontmatter of `doc/tasks` and `doc/epics`, and shows a sortable,
 filterable grid that updates when a task document changes on disk. It uses `"fileSystem": "full"`, so after the trust prompt it reads the task
 documents next to the opened `active-work.md` without asking again. Opened as a plain tab (no file), it asks once for the
-repository folder. Make it the default for `active-work.md` with **Persephone Boards: Use Board as Default Editor...**; **Stop Using Board
-as Default Editor...** undoes it.
+repository folder. It becomes the default for `active-work.md` automatically (**Persephone Boards: Pin Board as Default Editor...** pins it explicitly; **Unpin Board
+as Default Editor...** undoes either).
 
 ## Board views
 

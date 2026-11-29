@@ -52,7 +52,7 @@ function contextValueOf(origin: BoardOrigin, state: State): string {
     ...(state === 'incompatible' ? { incompatible: 'Requires bridge 9.0.0 or newer.' } : {}),
     ...(state === 'invalid' ? { error: 'bad' } : {}),
   };
-  return buildBoardItem(entry, {}, {}, [], origin).contextValue;
+  return buildBoardItem(entry, {}, new Map(), [], origin).contextValue;
 }
 
 const COMMANDS = {

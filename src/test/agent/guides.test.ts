@@ -57,6 +57,17 @@ suite('guides', () => {
     await assertResolve(inner);
   });
 
+  test('the recipe for changing the default editor of a file type is there and says what an agent needs', () => {
+    const recipe = GUIDE_PAGES.recipes.slice(GUIDE_PAGES.recipes.indexOf('## Change the default editor of a file type'));
+    assert.ok(recipe.startsWith('## Change the default editor of a file type'));
+    const section = recipe.split('\n## ')[0];
+    for (const word of ['settings["workbench.editorAssociations"]', 'settings.update', '"user"', '"default"', 'persephoneBoards.editor', 'never re-applied']) {
+      assert.ok(section.includes(word), word);
+    }
+    assert.ok(GUIDE_PAGES.boards.includes('guides["recipes"]'));
+    assert.ok(!GUIDE_PAGES.boards.includes('asks to be the default editor'));
+  });
+
   test('every vision guide path and inner forwarded path resolves on the real tree', async () => {
     const paths = pathsIn(GUIDE_PAGES.vision);
     assert.ok(paths.length >= 8, `found ${paths.length} vision paths`);

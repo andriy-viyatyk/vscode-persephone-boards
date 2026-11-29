@@ -37,9 +37,24 @@ suite('boardTreeModel', () => {
     const entries = [entry('b', 'workspace'), entry('a', 'workspace'), entry('g', 'global')];
     const tree = buildBoardTree(entries, options);
     assert.deepStrictEqual(tree.map((branch) => [branch.group.label, branch.group.description]), [['Workspace', '2'], ['User', '1']]);
-    assert.deepStrictEqual(tree[0].children.map((item) => item.label), ['b', 'a']);
+    assert.deepStrictEqual(tree[0].sections[0].children.map((item) => item.label), ['b', 'a']);
     assert.deepStrictEqual(buildBoardTree([], options), []);
     assert.deepStrictEqual(buildBoardTree([entry('f', 'folders')], options).map((branch) => branch.group.id), ['group:folders']);
+  });
+
+  test('sections: boards with fileMasks go under Editors, the rest under Boards; empty sections are left out', () => {
+    const editor = (name: string): BoardEntry =>
+      entry(name, 'workspace', { manifest: parseBoardManifest({ schemaVersion: 1, name, fileMasks: ['*.note'], permissions: {} }) });
+    const tree = buildBoardTree([entry('app', 'workspace'), editor('notes'), entry('bad', 'workspace', { status: 'invalid', manifest: undefined, error: 'x' }), entry('g', 'global')], options);
+    assert.deepStrictEqual(tree[0].group.description, '3');
+    assert.deepStrictEqual(
+      tree[0].sections.map((branch) => [branch.section.id, branch.section.label, branch.section.description, branch.children.map((item) => item.label)]),
+      [
+        ['section:workspace:boards', 'Boards', '2', ['app', 'bad']],
+        ['section:workspace:editors', 'Editors', '1', ['notes']],
+      ],
+    );
+    assert.deepStrictEqual(tree[1].sections.map((branch) => branch.section.section), ['boards']);
   });
 
   test('description: version, else home ~, else workspace-relative', () => {
@@ -88,11 +103,11 @@ suite('boardTreeModel', () => {
 
   test('permission lines appear in the tooltip only when given', () => {
     assert.strictEqual(buildBoardItem(entry('p', 'folders'), options).tooltip.permissions, undefined);
-    assert.strictEqual(buildBoardItem(entry('p', 'folders'), options, {}, []).tooltip.permissions, undefined);
-    const item = buildBoardItem(entry('p', 'folders'), options, {}, ['Granted: Read files']);
+    assert.strictEqual(buildBoardItem(entry('p', 'folders'), options, new Map(), []).tooltip.permissions, undefined);
+    const item = buildBoardItem(entry('p', 'folders'), options, new Map(), ['Granted: Read files']);
     assert.deepStrictEqual(item.tooltip.permissions, ['Granted: Read files']);
-    const tree = buildBoardTree([entry('p', 'folders')], options, {}, () => ['Denied for this session']);
-    assert.deepStrictEqual(tree[0].children[0].tooltip.permissions, ['Denied for this session']);
+    const tree = buildBoardTree([entry('p', 'folders')], options, new Map(), () => ['Denied for this session']);
+    assert.deepStrictEqual(tree[0].sections[0].children[0].tooltip.permissions, ['Denied for this session']);
   });
 
   test('icons: svg and png are used, ico falls back to the codicon', () => {
@@ -117,8 +132,8 @@ suite('boardTreeModel', () => {
     const entries = [entry('a', 'folders'), entry('b', 'global')];
     const first = buildBoardTree(entries, options);
     const second = buildBoardTree(entries, options);
-    assert.deepStrictEqual(first.map((b) => [b.group.id, b.children.map((c) => c.id)]), second.map((b) => [b.group.id, b.children.map((c) => c.id)]));
-    assert.strictEqual(first[0].children[0].id, entries[0].key);
+    assert.deepStrictEqual(first.map((b) => [b.group.id, b.sections.flatMap((x) => x.children).map((c) => c.id)]), second.map((b) => [b.group.id, b.sections.flatMap((x) => x.children).map((c) => c.id)]));
+    assert.strictEqual(first[0].sections[0].children[0].id, entries[0].key);
   });
 
   test('editor-capable boards get board.ok.editor; the tooltip lists the masks they are the default for', () => {
@@ -127,7 +142,7 @@ suite('boardTreeModel', () => {
     assert.strictEqual(buildBoardItem(withMask(['*.todo']), options).contextValue, 'board.ok.editor');
     assert.strictEqual(buildBoardItem(withMask(['*.{a,b}']), options).contextValue, 'board.ok');
     assert.strictEqual(buildBoardItem(entry('none', 'folders'), options).contextValue, 'board.ok');
-    const item = buildBoardItem(withMask(['*.todo']), options, { '*.todo': 't/m', '*.other': 't/x' });
+    const item = buildBoardItem(withMask(['*.todo']), options, new Map([['t/m', ['*.todo']]]));
     assert.deepStrictEqual(item.tooltip.defaultFor, ['*.todo']);
     assert.strictEqual(buildBoardItem(withMask(['*.todo']), options).tooltip.defaultFor, undefined);
     // The description marks a default editor; without an association it is the plain description.
@@ -152,20 +167,20 @@ suite('boardTreeModel: list origin tokens', () => {
 
   test('ok, editor and noEntry boards get " ws.<origin> all.<origin>" appended to their state token', () => {
     const origin = { workspace: 'none', all: 'listed' } as const;
-    assert.strictEqual(buildBoardItem(ok('a'), options, {}, [], origin).contextValue, 'board.ok ws.none all.listed');
+    assert.strictEqual(buildBoardItem(ok('a'), options, new Map(), [], origin).contextValue, 'board.ok ws.none all.listed');
     const editor = ok('e', { manifest: parseBoardManifest({ schemaVersion: 1, name: 'e', permissions: {}, fileMasks: ['*.todo'] }) });
-    assert.strictEqual(buildBoardItem(editor, options, {}, [], origin).contextValue, 'board.ok.editor ws.none all.listed');
-    assert.strictEqual(buildBoardItem(ok('n', { hasEntryHtml: false }), options, {}, [], origin).contextValue, 'board.noEntry ws.none all.listed');
+    assert.strictEqual(buildBoardItem(editor, options, new Map(), [], origin).contextValue, 'board.ok.editor ws.none all.listed');
+    assert.strictEqual(buildBoardItem(ok('n', { hasEntryHtml: false }), options, new Map(), [], origin).contextValue, 'board.noEntry ws.none all.listed');
   });
 
   test('invalid and incompatible boards never carry origin tokens (no list menus)', () => {
     const origin = { workspace: 'none', all: 'none' } as const;
-    assert.strictEqual(buildBoardItem(ok('bad', { status: 'invalid', manifest: undefined, error: 'x' }), options, {}, [], origin).contextValue, 'board.invalid');
-    assert.strictEqual(buildBoardItem(ok('inc', { incompatible: 'Requires bridge 9.0.0 or newer.' }), options, {}, [], origin).contextValue, 'board.incompatible');
+    assert.strictEqual(buildBoardItem(ok('bad', { status: 'invalid', manifest: undefined, error: 'x' }), options, new Map(), [], origin).contextValue, 'board.invalid');
+    assert.strictEqual(buildBoardItem(ok('inc', { incompatible: 'Requires bridge 9.0.0 or newer.' }), options, new Map(), [], origin).contextValue, 'board.incompatible');
   });
 
   test('buildBoardTree asks the origin callback for every board', () => {
-    const tree = buildBoardTree([ok('a'), ok('b')], options, {}, () => [], (e) => ({ workspace: 'dotBoards', all: e.name === 'a' ? 'none' : 'listed' }));
-    assert.deepStrictEqual(tree[0].children.map((item) => item.contextValue), ['board.ok ws.dotBoards all.none', 'board.ok ws.dotBoards all.listed']);
+    const tree = buildBoardTree([ok('a'), ok('b')], options, new Map(), () => [], (e) => ({ workspace: 'dotBoards', all: e.name === 'a' ? 'none' : 'listed' }));
+    assert.deepStrictEqual(tree[0].sections[0].children.map((item) => item.contextValue), ['board.ok ws.dotBoards all.none', 'board.ok ws.dotBoards all.listed']);
   });
 });

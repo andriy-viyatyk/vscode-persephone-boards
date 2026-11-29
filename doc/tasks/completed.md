@@ -4,6 +4,11 @@ Completed tasks, newest first.
 
 | ID | Title | Epic | Notes |
 |----|-------|------|-------|
+| US-064 | Boards view: Search Boards title button (quick pick of all boards with Boards / Editors separators; searches name, description and file masks); default-editor "D" badge without colour | — | No task document. Verified in VS Code 2026-11-29: button, sections, filtering |
+| US-063 | Boards view: each group splits into Boards (apps) and Editors (boards with `fileMasks`, collapsed) | — | No task document. Verified in VS Code 2026-11-29 |
+| US-062 | Agent guide: always create a meaningful `icon.svg` for a new board; the board watcher also picks up `index.html` and icon files written after the manifest | — | No task document; the watcher fix came from the user's "no index.html" report |
+| [US-061](US-061-auto-default-editor/README.md) | Boards with file masks become the default editor automatically | — | Verified in VS Code 2026-11-29: automatic User-scope association, board opens on click, Open With lists the board, a user override is not re-applied after reload, text fallback without the board; untrusted, agent create and cleanup by tests |
+| US-060 | Boards view name "Persephone Boards" (header no longer "Persephone Boards: Boards") | — | No task document |
 | [US-059](US-059-board-toolbar-footer/README.md) | Board toolbar and footer: `persephone.toolbar`, `persephone.statusBar`, `persephone.setStatusText` | — | Verified in VS Code 2026-11-29: all control types, actions and host-owned values, agent click and snapshot, Ctrl+P in the input, dark/light, narrow view, lazy icons, breadcrumb order; plus the Simple Browser fallback fix |
 | [US-058](US-058-settings-workspace-boards/README.md) | Settings page: This Workspace board list | — | Verified in VS Code 2026-11-29: section, live update, invalid entry dimmed, Remove; Restricted Mode note by tests |
 | [US-057](US-057-add-board-all-workspaces/README.md) | Board lists for This Workspace and All Workspaces (offer to add an opened board) | — | Verified in VS Code 2026-11-29: offer, Add Board pick, both lists add/remove, offer returns after remove, editor-title button; "Folders" group renamed "All Workspaces" |

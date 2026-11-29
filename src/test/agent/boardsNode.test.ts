@@ -219,6 +219,18 @@ suite('boardsNode', () => {
     assert.match(((await node.create('q')) as any).note, /not registered yet/);
   });
 
+  test('create: the note says which masks now open with the new board, or why not', async () => {
+    const { node, port } = setup();
+    port.createResult = { id: 'local/notes', name: 'notes', ref: 'notes', folder: '/f', source: 'workspace', registered: true, status: 'ok', issues: [], files: [], defaultEditorFor: ['*.note'] };
+    const applied: any = await node.create('notes', { template: 'editor', fileMask: '*.note' });
+    assert.match(applied.note, /\*\.note now opens with this board \(user settings\)/);
+    assert.match(applied.note, /already open in the text editor stay open/);
+    port.createResult = { id: 'local/notes2', name: 'notes2', ref: 'notes2', folder: '/f', source: 'workspace', registered: true, status: 'ok', issues: [], files: [] };
+    const skipped: any = await node.create('notes2', { template: 'editor', fileMask: '*.note' });
+    assert.match(skipped.note, /was not made the default editor/);
+    assert.match(skipped.note, /autoDefaultEditor/);
+  });
+
   test('open: defaults and refusals', async () => {
     const { board, port } = setup();
     await assert.rejects(board('beta').open(), /is a file editor \(\*\.todo\)\. Pass \{ file: "a\.<ext>" \}, or \{ as: "tab" \}/);

@@ -1,7 +1,6 @@
 import * as os from 'node:os';
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
-import type { EditorAssociations } from '../board/boardResolution';
 import type { BoardOrigin } from '../boardInstall/boardOrigin';
 import { OPEN_BOARD_COMMAND } from '../host/openBoardCommand';
 import { defaultEditorRowUri } from './boardDecoration';
@@ -77,7 +76,7 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
       home: os.homedir(),
       workspaceRoots: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
     }),
-    private readonly associations: () => EditorAssociations = () => ({}),
+    private readonly defaultMasks: () => ReadonlyMap<string, string[]> = () => new Map(),
     onAssociationsChanged: vscode.Event<void> = () => ({ dispose: () => undefined }),
     private readonly permissionInfo: PermissionInfo = { describe: () => [], onDidChange: () => ({ dispose: () => undefined }) },
     private readonly originInfo?: OriginInfo,
@@ -92,12 +91,19 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
 
   getChildren(element?: BoardTreeNode): BoardTreeNode[] {
     const origin = this.originInfo;
-    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.associations(), (entry) => this.permissionInfo.describe(entry), origin ? (entry) => origin.origin(entry) : undefined);
+    const branches = buildBoardTree(this.registry.list(), this.pathOptions(), this.defaultMasks(), (entry) => this.permissionInfo.describe(entry), origin ? (entry) => origin.origin(entry) : undefined);
     if (!element) {
       return branches.map((branch) => branch.group);
     }
     if (element.kind === 'group') {
-      return branches.find((branch) => branch.group.id === element.id)?.children ?? [];
+      return branches.find((branch) => branch.group.id === element.id)?.sections.map((entry) => entry.section) ?? [];
+    }
+    if (element.kind === 'section') {
+      return (
+        branches
+          .find((branch) => branch.group.source === element.source)
+          ?.sections.find((entry) => entry.section.id === element.id)?.children ?? []
+      );
     }
     return [];
   }
@@ -110,6 +116,18 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
       item.contextValue = node.contextValue;
       return item;
     }
+    if (node.kind === 'section') {
+      // Editors open through their files, so their section starts collapsed; VS Code remembers the user's choice by id.
+      const state = node.section === 'editors' ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded;
+      const item = new vscode.TreeItem(node.label, state);
+      item.id = node.id;
+      item.description = node.description;
+      item.contextValue = node.contextValue;
+      item.tooltip = node.section === 'editors' ? 'Boards that declare fileMasks: they open matching files' : 'Boards you open from this panel';
+      // A string tooltip would otherwise become the row's accessible name.
+      item.accessibilityInformation = { label: `${node.label}, ${node.description}` };
+      return item;
+    }
     const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
     item.id = node.id;
     item.description = node.description;
@@ -117,7 +135,7 @@ export class BoardsTreeProvider implements vscode.TreeDataProvider<BoardTreeNode
     item.tooltip = toTooltip(node.tooltip);
     item.contextValue = node.contextValue;
     if (node.defaultEditor) {
-      // Picked up by BoardDecorationProvider: a coloured "D" badge and a tinted label.
+      // Picked up by BoardDecorationProvider: a "D" badge (uncoloured, so the label keeps its normal colour).
       item.resourceUri = defaultEditorRowUri(node.key);
     }
     if (node.state === 'ok') {

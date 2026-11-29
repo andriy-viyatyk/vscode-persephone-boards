@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
 import type { BoardEntry } from '../board/boardEntry';
 import { isEditableMask } from '../board/fileMask';
+import type { AutoDefaultLedger } from './autoDefaultLedger';
 import {
   addAssociation,
   findForeignWorkbenchAssociation,
   ownedAssociations,
   removeAssociation,
+  removeWorkbenchAssociation,
   type AssociationSettingsStore,
   type AssociationTarget,
   type OwnedAssociation,
@@ -33,6 +35,8 @@ export interface AssociationPickers {
 
 export interface RemovalItem extends OwnedAssociation {
   boardName: string;
+  /** An automatic mapping (user `workbench.editorAssociations` only, no board-setting entry). */
+  auto?: boolean;
 }
 
 export const vscodePickers: AssociationPickers = {
@@ -92,6 +96,8 @@ const targetLabel = (target: AssociationTarget): string => (target === 'user' ? 
 export interface AssociationCommandDeps {
   registry: BoardLookup;
   store: AssociationSettingsStore;
+  /** Pins and removals mark their masks `manual`, so the automatic pass never touches them again. */
+  ledger: Pick<AutoDefaultLedger, 'set' | 'list'>;
   log: { warn(message: string): void };
   pickers?: AssociationPickers;
 }
@@ -135,6 +141,7 @@ export async function useAsDefaultEditor(deps: AssociationCommandDeps, argument?
   const otherMaps = ownedAssociations(store).some((owned) => owned.target === otherTarget && owned.mask.toLowerCase() === mask.toLowerCase());
   try {
     await addAssociation(store, { mask, boardId: board.id, target });
+    await deps.ledger.set(mask, { by: 'manual' });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     deps.log.warn(`useAsDefaultEditor failed: ${message}`);
@@ -154,6 +161,13 @@ export async function stopUsingAsDefaultEditor(deps: AssociationCommandDeps, arg
   const items: RemovalItem[] = ownedAssociations(store)
     .filter((owned) => !board || owned.boardId === board.id)
     .map((owned) => ({ ...owned, boardName: nameOf(owned.boardId) }));
+  const boardMasks = board ? editableMasksOf(board) : [];
+  for (const [mask, recorded] of deps.ledger.list()) {
+    const wanted = !board || recorded.boardId === board.id || boardMasks.includes(mask);
+    if (recorded.by === 'auto' && wanted && !items.some((item) => item.mask.toLowerCase() === mask)) {
+      items.push({ mask, boardId: recorded.boardId ?? '', target: 'user', boardName: nameOf(recorded.boardId ?? ''), auto: true });
+    }
+  }
   if (items.length === 0) {
     pickers.info(board ? `${board.name} is not a default editor for any file type.` : 'No board is set as a default editor.');
     return;
@@ -165,7 +179,12 @@ export async function stopUsingAsDefaultEditor(deps: AssociationCommandDeps, arg
   const removed: string[] = [];
   for (const item of picked) {
     try {
-      await removeAssociation(store, { mask: item.mask, target: item.target });
+      if (item.auto) {
+        await removeWorkbenchAssociation(store, { mask: item.mask });
+      } else {
+        await removeAssociation(store, { mask: item.mask, target: item.target });
+      }
+      await deps.ledger.set(item.mask, { by: 'manual' });
       removed.push(item.mask);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -181,9 +200,10 @@ export async function stopUsingAsDefaultEditor(deps: AssociationCommandDeps, arg
 export function registerAssociationCommands(
   registry: BoardLookup,
   store: AssociationSettingsStore,
+  ledger: AssociationCommandDeps['ledger'],
   log: { warn(message: string): void },
 ): vscode.Disposable[] {
-  const deps: AssociationCommandDeps = { registry, store, log };
+  const deps: AssociationCommandDeps = { registry, store, ledger, log };
   return [
     vscode.commands.registerCommand(USE_AS_DEFAULT_COMMAND, (argument?: unknown) => useAsDefaultEditor(deps, argument)),
     vscode.commands.registerCommand(STOP_USING_COMMAND, (argument?: unknown) => stopUsingAsDefaultEditor(deps, argument)),

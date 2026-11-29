@@ -22,6 +22,8 @@ export interface BoardCreatorDeps {
   registry: BoardRegistry;
   locations: BoardLocations;
   timers?: Timers;
+  /** Awaited once the board is registered (the automatic default-editor pass). */
+  afterRegistered?: () => Promise<void>;
 }
 
 const decoder = new TextDecoder('utf-8');
@@ -103,6 +105,9 @@ export async function createBoardFromTemplate(
     await waitWithTimeout(changed, REGISTRY_WAIT_MS, deps.timers ?? REAL_TIMERS);
     subscription?.dispose();
     entry = find();
+  }
+  if (entry) {
+    await deps.afterRegistered?.();
   }
   return {
     id: entry?.id ?? identity,

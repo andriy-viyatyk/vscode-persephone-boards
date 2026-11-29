@@ -116,6 +116,53 @@ export function findForeignWorkbenchAssociation(
   return undefined;
 }
 
+/** The effective `workbench.editorAssociations`: user values, then workspace values over them; keys lower-cased. */
+export function effectiveWorkbenchAssociations(store: AssociationSettingsStore): Record<string, string> {
+  const merged: Record<string, string> = {};
+  const values = store.inspect('workbench');
+  for (const source of [values.user, values.workspace]) {
+    for (const [key, editorId] of readEntries(source)) {
+      merged[key.toLowerCase()] = editorId;
+    }
+  }
+  return merged;
+}
+
+/** The editor `workbench.editorAssociations` names for `mask` (workspace over user), and the scope that decides it. */
+export function effectiveWorkbenchAssociation(
+  store: AssociationSettingsStore,
+  mask: string,
+): { editorId: string; scope: AssociationTarget } | undefined {
+  const values = store.inspect('workbench');
+  let found: { editorId: string; scope: AssociationTarget } | undefined;
+  for (const [scope, source] of [['user', values.user], ['workspace', values.workspace]] as const) {
+    for (const [key, editorId] of readEntries(source)) {
+      if (key.toLowerCase() === mask.toLowerCase()) {
+        found = { editorId, scope };
+      }
+    }
+  }
+  return found;
+}
+
+/** Automatic path: `mask -> our view type` in the USER `workbench.editorAssociations` only; `persephoneBoards.editorAssociations` is never touched. */
+export async function addWorkbenchAssociation(store: AssociationSettingsStore, request: { mask: string }): Promise<void> {
+  const mask = request.mask.toLowerCase();
+  const workbench = editableObject(store, 'workbench', 'user');
+  await store.update('workbench', 'user', { ...withoutKey(workbench, mask), [mask]: EDITOR_VIEW_TYPE });
+}
+
+/** Removes the user `workbench.editorAssociations` entry for `mask` only when it still names our view type; false when nothing changed. */
+export async function removeWorkbenchAssociation(store: AssociationSettingsStore, request: { mask: string }): Promise<boolean> {
+  const workbench = editableObject(store, 'workbench', 'user');
+  const ours = Object.entries(workbench).some(([key, value]) => key.toLowerCase() === request.mask.toLowerCase() && value === EDITOR_VIEW_TYPE);
+  if (!ours) {
+    return false;
+  }
+  await store.update('workbench', 'user', orUndefined(withoutKey(workbench, request.mask)));
+  return true;
+}
+
 /** Board mapping first, then the editor mapping; a failed second write restores the first. */
 export async function addAssociation(
   store: AssociationSettingsStore,

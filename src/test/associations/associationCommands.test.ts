@@ -8,6 +8,8 @@ import {
 } from '../../associations/associationCommands';
 import type { BoardEntry } from '../../board/boardEntry';
 import { parseBoardManifest } from '../../board/boardManifest';
+import { AutoDefaultLedger } from '../../associations/autoDefaultLedger';
+import { FakeMemento } from '../helpers/fakeMemento';
 import { FakeStore } from './fakeAssociationStore';
 
 const uri = (fsPath: string): vscode.Uri => ({ fsPath, path: fsPath }) as vscode.Uri;
@@ -30,13 +32,15 @@ function entry(name: string, fileMasks: string[], extra: Partial<BoardEntry> = {
 
 interface Harness {
   store: FakeStore;
+  ledger: AutoDefaultLedger;
   calls: string[];
   messages: string[];
-  deps: { registry: { list(): readonly BoardEntry[] }; store: FakeStore; log: { warn(message: string): void }; pickers: AssociationPickers };
+  deps: { registry: { list(): readonly BoardEntry[] }; store: FakeStore; ledger: AutoDefaultLedger; log: { warn(message: string): void }; pickers: AssociationPickers };
 }
 
 function harness(entries: BoardEntry[], overrides: Partial<AssociationPickers> = {}): Harness {
   const store = new FakeStore();
+  const ledger = new AutoDefaultLedger(new FakeMemento());
   const calls: string[] = [];
   const messages: string[] = [];
   const pickers: AssociationPickers = {
@@ -64,7 +68,7 @@ function harness(entries: BoardEntry[], overrides: Partial<AssociationPickers> =
     error: (message) => messages.push(`ERROR ${message}`),
     ...overrides,
   };
-  return { store, calls, messages, deps: { registry: { list: () => entries }, store, log: { warn: () => undefined }, pickers } };
+  return { store, ledger, calls, messages, deps: { registry: { list: () => entries }, store, ledger, log: { warn: () => undefined }, pickers } };
 }
 
 suite('associationCommands', () => {
@@ -165,6 +169,27 @@ suite('associationCommands', () => {
       ['*.gone', 't/missing'],
     ]);
     assert.strictEqual(all.store.values.persephoneBoards.user, undefined);
+  });
+
+  test('use records the mask as manual; stop records manual and offers automatic entries', async () => {
+    const h = harness([todo]);
+    await useAsDefaultEditor(h.deps, todo.key);
+    assert.deepStrictEqual(h.ledger.get('*.todo'), { by: 'manual' });
+
+    let listed: readonly RemovalItem[] = [];
+    const stopper = harness([todo], {
+      pickRemovals: (items) => {
+        listed = items;
+        return Promise.resolve(items);
+      },
+    });
+    stopper.store.values.workbench.user = { '*.todo': 'persephoneBoards.editor', '*.md': 'other.editor' };
+    await stopper.ledger.set('*.todo', { by: 'auto', boardId: 't/todo', source: 'folders' });
+    await stopUsingAsDefaultEditor(stopper.deps, todo.key);
+    assert.deepStrictEqual(listed.map((item) => [item.mask, item.auto]), [['*.todo', true]]);
+    assert.deepStrictEqual(stopper.store.values.workbench.user, { '*.md': 'other.editor' });
+    assert.strictEqual(stopper.store.values.persephoneBoards.user, undefined);
+    assert.deepStrictEqual(stopper.ledger.get('*.todo'), { by: 'manual' });
   });
 
   test('nothing to stop shows a message only', async () => {

@@ -2,14 +2,62 @@ import * as assert from 'assert';
 import {
   AssociationSettingsError,
   addAssociation,
+  addWorkbenchAssociation,
+  effectiveWorkbenchAssociation,
+  effectiveWorkbenchAssociations,
   findForeignWorkbenchAssociation,
   mergedBoardAssociations,
   ownedAssociations,
   removeAssociation,
+  removeWorkbenchAssociation,
 } from '../../associations/editorAssociationsSettings';
 import { FakeStore } from './fakeAssociationStore';
 
 const OURS = 'persephoneBoards.editor';
+
+suite('editorAssociationsSettings: automatic (workbench only)', () => {
+  test('add writes a copy of the user workbench object and never the board setting or the workspace scope', async () => {
+    const store = new FakeStore();
+    store.values.workbench.user = { '*.keep': 'x.editor', '*.TODO': 'old' };
+    store.values.workbench.workspace = { '*.ws': 'w.editor' };
+    await addWorkbenchAssociation(store, { mask: '*.todo' });
+    assert.deepStrictEqual(store.values.workbench.user, { '*.keep': 'x.editor', '*.todo': OURS });
+    assert.deepStrictEqual(store.values.workbench.workspace, { '*.ws': 'w.editor' });
+    assert.strictEqual(store.values.persephoneBoards.user, undefined);
+    assert.deepStrictEqual(store.writes.map((write) => [write.section, write.target]), [['workbench', 'user']]);
+  });
+
+  test('a non-object user value throws and writes nothing', async () => {
+    const store = new FakeStore();
+    store.values.workbench.user = 'nope';
+    await assert.rejects(addWorkbenchAssociation(store, { mask: '*.todo' }), AssociationSettingsError);
+    await assert.rejects(removeWorkbenchAssociation(store, { mask: '*.todo' }), AssociationSettingsError);
+    assert.strictEqual(store.writes.length, 0);
+  });
+
+  test('remove only removes our own value; a foreign value stays; an emptied object becomes undefined', async () => {
+    const store = new FakeStore();
+    store.values.workbench.user = { '*.todo': OURS, '*.md': 'other.editor' };
+    assert.strictEqual(await removeWorkbenchAssociation(store, { mask: '*.md' }), false);
+    assert.strictEqual(store.writes.length, 0);
+    assert.strictEqual(await removeWorkbenchAssociation(store, { mask: '*.TODO' }), true);
+    assert.deepStrictEqual(store.values.workbench.user, { '*.md': 'other.editor' });
+    store.values.workbench.user = { '*.todo': OURS };
+    await removeWorkbenchAssociation(store, { mask: '*.todo' });
+    assert.strictEqual(store.values.workbench.user, undefined);
+    assert.ok(store.writes.every((write) => write.section === 'workbench' && write.target === 'user'));
+  });
+
+  test('the effective value is workspace over user per key, lower-cased, with the deciding scope', () => {
+    const store = new FakeStore();
+    store.values.workbench.user = { '*.A': OURS, '*.b': OURS };
+    store.values.workbench.workspace = { '*.a': 'ws.editor' };
+    assert.deepStrictEqual(effectiveWorkbenchAssociations(store), { '*.a': 'ws.editor', '*.b': OURS });
+    assert.deepStrictEqual(effectiveWorkbenchAssociation(store, '*.a'), { editorId: 'ws.editor', scope: 'workspace' });
+    assert.deepStrictEqual(effectiveWorkbenchAssociation(store, '*.B'), { editorId: OURS, scope: 'user' });
+    assert.strictEqual(effectiveWorkbenchAssociation(store, '*.c'), undefined);
+  });
+});
 
 suite('editorAssociationsSettings', () => {
   test('add writes both settings in the chosen target only and copies nothing across', async () => {

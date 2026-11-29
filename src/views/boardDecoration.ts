@@ -1,6 +1,6 @@
-// One job: the accent badge on a Boards-tree row whose board is a default editor.
-// A tree item's description cannot be coloured; a file decoration can (badge + tinted label), so such rows get a
-// private-scheme resourceUri and this provider decorates every uri of that scheme.
+// One job: the "D" badge on a Boards-tree row whose board is a default editor.
+// Such rows get a private-scheme resourceUri and this provider decorates every uri of that scheme. No colour: VS Code applies a
+// decoration colour to the badge AND the label, and the label should keep the normal text colour.
 import * as vscode from 'vscode';
 
 export const BOARD_DECORATION_SCHEME = 'persephone-board';
@@ -15,7 +15,7 @@ export class BoardDecorationProvider implements vscode.FileDecorationProvider {
     if (uri.scheme !== BOARD_DECORATION_SCHEME) {
       return undefined;
     }
-    const decoration = new vscode.FileDecoration('D', 'Default editor', new vscode.ThemeColor('charts.blue'));
+    const decoration = new vscode.FileDecoration('D', 'Default editor');
     decoration.propagate = false;
     return decoration;
   }

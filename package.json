@@ -93,7 +93,13 @@
           },
           "default": {},
           "scope": "window",
-          "markdownDescription": "File masks that open with a specific board by default. Keys are file masks such as `*.todo`, values are board ids (`author/name`). Written by **Use Board as Default Editor** together with `workbench.editorAssociations`; this setting decides which board is shown, that one decides which editor opens the file."
+          "markdownDescription": "File masks that open with a specific board by default. Keys are file masks such as `*.todo`, values are board ids (`author/name`). An explicit pin, written by **Pin Board as Default Editor** together with `workbench.editorAssociations`; this setting decides which board is shown, that one decides which editor opens the file. Without a pin, the board with the highest `editorPriority` among those listing the mask is shown."
+        },
+        "persephoneBoards.autoDefaultEditor": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "Boards with file masks become the default editor of those files automatically (written to your User `workbench.editorAssociations`; never to a repository file). A mask you changed or removed yourself is never set again. Turn off to manage default editors by hand; existing mappings stay."
         },
         "persephoneBoards.mcp.enabled": {
           "type": "boolean",
@@ -115,6 +121,12 @@
         "title": "Refresh",
         "category": "Persephone Boards",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "persephoneBoards.searchBoards",
+        "title": "Search Boards",
+        "category": "Persephone Boards",
+        "icon": "$(search)"
       },
       {
         "command": "persephoneBoards.setupMcp",
@@ -144,12 +156,12 @@
       },
       {
         "command": "persephoneBoards.useAsDefaultEditor",
-        "title": "Use Board as Default Editor...",
+        "title": "Pin Board as Default Editor...",
         "category": "Persephone Boards"
       },
       {
         "command": "persephoneBoards.stopUsingAsDefaultEditor",
-        "title": "Stop Using Board as Default Editor...",
+        "title": "Unpin Board as Default Editor...",
         "category": "Persephone Boards"
       },
       {
@@ -326,6 +338,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "persephoneBoards.searchBoards",
+          "when": "view == persephoneBoards.boards",
+          "group": "navigation@0"
+        },
         {
           "command": "persephoneBoards.refresh",
           "when": "view == persephoneBoards.boards",

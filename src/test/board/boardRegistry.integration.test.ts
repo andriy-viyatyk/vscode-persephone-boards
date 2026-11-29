@@ -130,6 +130,21 @@ suite('BoardRegistry integration', () => {
     await assertNoChange(registry, () => fs.writeFileSync(manifest, goodManifest('Good Renamed')));
   });
 
+  test('index.html written after the manifest is picked up (no stale "no index.html")', async () => {
+    const index = path.join(workspaceDir, '.boards', 'noindex', 'index.html');
+    await waitForChange(registry, () => fs.writeFileSync(index, '<html></html>'));
+    const entry = registry.list().find((candidate) => candidate.name === 'NoIndex');
+    assert.strictEqual(entry?.hasEntryHtml, true);
+    assert.ok(!entry?.issues.some((issue) => issue.field === 'index.html'));
+  });
+
+  test('icon.svg written after the manifest is picked up', async () => {
+    const icon = path.join(workspaceDir, '.boards', 'noindex', 'icon.svg');
+    await waitForChange(registry, () => fs.writeFileSync(icon, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"/>'));
+    const entry = registry.list().find((candidate) => candidate.name === 'NoIndex');
+    assert.ok(entry?.iconUri?.fsPath.endsWith('icon.svg'));
+  });
+
   test('boardFolders outside the workspace: config change, create, edit, delete', async () => {
     writeBoard(externalDir, 'ext1', goodManifest('Ext1'));
     await waitForChange(registry, () => void config().update('boardFolders', [externalDir], vscode.ConfigurationTarget.Global));

@@ -14,8 +14,8 @@ for a file type, a dev-tool panel that runs your scripts. The same board folder 
   `persephoneBoards.workspaceBoards`) and of any folder in `persephoneBoards.boardFolders`. Open a not-yet-listed
   `board-manifest.json` and VS Code offers to add its board to This Workspace or All Workspaces (nothing is copied).
 - Open a board as an editor tab, or dock it in the sidebar or the bottom panel.
-- Make a board the **default editor** for a file type (`*.todo`, `*.jsonl`, ...): VS Code keeps the file as a normal
-  text document, so save, undo and hot exit work as usual.
+- A board with file masks (`*.todo`, `*.jsonl`, ...) becomes the **default editor** of those files automatically (you can change
+  it with VS Code's own "Configure default editor"): VS Code keeps the file as a normal text document, so save, undo and hot exit work as usual.
 - Boards ask before they get anything privileged: files, running programs, network, VS Code control. You allow it
   once per board, and Restricted Mode keeps workspace boards limited.
 - Boards can declare their own settings, which you edit on a Board Settings page.

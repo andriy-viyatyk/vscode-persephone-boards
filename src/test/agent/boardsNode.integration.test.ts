@@ -8,6 +8,7 @@ import { createAgentTree, NODE_ENTRIES } from '../../agent/agentTree';
 import { createBoardsNode } from '../../agent/nodes/boardsNode';
 import { createPageReloader } from '../../agent/vscode/pageReloader';
 import { createVsCodeBoardsPort } from '../../agent/vscode/boardsPort';
+import { AutoDefaultLedger } from '../../associations/autoDefaultLedger';
 import { createVsCodePagesPort } from '../../agent/vscode/pagesPort';
 import { mergedBoardAssociations } from '../../associations/editorAssociationsSettings';
 import type { BoardLogger } from '../../board/boardEntry';
@@ -66,6 +67,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
   let boards: any;
   let boardsShort: any;
   let boardsPort: ReturnType<typeof createVsCodeBoardsPort>;
+  let ledger: AutoDefaultLedger;
   let pagesPort: ReturnType<typeof createVsCodePagesPort>;
   let pagesNode: any;
   const slotCalls: string[] = [];
@@ -103,6 +105,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
     const choices = new BoardEditorChoices(new FakeMemento());
     provider = new BoardEditorProvider({ registry, extensionUri: extensionUri(), log, hooks, choices, pages });
     store = new FakeStore();
+    ledger = new AutoDefaultLedger(new FakeMemento());
     store.workspace = true;
     const reloader = createPageReloader({ pages, registry, host });
     boardsPort = createVsCodeBoardsPort({
@@ -120,6 +123,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
         },
       },
       associations: { store, current: () => mergedBoardAssociations(store) },
+      ledger,
       choices,
       extensionUri: extensionUri(),
       locations: { workspace: () => vscode.Uri.file(tmpWorkspace), user: () => vscode.Uri.file(path.join(tmpGlobal, 'boards')) },
@@ -271,6 +275,7 @@ suite('boards node integration (real boards, pages and templates)', () => {
       permissions: permissions.service,
       slots: { assignments: () => ({}), assign: async () => undefined, reveal: async () => undefined },
       associations: { store, current: () => ({}) },
+      ledger,
       choices: new BoardEditorChoices(new FakeMemento()),
       extensionUri: extensionUri(),
       locations: { workspace: () => undefined, user: () => vscode.Uri.file(path.join(tmpGlobal, 'boards')) },

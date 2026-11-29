@@ -104,6 +104,8 @@ export interface CreateOutcome {
   status: 'ok' | 'invalid';
   issues: { field?: string; message: string }[];
   files: string[];
+  /** Masks the new board is now the default editor for (the automatic pass ran). */
+  defaultEditorFor?: string[];
 }
 
 export interface BoardsPort {
@@ -141,13 +143,13 @@ const HELP = [
   '- boards.list(): read-only. Every board: { total, shown, items: [{ id, name, ref, source, status, issues, opensAs, fileMasks?, pages?, slot? }], note }. Max 200. It rescans the board folders first, so a board you just wrote is found.',
   '- boards.search(query?, limit = 25): read-only. Words match name, id, description, folder name and file masks. Filters: source:workspace|folders|user, status:ok|invalid|incompatible|noEntry, kind:tab|editor|view, mask:<ext>; the word `open` keeps boards with a live page. Open boards come first.',
   '- boards.templates: the skeletons create() can write: [{ name, summary, files }] (basic, editor, view).',
-  '- boards.create(name, { template?, location?, fileMask? }): CONFIRMED. Writes board-manifest.json, index.html, app.js and board-base.css into <workspace>/.boards/<name>/ (location "workspace", the default) or the extension\'s global storage (location "user"), then waits until the board is registered. template: "basic" (default), "editor" (content-host file editor; fileMask defaults to "*.example"), "view" (narrow sidebar view). Every template uses window.persephone and --p-* colours. It does not open the board and never overwrites an existing folder. Edit the files afterwards with your own file tools.',
+  '- boards.create(name, { template?, location?, fileMask? }): CONFIRMED. Writes board-manifest.json, index.html, app.js and board-base.css into <workspace>/.boards/<name>/ (location "workspace", the default) or the extension\'s global storage (location "user"), then waits until the board is registered. template: "basic" (default), "editor" (content-host file editor; fileMask defaults to "*.example"), "view" (narrow sidebar view). Every template uses window.persephone and --p-* colours. It does not open the board and never overwrites an existing folder. A board with file masks becomes the default editor of those files automatically (user settings; the result note says so). Edit the files afterwards with your own file tools.',
   '- boards.pages: the live pages of every board (see boards.pages.$help).',
   '- boards["<id|name|folder>"]: one board: folder, manifest summary, issues, requested vs granted permissions in words, default-editor bindings, its pages. A name shared by two boards is an error that lists the ids.',
   '  - .files(path?, { recursive?, limit? }): read-only. The board folder listing (path relative to it; depth 4 when recursive; 100 items by default, max 300).',
   '  - .open({ as?, file? }): CONFIRMED. as: "tab" (default), "sidebar", "panel", or "editor" (needs file, a path that resolves to this board by its file masks or an association). Never replaces a board in a filled sidebar/panel slot. If the board asks for permissions the user sees the trust prompt: the call answers pending after 10 s and the page loads when the user answers. You cannot grant permissions.',
   '  - .reload(): CONFIRMED. Re-reads index.html of every live page of the board. A changed board-manifest.json only applies after the tab is closed and opened again: a tab is reopened for you, a view or editor says manifestChanged.',
-  '  - .associate(mask, { target?, replace? }): CONFIRMED. Make this board the default editor for one of its file masks. Refused when another editor already owns the mask unless replace: true.',
+  '  - .associate(mask, { target?, replace? }): CONFIRMED. Optional: a board with file masks is already the default editor of them automatically. This pins the board (both settings) for one of its masks, for example in one workspace only. Refused when another editor already owns the mask unless replace: true. To change the default editor of a file type to another editor, see guides["recipes"].',
   '  - .dissociate(mask?): CONFIRMED. Remove this board\'s default-editor binding (one mask, or all).',
   '  - .pages: this board\'s live pages.',
   'Loop: boards.create -> edit the files -> boards["x"].open() -> boards["x"].pages["p1"].errors / .snapshot() / .click() -> edit -> reload() until it works.',
@@ -162,7 +164,7 @@ const BOARD_HELP = [
   '- files(path?, { recursive?, limit? }): read-only listing of the board folder.',
   '- open({ as?, file? }): CONFIRMED. tab (default) | sidebar | panel | editor + file. An editor board needs { file } or { as: "tab" }.',
   '- reload(): CONFIRMED. Re-read index.html of the live pages; a changed manifest reopens a tab.',
-  '- associate(mask, { target?, replace? }) / dissociate(mask?): CONFIRMED. Default-editor bindings.',
+  '- associate(mask, { target?, replace? }) / dissociate(mask?): CONFIRMED. Explicit default-editor pins; a board with file masks is the default editor of them without calling these.',
   '- pages: the live pages of this board; pages["p1"].errors, .snapshot(), .click(...).',
   'Edit the board with your own file tools (board-manifest.json, index.html, app.js, board-base.css); this node does not write files.',
 ].join('\n');
@@ -352,7 +354,7 @@ const BOARD_MEMBERS: AgentMember[] = [
     name: 'associate',
     kind: 'method',
     signature: 'associate(mask: string, options?: { target?: "workspace"|"user", replace?: boolean })',
-    summary: 'Make this board the default editor for one of its file masks.',
+    summary: 'Pin this board as the default editor for one of its file masks (optional: boards with file masks become the default automatically).',
     caution: 'Changes the user\'s editor associations in settings.',
   },
   {
@@ -656,13 +658,22 @@ export function createBoardsNode(deps: BoardsNodeDeps): BoardsNode {
         status: outcome.status,
         issues: outcome.issues,
         files: outcome.files,
-        next: `Edit the files with your file tools, then boards["${outcome.ref}"].open(), then read its pages.`,
+        next: `Add an icon.svg that shows what the board does (guides["boards"], icon), edit the files with your file tools, then boards["${outcome.ref}"].open(), then read its pages.`,
       };
       if (template === 'editor') {
         result.fileMask = fileMask;
-        result.next = `Edit the files with your file tools, then boards["${outcome.ref}"].open({ file: "<a file matching ${fileMask}>" }), then read its pages.`;
+        result.next = `Add an icon.svg that shows what the board does (guides["boards"], icon), edit the files with your file tools, then boards["${outcome.ref}"].open({ file: "<a file matching ${fileMask}>" }), then read its pages.`;
       }
       const notes: string[] = [];
+      if (outcome.defaultEditorFor !== undefined && outcome.defaultEditorFor.length > 0) {
+        notes.push(
+          `${outcome.defaultEditorFor.join(', ')} now opens with this board (user settings). Files already open in the text editor stay open; reopen them.`,
+        );
+      } else if (outcome.registered && fileMask !== undefined) {
+        notes.push(
+          `${fileMask} was not made the default editor (the setting persephoneBoards.autoDefaultEditor is off, or another editor already owns it). Use boards["${outcome.ref}"].associate("${fileMask}", { replace: true }) to pin it.`,
+        );
+      }
       if (!outcome.registered) {
         notes.push('The files were written but the board is not registered yet (the folder may not be watched); run boards.list() to check.');
       }

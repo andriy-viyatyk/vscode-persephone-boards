@@ -3,7 +3,6 @@
 import type * as vscode from 'vscode';
 import type { BoardEntry, BoardSourceKind } from '../board/boardEntry';
 import type { BoardOrigin } from '../boardInstall/boardOrigin';
-import type { EditorAssociations } from '../board/boardResolution';
 import { isEditableMask } from '../board/fileMask';
 
 export const GROUP_LABELS: Record<BoardSourceKind, string> = {
@@ -43,6 +42,28 @@ export interface BoardTreeGroup {
   contextValue: 'boardGroup';
 }
 
+/** Boards are apps opened from the panel; editors are boards with `fileMasks`, made to open files. */
+export type BoardTreeSectionKind = 'boards' | 'editors';
+
+export const SECTION_LABELS: Record<BoardTreeSectionKind, string> = {
+  boards: 'Boards',
+  editors: 'Editors',
+};
+const SECTION_ORDER: BoardTreeSectionKind[] = ['boards', 'editors'];
+
+/** The second level under a group: "Boards" or "Editors" (only non-empty ones). */
+export interface BoardTreeSection {
+  kind: 'section';
+  /** `section:<source>:<boards|editors>`: stable, so VS Code keeps its expanded state. */
+  id: string;
+  source: BoardSourceKind;
+  section: BoardTreeSectionKind;
+  label: string;
+  /** The entry count. */
+  description: string;
+  contextValue: 'boardSection';
+}
+
 export interface BoardTreeItem {
   kind: 'board';
   /** Equals `entry.key`: stable across refreshes. */
@@ -60,15 +81,25 @@ export interface BoardTreeItem {
    * `package.json` match the state token with an anchored regex, never `==`.
    */
   contextValue: string;
-  /** The board is the default editor for at least one file mask (the row gets an accent badge). */
+  /** The board is the default editor for at least one file mask (the row gets a "D" badge). */
   defaultEditor?: boolean;
 }
 
-export type BoardTreeNode = BoardTreeGroup | BoardTreeItem;
+export type BoardTreeNode = BoardTreeGroup | BoardTreeSection | BoardTreeItem;
+
+export interface BoardTreeSectionBranch {
+  section: BoardTreeSection;
+  children: BoardTreeItem[];
+}
 
 export interface BoardTreeBranch {
   group: BoardTreeGroup;
-  children: BoardTreeItem[];
+  sections: BoardTreeSectionBranch[];
+}
+
+/** A board that declares file masks is an editor, whatever its state (an invalid manifest has none, so it is a board). */
+export function sectionOf(entry: BoardEntry): BoardTreeSectionKind {
+  return (entry.manifest?.manifest.fileMasks ?? []).length > 0 ? 'editors' : 'boards';
 }
 
 export interface PathShorteningOptions {
@@ -126,7 +157,8 @@ function describeOk(entry: BoardEntry, options: PathShorteningOptions): string {
 export function buildBoardItem(
   entry: BoardEntry,
   options: PathShorteningOptions = {},
-  associations: EditorAssociations = {},
+  /** Board id -> masks it is the default editor for (`defaultMasksByBoard`). */
+  defaultMasks: ReadonlyMap<string, string[]> = new Map(),
   permissionLines: readonly string[] = [],
   origin?: BoardOrigin,
 ): BoardTreeItem {
@@ -171,9 +203,7 @@ export function buildBoardItem(
     };
   }
   const masks = (entry.manifest?.manifest.fileMasks ?? []).filter(isEditableMask);
-  const defaultFor = Object.entries(associations)
-    .filter(([, boardId]) => boardId === entry.id)
-    .map(([mask]) => mask);
+  const defaultFor = defaultMasks.get(entry.id) ?? [];
   return {
     ...base,
     state: 'ok',
@@ -193,30 +223,51 @@ export function buildBoardItem(
   };
 }
 
-/** Groups by source (only non-empty, fixed order); children keep the registry's order. */
+/** Groups by source, then sections Boards / Editors (only non-empty, fixed order); children keep the registry's order. */
 export function buildBoardTree(
   entries: readonly BoardEntry[],
   options: PathShorteningOptions = {},
-  associations: EditorAssociations = {},
+  defaultMasks: ReadonlyMap<string, string[]> = new Map(),
   describePermissions: (entry: BoardEntry) => readonly string[] = () => [],
   describeOrigin?: (entry: BoardEntry) => BoardOrigin,
 ): BoardTreeBranch[] {
   const branches: BoardTreeBranch[] = [];
   for (const source of GROUP_ORDER) {
-    const children = entries.filter((entry) => entry.source === source).map((entry) => buildBoardItem(entry, options, associations, describePermissions(entry), describeOrigin?.(entry)));
-    if (children.length > 0) {
-      branches.push({
-        group: {
-          kind: 'group',
-          id: `group:${source}`,
-          source,
-          label: GROUP_LABELS[source],
-          description: String(children.length),
-          contextValue: 'boardGroup',
-        },
-        children,
-      });
+    const inSource = entries.filter((entry) => entry.source === source);
+    if (inSource.length === 0) {
+      continue;
     }
+    const sections: BoardTreeSectionBranch[] = [];
+    for (const section of SECTION_ORDER) {
+      const children = inSource
+        .filter((entry) => sectionOf(entry) === section)
+        .map((entry) => buildBoardItem(entry, options, defaultMasks, describePermissions(entry), describeOrigin?.(entry)));
+      if (children.length > 0) {
+        sections.push({
+          section: {
+            kind: 'section',
+            id: `section:${source}:${section}`,
+            source,
+            section,
+            label: SECTION_LABELS[section],
+            description: String(children.length),
+            contextValue: 'boardSection',
+          },
+          children,
+        });
+      }
+    }
+    branches.push({
+      group: {
+        kind: 'group',
+        id: `group:${source}`,
+        source,
+        label: GROUP_LABELS[source],
+        description: String(inSource.length),
+        contextValue: 'boardGroup',
+      },
+      sections,
+    });
   }
   return branches;
 }

@@ -123,7 +123,8 @@ Each phase becomes an epic (`doc/epics/EPIC-XXX.md`) when work on it starts.
 **Done:** [EPIC-002](epics/EPIC-002.md), completed 2026-11-27.
 - `boards.editor` custom editor (`"*"`, `option`) + `FileAssociations` writing `workbench.editorAssociations`.
 - Text document model: read, edit, dirty state, save, undo through VS Code.
-- "Use as default editor for `*.ext`" / "Stop using" commands; respect `editorPriority`.
+- "Pin as default editor for `*.ext`" / "Unpin" commands (explicit pin). Since US-061 every board with `fileMasks` becomes the default editor
+  automatically (User `workbench.editorAssociations` only, a ledger so the user's later choice is never undone); `editorPriority` only orders boards.
 - **Exit:** a sample text board (e.g. a viewer/editor for a custom extension) opens its file type by
   default and saves.
 

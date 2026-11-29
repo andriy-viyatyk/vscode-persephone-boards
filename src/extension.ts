@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 import { registerAssociationCommands } from './associations/associationCommands';
+import { AutoDefaultEditor } from './associations/autoDefaultEditor';
+import { createVsCodeAutoDefaultPorts } from './associations/autoDefaultEditorVsCode';
+import { AutoDefaultLedger } from './associations/autoDefaultLedger';
 import { createAssociationsGetter } from './associations/boardAssociationReader';
-import { createVsCodeAssociationStore } from './associations/editorAssociationsSettings';
+import { defaultMasksByBoard } from './associations/defaultEditorMarker';
+import { createVsCodeAssociationStore, effectiveWorkbenchAssociations } from './associations/editorAssociationsSettings';
 import { createAgentTree } from './agent/agentTree';
 import { createVsCodeBoardsPort } from './agent/vscode/boardsPort';
 import { createPageReloader } from './agent/vscode/pageReloader';
@@ -117,6 +121,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const host = new BoardHost(registry, context.extensionUri, log, hooks, true, livePanels, pages);
   const associationStore = createVsCodeAssociationStore();
   const associationsGetter = createAssociationsGetter(associationStore);
+  // Which masks the automatic default-editor pass has handled: per machine, never synced.
+  const autoLedger = new AutoDefaultLedger(context.globalState);
+  const autoDefault = new AutoDefaultEditor({
+    registry,
+    store: associationStore,
+    ledger: autoLedger,
+    trust: pageTrust,
+    log,
+    ...createVsCodeAutoDefaultPorts(registry, pageTrust),
+  });
   const editorChoices = new BoardEditorChoices(context.workspaceState);
   const editorProvider = new BoardEditorProvider({
     registry,
@@ -125,6 +139,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     hooks,
     choices: editorChoices,
     associations: associationsGetter,
+    workbenchAssociations: () => effectiveWorkbenchAssociations(associationStore),
     livePanels,
     pages,
   });
@@ -144,10 +159,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     registerResetPermissionsCommand(permissions, () => registry.list()),
     environment,
     registry,
+    autoDefault,
     host,
     registerOpenBoardCommand(host, registry),
     registerReopenAsTextCommand(EDITOR_VIEW_TYPE),
-    ...registerAssociationCommands(registry, associationStore, log),
+    ...registerAssociationCommands(registry, associationStore, autoLedger, log),
     // N editors per document are possible: supportsMultipleEditorsPerDocument does not apply to text editors.
     vscode.window.registerCustomEditorProvider(EDITOR_VIEW_TYPE, editorProvider, {
       webviewOptions: { retainContextWhenHidden: RETAIN_CONTEXT_WHEN_HIDDEN },
@@ -180,6 +196,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       permissions,
       slots,
       associations: { store: associationStore, current: associationsGetter },
+      ledger: autoLedger,
+      afterRegistered: () => autoDefault.reconcile(),
       choices: editorChoices,
       extensionUri: context.extensionUri,
       locations: {
@@ -236,6 +254,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
   log.info('Persephone Boards activated');
   await registry.refresh();
+  // Existing boards (also those created or edited while VS Code was closed) become default editors; later changes trigger the pass themselves.
+  await autoDefault.reconcile();
   // Registered after the first scan so the welcome view does not flash while it runs.
   const onAssociationsChanged = new vscode.EventEmitter<void>();
   // Offer to add a not-listed board-manifest.json folder, the Add / Remove commands and the per-board menu context.
@@ -244,7 +264,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const treeProvider = new BoardsTreeProvider(
     registry,
     undefined,
-    associationsGetter,
+    () => defaultMasksByBoard({ entries: registry.list(), boardMap: associationsGetter(), workbench: effectiveWorkbenchAssociations(associationStore) }),
     onAssociationsChanged.event,
     { describe: (entry) => permissions.describe(entry), onDidChange: permissions.onDidChange },
     { origin: (entry) => addBoard.originSource.origin(entry), onDidChange: addBoard.originSource.onDidChange },
@@ -252,7 +272,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     onAssociationsChanged,
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('persephoneBoards.editorAssociations')) {
+      if (event.affectsConfiguration('persephoneBoards.editorAssociations') || event.affectsConfiguration('workbench.editorAssociations')) {
         onAssociationsChanged.fire();
       }
     }),

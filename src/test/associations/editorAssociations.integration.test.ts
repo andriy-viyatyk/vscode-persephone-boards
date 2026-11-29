@@ -3,6 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { AutoDefaultEditor } from '../../associations/autoDefaultEditor';
+import { AutoDefaultLedger } from '../../associations/autoDefaultLedger';
 import { createAssociationsGetter } from '../../associations/boardAssociationReader';
 import {
   addAssociation,
@@ -19,6 +21,62 @@ import { fixtureEnvironment } from '../helpers/fixtureEnvironment';
 const BOARDS = path.resolve(__dirname, '../../../test-fixtures/boards');
 const FILES = path.resolve(__dirname, '../../../test-fixtures/files');
 const noLog: BoardLogger = { info: () => undefined, warn: () => undefined };
+
+suite('automatic default editor (real settings, US-061)', () => {
+  const workbench = () => vscode.workspace.getConfiguration('workbench').inspect<Record<string, string>>('editorAssociations');
+  const boardSetting = () => vscode.workspace.getConfiguration('persephoneBoards').inspect<Record<string, string>>('editorAssociations');
+  let previousWorkbench: unknown;
+  let dir: string;
+  let registry: BoardRegistry;
+
+  suiteSetup(async () => {
+    previousWorkbench = workbench()?.globalValue;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pboards-auto-'));
+    const folder = path.join(dir, 'auto-board');
+    fs.mkdirSync(folder);
+    fs.writeFileSync(
+      path.join(folder, 'board-manifest.json'),
+      JSON.stringify({ schemaVersion: 1, name: 'Auto Board', author: 'test', minBridgeVersion: '1.30.0', permissions: {}, fileMasks: ['*.pbauto'] }),
+    );
+    fs.writeFileSync(path.join(folder, 'index.html'), '<!doctype html><html><body>auto</body></html>');
+    registry = new BoardRegistry(fixtureEnvironment([folder], dir), noLog);
+    await registry.refresh();
+  });
+
+  suiteTeardown(async () => {
+    registry.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+    await vscode.workspace.getConfiguration('workbench').update('editorAssociations', previousWorkbench, vscode.ConfigurationTarget.Global);
+  });
+
+  test('writes only the user workbench entry, and never restores what the user changed', async () => {
+    const editor = new AutoDefaultEditor({
+      registry,
+      store: createVsCodeAssociationStore(),
+      ledger: new AutoDefaultLedger(new FakeMemento()),
+      trust: { isTrusted: () => true },
+      enabled: () => true,
+      workspaceKey: () => undefined,
+      exists: (fsPath) => Promise.resolve(fs.existsSync(fsPath)),
+      log: noLog,
+    });
+    await editor.reconcile();
+    assert.strictEqual(workbench()?.globalValue?.['*.pbauto'], EDITOR_VIEW_TYPE);
+    assert.strictEqual(workbench()?.workspaceValue?.['*.pbauto'], undefined);
+    assert.strictEqual(workbench()?.workspaceFolderValue?.['*.pbauto'], undefined);
+    assert.strictEqual(boardSetting()?.globalValue?.['*.pbauto'], undefined);
+    assert.strictEqual(boardSetting()?.workspaceValue?.['*.pbauto'], undefined);
+
+    // The user picks another editor through VS Code's own UI; a rescan must not restore ours.
+    await vscode.workspace
+      .getConfiguration('workbench')
+      .update('editorAssociations', { ...workbench()?.globalValue, '*.pbauto': 'default' }, vscode.ConfigurationTarget.Global);
+    await registry.refresh();
+    await editor.reconcile();
+    assert.strictEqual(workbench()?.globalValue?.['*.pbauto'], 'default');
+    editor.dispose();
+  });
+});
 
 suite('editor associations integration (Global target)', () => {
   const globalOf = (section: string) => vscode.workspace.getConfiguration(section).inspect<unknown>('editorAssociations')?.globalValue;

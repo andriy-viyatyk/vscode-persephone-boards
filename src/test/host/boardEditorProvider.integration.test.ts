@@ -187,6 +187,110 @@ suite('BoardEditorProvider integration', () => {
     }
   });
 
+  suite('fallback for a file opened by default whose board is not available (US-061)', () => {
+    const OURS_MASKS = { '*.nomatch': EDITOR_VIEW_TYPE };
+
+    function fallbackProvider(extra: { workbench?: Record<string, string>; now?: () => number; registryToUse?: BoardRegistry; reopenFails?: boolean } = {}) {
+      const reopened: string[] = [];
+      const messages: string[] = [];
+      const provider = new BoardEditorProvider({
+        registry: extra.registryToUse ?? registry,
+        extensionUri,
+        log: noLog,
+        hooks,
+        choices: new BoardEditorChoices(new FakeMemento()),
+        pickBoard: () => Promise.resolve(undefined),
+        workbenchAssociations: () => extra.workbench ?? {},
+        reopenAsText: (uri) => {
+          reopened.push(uri.toString());
+          return extra.reopenFails ? Promise.reject(new Error('boom')) : Promise.resolve();
+        },
+        notify: (message) => messages.push(message),
+        now: extra.now,
+      });
+      return { provider, reopened, messages };
+    }
+
+    const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+    test('none plus opened-by-default reopens as text once, with a message and no error page', async () => {
+      const { provider, reopened, messages } = fallbackProvider({ workbench: OURS_MASKS });
+      const uri = fixtureUri('sample.nomatch');
+      const panel = await resolve(provider, uri);
+      await settle();
+      assert.deepStrictEqual(reopened, [uri.toString()]);
+      assert.strictEqual(messages.length, 1);
+      assert.ok(messages[0].includes('sample.nomatch') && messages[0].includes('opened as text'));
+      assert.ok(!panel.webview.html.includes('No board for this file'));
+      panel.dispose();
+    });
+
+    test('an explicit Open With on a file no mask claims still shows the explanatory page', async () => {
+      const { provider, reopened } = fallbackProvider({ workbench: { '*.other': EDITOR_VIEW_TYPE, '*.nomatch': 'some.other.editor' } });
+      const panel = await resolve(provider, fixtureUri('sample.nomatch'));
+      await settle();
+      assert.deepStrictEqual(reopened, []);
+      assert.ok(panel.webview.html.includes('command:persephoneBoards.reopenAsText?'));
+      panel.dispose();
+    });
+
+    test('a second resolve inside the guard window does not reopen again; after it, it does', async () => {
+      let now = 1000;
+      const { provider, reopened, messages } = fallbackProvider({ workbench: OURS_MASKS, now: () => now });
+      const uri = fixtureUri('sample.nomatch');
+      (await resolve(provider, uri)).dispose();
+      await settle();
+      const second = await resolve(provider, uri);
+      await settle();
+      assert.strictEqual(reopened.length, 1);
+      assert.ok(second.webview.html.includes('No board for this file'));
+      second.dispose();
+      now += 6000;
+      (await resolve(provider, uri)).dispose();
+      await settle();
+      assert.strictEqual(reopened.length, 2);
+      assert.strictEqual(messages.length, 1, 'the notice is shown once per mask, not on every reopen');
+    });
+
+    test('a failed reopen falls back to the error page', async () => {
+      const { provider, messages } = fallbackProvider({ workbench: OURS_MASKS, reopenFails: true });
+      const panel = await resolve(provider, fixtureUri('sample.nomatch'));
+      await settle();
+      assert.strictEqual(messages.length, 0);
+      assert.ok(panel.webview.html.includes('command:persephoneBoards.reopenAsText?'));
+      panel.dispose();
+    });
+
+    test('a cancelled tie pick still shows the error page, never the fallback', async () => {
+      const { provider, reopened } = fallbackProvider({ workbench: { '*.tie': EDITOR_VIEW_TYPE } });
+      const panel = await resolve(provider, fixtureUri('sample.tie'));
+      await settle();
+      assert.deepStrictEqual(reopened, []);
+      panel.dispose();
+    });
+
+    test('a board that matches but cannot open adds its blocker to the message', async () => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'pboards-blocked-'));
+      fs.writeFileSync(
+        path.join(folder, 'board-manifest.json'),
+        JSON.stringify({ schemaVersion: 1, name: 'Blocked', author: 'test', minBridgeVersion: '1.30.0', permissions: {}, fileMasks: ['*.nomatch'] }),
+      );
+      const blockedRegistry = new BoardRegistry(fixtureEnvironment([folder], globalDir), noLog);
+      try {
+        await blockedRegistry.refresh();
+        const { provider, messages } = fallbackProvider({ workbench: OURS_MASKS, registryToUse: blockedRegistry });
+        const panel = await resolve(provider, fixtureUri('sample.nomatch'));
+        await settle();
+        assert.strictEqual(messages.length, 1);
+        assert.ok(messages[0].includes('Blocked: index.html is missing'), messages[0]);
+        panel.dispose();
+      } finally {
+        blockedRegistry.dispose();
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
+    });
+  });
+
   suite('through the live extension', () => {
     const config = () => vscode.workspace.getConfiguration('persephoneBoards');
     let previous: unknown;

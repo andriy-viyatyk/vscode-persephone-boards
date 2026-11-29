@@ -26,7 +26,7 @@ suite('Boards tree default-editor badge', () => {
     const decoration = provider.provideFileDecoration(defaultEditorRowUri('c:\\boards\\a b'));
     assert.ok(decoration);
     assert.strictEqual(decoration.badge, 'D');
-    assert.ok(decoration.color instanceof vscode.ThemeColor);
+    assert.strictEqual(decoration.color, undefined, 'no colour: it would tint the label too');
     assert.strictEqual(decoration.propagate, false);
     assert.strictEqual(provider.provideFileDecoration(vscode.Uri.file('/boards/a')), undefined);
     assert.strictEqual(defaultEditorRowUri('x').scheme, BOARD_DECORATION_SCHEME);
@@ -35,10 +35,11 @@ suite('Boards tree default-editor badge', () => {
   test('only a default-editor row gets the decoration uri; its label stays the board name', () => {
     const entries = [editorEntry('todo'), editorEntry('other')];
     const registry: BoardListSource = { list: () => entries, onDidChange: () => ({ dispose: () => undefined }) };
-    const tree = new BoardsTreeProvider(registry, () => ({}), () => ({ '*.todo': 't/todo' }));
+    const tree = new BoardsTreeProvider(registry, () => ({}), () => new Map([['t/todo', ['*.todo']]]));
     try {
       const [group] = tree.getChildren();
-      const [todo, other] = tree.getChildren(group).map((node) => tree.getTreeItem(node));
+      const [section] = tree.getChildren(group);
+      const [todo, other] = tree.getChildren(section).map((node) => tree.getTreeItem(node));
       assert.strictEqual(todo.resourceUri?.scheme, BOARD_DECORATION_SCHEME);
       assert.strictEqual(todo.label, 'todo');
       assert.ok(String(todo.description).startsWith('default editor'));

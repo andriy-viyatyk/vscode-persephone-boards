@@ -3,11 +3,17 @@
 // only `BoardHost.open` (the trust prompt) and the user do.
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { AutoDefaultLedger } from '../../associations/autoDefaultLedger';
+import { defaultMasksByBoard } from '../../associations/defaultEditorMarker';
 import {
   addAssociation,
+  effectiveWorkbenchAssociation,
+  effectiveWorkbenchAssociations,
   findForeignWorkbenchAssociation,
+  mergedBoardAssociations,
   ownedAssociations,
   removeAssociation,
+  removeWorkbenchAssociation,
   type AssociationSettingsStore,
   type AssociationTarget,
 } from '../../associations/editorAssociationsSettings';
@@ -42,6 +48,10 @@ export interface VsCodeBoardsPortServices {
   permissions: Pick<PermissionService, 'effective'>;
   slots: Pick<SlotManager, 'assignments' | 'assign' | 'reveal'>;
   associations: { store: AssociationSettingsStore; current(): EditorAssociations };
+  /** Masks handled by the automatic default-editor pass; `associate` / `dissociate` mark theirs `manual`. */
+  ledger: Pick<AutoDefaultLedger, 'get' | 'set' | 'list'>;
+  /** Resolves when the automatic default-editor pass is idle (so a created board's mapping exists before `create` returns). */
+  afterRegistered?: () => Promise<void>;
   choices: Pick<BoardEditorChoices, 'set'>;
   extensionUri: vscode.Uri;
   locations: BoardLocations;
@@ -86,9 +96,7 @@ function recordOf(entry: BoardEntry, services: VsCodeBoardsPortServices): BoardR
       requestedFlags: flagsOf(grant.request),
       grantedFlags: flagsOf(grant.effective),
     },
-    defaultEditorFor: ownedAssociations(services.associations.store)
-      .filter((owned) => owned.boardId === entry.id)
-      .map((owned) => ({ mask: owned.mask, target: owned.target })),
+    defaultEditorFor: defaultEditorOf(entry, services),
     pageIds: services.pages.forBoard(entry.key).map((page) => page.id),
   };
   if (entry.error !== undefined) {
@@ -110,6 +118,16 @@ function recordOf(entry: BoardEntry, services: VsCodeBoardsPortServices): BoardR
     record.slot = slot.id;
   }
   return record;
+}
+
+function defaultEditorOf(entry: BoardEntry, services: VsCodeBoardsPortServices): { mask: string; target: AssociationTarget }[] {
+  const { store } = services.associations;
+  const masks = defaultMasksByBoard({
+    entries: services.registry.list(),
+    boardMap: mergedBoardAssociations(store),
+    workbench: effectiveWorkbenchAssociations(store),
+  }).get(entry.id);
+  return (masks ?? []).map((mask) => ({ mask, target: effectiveWorkbenchAssociation(store, mask)?.scope ?? 'user' }));
 }
 
 function entryOf(services: VsCodeBoardsPortServices, key: string): BoardEntry {
@@ -301,6 +319,7 @@ export function createVsCodeBoardsPort(services: VsCodeBoardsPortServices): Boar
         throw new Error(`The mask ${mask} is already bound to "${replaced}" in the ${target} settings. Pass { replace: true } to replace it.`);
       }
       await addAssociation(store, { mask: lowered, boardId: entry.id, target });
+      await services.ledger.set(lowered, { by: 'manual' });
       const other = owned.find((item) => item.mask.toLowerCase() === lowered && item.target !== target && item.boardId === entry.id);
       return { mask: lowered, target, ...(replaced !== undefined ? { replaced } : {}), ...(other ? { otherTarget: other.target } : {}) };
     },
@@ -312,13 +331,32 @@ export function createVsCodeBoardsPort(services: VsCodeBoardsPortServices): Boar
       const removed: { mask: string; target: string }[] = [];
       for (const item of matching) {
         await removeAssociation(store, { mask: item.mask, target: item.target });
+        await services.ledger.set(item.mask.toLowerCase(), { by: 'manual' });
         removed.push({ mask: item.mask, target: item.target });
+      }
+      // Automatic defaults have no board-setting entry: only the user workbench entry goes.
+      for (const [autoMask, recorded] of services.ledger.list()) {
+        const covered = removed.some((item) => item.mask.toLowerCase() === autoMask);
+        const wanted = mask === undefined ? recorded.boardId === entry.id : autoMask === mask.toLowerCase();
+        if (recorded.by === 'auto' && !covered && wanted && (await removeWorkbenchAssociation(store, { mask: autoMask }))) {
+          await services.ledger.set(autoMask, { by: 'manual' });
+          removed.push({ mask: autoMask, target: 'user' });
+        }
       }
       return { removed };
     },
 
     templates: () => Object.values(TEMPLATES).map((template) => ({ ...template, files: [...template.files, ...SHARED_FILES] })),
 
-    create: (name, options) => createBoardFromTemplate({ extensionUri: services.extensionUri, registry, locations: services.locations, timers }, name, options),
+    async create(name, options) {
+      const outcome = await createBoardFromTemplate(
+        { extensionUri: services.extensionUri, registry, locations: services.locations, timers, afterRegistered: services.afterRegistered },
+        name,
+        options,
+      );
+      const created = registry.list().find((entry) => entry.id === outcome.id);
+      const masks = created ? defaultEditorOf(created, services).map((item) => item.mask) : [];
+      return masks.length > 0 ? { ...outcome, defaultEditorFor: masks } : outcome;
+    },
   };
 }

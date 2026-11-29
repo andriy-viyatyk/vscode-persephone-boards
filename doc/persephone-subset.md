@@ -1135,7 +1135,7 @@ Guides (US-044) carry this table so a board author sees what to guard.
 | `contentMasks` | regex sources: trim, <= 500 chars, must compile with `i`, de-duplicated (`:119-124`); tested against the first 65536 chars (`:111,155-159`); switch option only, never decides which editor opens a file | Act as "offer this board" only (existing) |
 | `browserUrlMasks` | whole-URL globs, <= 64 masks of <= 512 chars (`:162-171`) | Ignore |
 | `folderEditorMasks`, `folderEditorPriority` | folder claims (`:45-49`, schema 396-400) | Ignore + warning (no VS Code folder editors) |
-| `editorPriority` | number > 0 and finite, else 0 (399) | Act (existing `wantsDefault`) |
+| `editorPriority` | number > 0 and finite, else 0 (399) | Act: parsed as today, no longer gates the VS Code default (every board with `fileMasks` becomes the default editor, US-061); priority orders boards that share a mask |
 | `editorName` | trimmed non-empty string (401) | Act |
 | `editorKind` | `simple` / `content-host` / `stream-host`, anything else unset and read as `simple` (208-214, 322-324, 402) | Act for `simple`, `content-host`; `stream-host` -> issue "stream-host boards are not supported in VS Code" and the board is not offered as a file editor |
 | `editorSources` | `local` / `any`; the association treats anything but `any` as `local` (325, 403) | Act: `local` only offers boards for `file:` documents; ignored for `content-host` boards (Persephone: `board-editor-source.ts:35`), which are offered for every scheme |
