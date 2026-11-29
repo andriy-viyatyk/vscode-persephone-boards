@@ -9,8 +9,7 @@ Overview of all active and planned epics and tasks.
 
 ## Active
 
-- [ ] US-036 Boards tree: mark a board that is the default editor ("default editor" before its description); Tasks board
-  polish (fixed toolbar, details dialog, right-click menu, grouped indent, grey icon); Persephone activity-bar icon
+*(none)*
 
 ## Planned
 
