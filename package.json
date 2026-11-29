@@ -5,6 +5,7 @@
   "publisher": "andriy-viyatyk",
   "version": "0.0.1",
   "icon": "media/icon.png",
+  "preview": true,
   "license": "MIT",
   "repository": {
     "type": "git",
