@@ -3,7 +3,6 @@ import type { AgentMember } from '../../agent/agentMember';
 import type { IAiVisible } from '../../agent/aiVisionLoader';
 import {
   BOARD_CALL_DEFAULT_TIMEOUT_MS,
-  BOARD_CALL_IMAGE_MESSAGE,
   BOARD_CALL_MAX_IN_FLIGHT,
   BOARD_CALL_PENDING_MESSAGE,
   BOARD_CALL_TIMEOUT_MESSAGE,
@@ -12,7 +11,6 @@ import {
   createBoardCallPort,
   type BoardCallPort,
 } from '../../agent/boardCall';
-import { blockedPathMessage } from '../../agent/boardCallFilter';
 import { restrictedModeRefusal } from '../../agent/callResolve';
 
 interface Fixture {
@@ -125,8 +123,11 @@ suite('boardCall: createBoardCallPort', () => {
     assert.deepStrictEqual(await call('leaf.bad'), { n: null });
   });
 
-  test('an image rejects; the resolver error text passes unchanged, with no code', async () => {
-    assert.strictEqual((await reject(call('leaf.shot'))).message, BOARD_CALL_IMAGE_MESSAGE);
+  test('an image comes back as the plain value (as in Persephone), past the byte cap; the resolver error text passes unchanged, with no code', async () => {
+    const shot = { type: 'image', data: Buffer.from('abcdefghij').toString('base64'), mimeType: 'image/png' };
+    assert.deepStrictEqual(await call('leaf.shot'), shot);
+    const small = createBoardCallPort({ root: fx.root, isTrusted: () => true, maxBytes: 10 });
+    assert.deepStrictEqual(await small.call('b', { path: 'leaf.shot' }), shot);
     const unknown = await reject(call('leaf.nope'));
     assert.ok(unknown.message.includes('nope'), unknown.message);
     assert.strictEqual(unknown.code, undefined);
@@ -146,21 +147,13 @@ suite('boardCall: createBoardCallPort', () => {
     assert.strictEqual(root.kind, 'VsCode');
     assert.ok(Array.isArray(root.members));
     const names = (root.members as Array<{ name: string }>).map((member) => member.name);
-    assert.deepStrictEqual(names, ['leaf'], 'the window-driving nodes are not listed');
+    assert.deepStrictEqual(names, ['leaf', 'testInstance', 'screen'], 'a board sees the whole tree, as in Persephone (US-073)');
     const leaf = (await call('leaf.$describe')) as Record<string, unknown>;
     assert.strictEqual(leaf.path, 'leaf');
     assert.strictEqual(leaf.kind, 'Leaf');
     assert.strictEqual(leaf.summary, 'A leaf');
     assert.ok(Array.isArray(leaf.members) && Array.isArray(leaf.children));
     assert.ok(await call('leaf.$help'));
-  });
-
-  test('blocked paths reject before anything runs; the wrapper hides the nodes even from a path the filter cannot see', async () => {
-    assert.strictEqual((await reject(call('testInstance.status'))).message, blockedPathMessage('testInstance'));
-    assert.strictEqual((await reject(call('screen.$describe'))).message, blockedPathMessage('screen'));
-    assert.strictEqual((await reject(call('boards.pages'))).message, blockedPathMessage('boards.pages'));
-    assert.ok((await reject(call('testInstance .status'))).message.length > 0);
-    assert.ok(!(await call('$describe') as { children: Array<{ path: string }> }).children.some((child) => /testInstance|screen/.test(child.path)));
   });
 
   test('settings keys of this extension and Workspace Trust are refused for method and assignment, both path forms', async () => {

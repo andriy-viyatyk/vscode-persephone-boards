@@ -252,7 +252,7 @@ export function describeRequest(request: PrivilegedRequest): string[] {
     lines.push('Open links or files in your browser or another app.');
   }
   if (request.appScripting) {
-    lines.push('Control VS Code: run commands, change settings, use terminals and tasks.');
+    lines.push('Control VS Code: run commands, change settings, use terminals and tasks, and drive other boards.');
   }
   return lines;
 }

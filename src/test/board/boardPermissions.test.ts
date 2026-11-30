@@ -108,7 +108,7 @@ suite('boardPermissions', () => {
     assert.ok(!requestAllows(requestOf({ execute: true }), 'appScripting'));
     assert.strictEqual(canonicalRequestKey(request), 'v2|app');
     assert.strictEqual(canonicalRequestKey(requestOf({ execute: true, appScripting: true })), 'v2|exec;app');
-    assert.deepStrictEqual(describeRequest(request), ['Control VS Code: run commands, change settings, use terminals and tasks.']);
+    assert.deepStrictEqual(describeRequest(request), ['Control VS Code: run commands, change settings, use terminals and tasks, and drive other boards.']);
     assert.deepStrictEqual(permissionIssues({ appScripting: true }), []);
   });
 

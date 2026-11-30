@@ -1,18 +1,10 @@
-// One job: what a board may not reach through `persephone.call()` (US-054). Two layers: `checkBoardPath` rejects a blocked
-// path before it is classified or resolved (it parses with the resolver's own `parsePath`, so filter and resolver cannot
-// disagree on syntax), and `createBoardRoot` hides the two window-driving nodes from the tree a board resolves against, so
-// a syntax form this filter missed still cannot reach them. The blocked table lives here and nowhere else. No `vscode` import.
-import type { IAiVisible, IAiVisionDescriptor, PathSegment } from './aiVisionLoader';
+// One job: what a board may not do through `persephone.call()`. A board with `appScripting` reaches the whole agent tree, as
+// in Persephone (US-073 replaced US-054's blocked branches); the one exception is changing this extension's own settings or
+// the Workspace Trust ones, which would let a board widen its own or another board's permissions. The check parses with the
+// resolver's own `parsePath`, so filter and resolver cannot disagree on syntax. The protected table lives here and nowhere
+// else. No `vscode` import.
+import type { PathSegment } from './aiVisionLoader';
 import { loadAiVision } from './aiVisionLoader';
-
-/** Root nodes that drive another VS Code window and take screenshots. */
-export const BLOCKED_ROOT_NODES: readonly string[] = ['testInstance', 'screen'];
-
-/**
- * Members of `boards` (and of one board) that script another board or write board files and editor associations:
- * `pages` (eval, click, type, snapshot, console of any live page), `create`, `associate`, `dissociate`.
- */
-export const BLOCKED_BOARDS_MEMBERS: readonly string[] = ['pages', 'create', 'associate', 'dissociate'];
 
 /** Setting keys a board may read but never change: this extension's own settings and the Workspace Trust ones (self-escalation). */
 export const PROTECTED_SETTING_PREFIXES: readonly string[] = ['persephoneBoards.', 'security.workspace.trust.'];
@@ -59,7 +51,7 @@ function checkSettings(segments: readonly PathSegment[], shape: BoardCallShape):
   return undefined;
 }
 
-/** The blocked branch the call reaches, or undefined when it is allowed. A path the resolver cannot parse is not this filter's to judge. */
+/** The protected branch the call would change, or undefined when it is allowed. A path the resolver cannot parse is not this filter's to judge. */
 export async function checkBoardPath(shape: BoardCallShape): Promise<string | undefined> {
   const { parsePath } = await loadAiVision();
   let segments: PathSegment[];
@@ -72,43 +64,8 @@ export async function checkBoardPath(shape: BoardCallShape): Promise<string | un
   if (first === undefined) {
     return undefined;
   }
-  if (BLOCKED_ROOT_NODES.includes(first)) {
-    return first;
-  }
-  if (first === 'boards') {
-    for (let i = 1; i < segments.length; i++) {
-      const name = nameOf(segments[i]) ?? keyOf(segments[i]);
-      if (name !== undefined && BLOCKED_BOARDS_MEMBERS.includes(name)) {
-        return i === 1 ? `boards.${name}` : `boards[...].${name}`;
-      }
-    }
-    return undefined;
-  }
   if (first === 'settings') {
     return checkSettings(segments, shape);
   }
   return undefined;
-}
-
-/** The tree a board resolves against: the agent root without the blocked root nodes (members, provide and overview lines). */
-export function createBoardRoot(agentRoot: IAiVisible): IAiVisible {
-  const descriptor = agentRoot.aiVision;
-  const hidden = new Set(BLOCKED_ROOT_NODES);
-  const dropLines = (text: string | undefined): string | undefined =>
-    text === undefined
-      ? undefined
-      : text
-          .split('\n')
-          .filter((line) => !BLOCKED_ROOT_NODES.some((name) => line.startsWith(`- ${name}:`)))
-          .join('\n');
-  const filtered: IAiVisionDescriptor = {
-    ...descriptor,
-    members: descriptor.members.filter((member) => !hidden.has(member.name)),
-    provide: (name) => (hidden.has(name) ? undefined : descriptor.provide?.(name)),
-    ...(descriptor.overview !== undefined ? { overview: dropLines(descriptor.overview) } : {}),
-    ...(descriptor.help !== undefined
-      ? { help: typeof descriptor.help === 'function' ? () => dropLines((descriptor.help as () => string)()) ?? '' : dropLines(descriptor.help) }
-      : {}),
-  };
-  return { aiVision: filtered };
 }

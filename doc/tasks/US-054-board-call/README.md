@@ -84,6 +84,8 @@ it is ours, so path portability is per path (documented).
 
 ## Design decisions
 
+> **Reversed by US-073 (2026-11-30):** decision 3's blocked branches (`testInstance`, `screen`, `boards.pages`, `boards.create`, `associate`, `dissociate`) and the image rejection of decision 4 were removed for Persephone parity: a board with `appScripting` reaches the whole tree and gets images as plain values. Only the protected settings writes remain refused.
+
 1. **Gate (binding).** `permissions.appScripting: true` becomes an acted-on flag.
    - `src/board/boardPermissions.ts`: add `appScripting` to `PrivilegedRequest`, `NO_REQUEST`, `requestFromFlags`, `isPrivileged`, `requestAllows` (new `PermissionNeed` `'appScripting'`);
      remove it from `IGNORED_FLAGS`; `canonicalRequestKey` appends an `app` part (keys of boards without the flag stay byte-identical, so stored grants stay valid; a board that now asks

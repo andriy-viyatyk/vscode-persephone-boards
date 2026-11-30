@@ -1018,14 +1018,14 @@ extension's, so a path is portable only when both hosts define it (below).
   opens untrusted documents must never ask for it. Stored grants of boards that do not ask for it stay valid (the canonical request key only gains an `app` part when the flag is set).
 - **Root and host detection.** The root is this extension's agent tree (`commands`, `settings`, `editors`, `tabs`, `terminals`, `tasks`, `diagnostics`, `workspace`,
   `extensions`, `boards`, `guides`), not Persephone's page-scoped tree: there is **no `page` node** (debugging a board's page is `boards[x].pages[pN]`, which a board
-  may not reach). `persephone.call("$describe")` answers `kind: "VsCode"` here and `kind: "Persephone"` in Persephone (`renderer/scripting/ai-vision/root.ts`): a
+  reaches too). `persephone.call("$describe")` answers `kind: "VsCode"` here and `kind: "Persephone"` in Persephone (`renderer/scripting/ai-vision/root.ts`): a
   portable board detects the host first and wraps host-specific paths in try/catch. `$help` and `$describe` work on every node.
-- **Blocked branches** (`persephone.call() cannot reach "<branch>" from a board.`, decided on the parsed path before anything runs, `$help` and `$describe` included):
-  `testInstance`, `screen`; `boards.pages` and `boards[...].pages` (script another board); `boards.create`, `associate`, `dissociate` (write board files and
-  editor associations); `settings.update` / `settings.reset` / assignment of a key starting `persephoneBoards.` or `security.workspace.trust.` (self-escalation). The two
-  window-driving nodes are also absent from the root a board resolves against.
+- **The whole tree, as in Persephone** (US-073; US-054 had blocked `testInstance`, `screen`, `boards.pages`, `boards.create`, `associate`, `dissociate`): Persephone's
+  board `ScriptContext` reaches every page (`pages[i].editor.*`), so a board here reaches `boards.pages[pN]` of every board, its own included, and the rest of the tree.
+  The one refusal (`persephone.call() cannot reach "<branch>" from a board.`, decided on the parsed path before anything runs): `settings.update` / `settings.reset` /
+  assignment of a key starting `persephoneBoards.` or `security.workspace.trust.` (self-escalation).
 - **Bounds** (Persephone's board calls are unbounded): `maxLength` defaults to and is capped at 1,000,000 characters; the serialized value is capped at 1 MiB
-  (`Board call result is too large; narrow the path or lower maxLength.`); an image rejects (`Board call returned an image; not supported.`); `undefined` or a value JSON
+  (`Board call result is too large; narrow the path or lower maxLength.`); an image (a `screenshot` record `{ type: "image", data, mimeType, ... }`) comes back as the plain value, as in Persephone, with its own cap (8 MiB of image bytes) instead of the string and byte bounds; `undefined` or a value JSON
   cannot hold rejects (`Board call returned a non-serializable value.`); the value is cloned through JSON. Warnings, hints, events and attention are dropped. A result that
   says it is still waiting for a dialog (`pending: true`) rejects (`persephone.call() is still waiting for a dialog; it was not cancelled.`).
 - **Timeout:** `timeoutMs`, else 30 s (Persephone: `boards.callTimeoutMs`, else 30 s); expiry rejects `Request timed out.` (the same text reaches the board in Persephone,

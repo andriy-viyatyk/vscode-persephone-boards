@@ -41,8 +41,8 @@
 </section>
 
 <section>
-  <h2>A blocked path</h2>
-  <div class="row"><button id="blocked" class="p-btn">Call boards.pages</button></div>
+  <h2>A refused call</h2>
+  <div class="row"><button id="blocked" class="p-btn">Change persephoneBoards.mcp.enabled</button></div>
   <pre id="blockedOut"></pre>
 </section>
 
@@ -74,7 +74,7 @@
   $("size").addEventListener("click", () =>
     show("sizeOut", () => persephone.call('settings["editor.fontSize"]')));
   $("blocked").addEventListener("click", () =>
-    show("blockedOut", () => persephone.call("boards.pages")));
+    show("blockedOut", () => persephone.call("settings.update", { args: ["persephoneBoards.mcp.enabled", true] })));
 })();
 </script>
 </body>

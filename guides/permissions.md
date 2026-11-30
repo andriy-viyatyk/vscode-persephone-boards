@@ -16,7 +16,8 @@ you allow it. Declare `minBridgeVersion` (at least `1.30.0`) next to an object `
 - `openExternal`: `true` allows opening links and files in your browser or another app.
 - `appScripting`: `true` allows `persephone.call(path, options?)`, which runs this extension's agent tree from the board: VS Code commands,
   settings, terminals and tasks. That is full control of VS Code, as strong as `execute`: grant it only to boards you trust, and never ask
-  for it in a board that opens untrusted documents. A board cannot script other boards, the test window or this extension's own settings
+  for it in a board that opens untrusted documents. It reaches the whole tree, as in Persephone: it can also drive and read other
+  boards (`boards.pages`) and the test window; only this extension's own settings and the Workspace Trust settings cannot be changed
   through it. The paths are specific to VS Code (see `guides["boards-api"]`); `samples/workspace/.boards/app-call-board` shows it.
 
 The gate is not a feature flag: the members always exist, and a call without the permission fails with a

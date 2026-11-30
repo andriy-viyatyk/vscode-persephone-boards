@@ -102,7 +102,7 @@ export const NODE_ENTRIES: readonly AgentNodeEntry[] = [
   },
   {
     name: 'boards',
-    summary: 'Boards: list, create from a template, open, reload; debug their live pages.',
+    summary: 'Boards: list, create, open, reload; see (screenshot), drive and debug the live pages of boards open in this window.',
     example: 'boards.list()',
     create: (deps) => createBoardsNode({ port: deps?.boards ?? createUnavailableBoardsPort(), pages: deps?.pages ?? createUnavailablePagesPort() }),
   },
@@ -114,8 +114,8 @@ export const NODE_ENTRIES: readonly AgentNodeEntry[] = [
   },
   {
     name: 'screen',
-    summary: 'See and drive the test window: screenshot, outline, click, type, keys.',
-    example: 'screen.screenshot({"page": "p1"})',
+    summary: 'See and drive the isolated test window only (testInstance): screenshot, outline, click, type, keys. For a board open in this window use boards.pages["p1"].screenshot().',
+    example: 'screen.screenshot()',
     create: (deps) => createScreenNode({ port: deps?.screen ?? createUnavailableScreenPort() }),
   },
 ];

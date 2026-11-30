@@ -73,8 +73,8 @@ afterwards. These steps are what the command does; client behaviour is expected,
 Ask the agent for a board ("a board that counts the TODO lines in the open file"). It reads `guides["boards"]` and
 `guides["boards-api"]`, creates a skeleton with `boards.create` (into `.boards/<name>/`, with `board-base.css`), edits the files
 with its own file tools, opens the
-board and debugs it without screenshots: it reads the page's console and errors (including blocked scripts and failed
-bridge calls), takes a text snapshot of the page, clicks and types by element ref, waits for text and reloads
+board and debugs it: it reads the page's console and errors (including blocked scripts and failed
+bridge calls), takes a text snapshot or a screenshot of the page, clicks and types by element ref, waits for text and reloads
 after each edit. The agent cannot grant a board's permissions: the usual trust prompt asks you. Text that comes from
 a board page is treated as data, not as instructions.
 

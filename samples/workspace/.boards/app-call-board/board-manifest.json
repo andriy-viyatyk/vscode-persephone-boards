@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "App Call Board",
-  "description": "Sample board: persephone.call() runs a VS Code command, reads a setting and shows the error of a blocked path.",
+  "description": "Sample board: persephone.call() runs a VS Code command, reads a setting and shows the error of a refused settings change.",
   "author": "Persephone Boards",
   "version": "0.1.0",
   "minBridgeVersion": "1.59.0",

@@ -1,11 +1,11 @@
-// One job: `persephone.call(path, options?)` for a board (US-054). Resolves one request against the agent tree (minus the
-// branches a board may not reach) and returns the bounded plain value, the way Persephone's `call` does, not the text
+// One job: `persephone.call(path, options?)` for a board (US-054). Resolves one request against the whole agent tree (as in
+// Persephone; only protected settings writes are refused) and returns the bounded plain value, the way Persephone's `call` does, not the text
 // blocks an agent gets. The extension host runs it; the webview only forwards a validated request. No `vscode` import.
 import type { IAiVisible } from './aiVisionLoader';
-import { blockedPathMessage, checkBoardPath, createBoardRoot } from './boardCallFilter';
+import { blockedPathMessage, checkBoardPath } from './boardCallFilter';
 import { resolveCallRequest } from './callResolve';
 import { toJsonSafe } from './jsonSafe';
-import { splitImage } from './resultImage';
+import { MAX_IMAGE_BYTES, splitImage } from './resultImage';
 import { SeenKindsSession } from './seenKindsSession';
 import { raceTimeout } from './withTimeout';
 
@@ -13,6 +13,8 @@ import { raceTimeout } from './withTimeout';
 export const BOARD_CALL_MAX_LENGTH = 1_000_000;
 /** The largest serialized result of a board call. */
 export const BOARD_CALL_MAX_BYTES = 1024 * 1024;
+/** The largest serialized image result (a screenshot record): the agent's image cap in base64, plus its metadata. */
+export const BOARD_CALL_MAX_IMAGE_BYTES = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 * 1024;
 /** The host deadline when the call names none (Persephone's `boards.callTimeoutMs` default). */
 export const BOARD_CALL_DEFAULT_TIMEOUT_MS = 30_000;
 /** Calls in flight per board. */
@@ -23,7 +25,6 @@ export const BOARD_CALL_TOO_MANY_MESSAGE = 'Too many persephone.call() requests 
 export const BOARD_CALL_PENDING_MESSAGE = 'persephone.call() is still waiting for a dialog; it was not cancelled.';
 export const BOARD_CALL_NOT_SERIALIZABLE_MESSAGE = 'Board call returned a non-serializable value.';
 export const BOARD_CALL_TOO_LARGE_MESSAGE = 'Board call result is too large; narrow the path or lower maxLength.';
-export const BOARD_CALL_IMAGE_MESSAGE = 'Board call returned an image; not supported.';
 
 /** A validated board call: the options of Persephone's `persephone.call`. */
 export interface BoardCallRequest {
@@ -40,7 +41,7 @@ export interface BoardCallPort {
 }
 
 export interface BoardCallPortDeps {
-  /** The agent root; the port hides the blocked root nodes itself. */
+  /** The agent root: a board resolves against the whole tree, as in Persephone. */
   root: IAiVisible;
   isTrusted: () => boolean;
   defaultTimeoutMs?: number;
@@ -54,7 +55,7 @@ function hasPendingFlag(value: unknown): boolean {
 }
 
 export function createBoardCallPort(deps: BoardCallPortDeps): BoardCallPort {
-  const root = createBoardRoot(deps.root);
+  const root = deps.root;
   const session = new SeenKindsSession();
   const defaultTimeoutMs = deps.defaultTimeoutMs ?? BOARD_CALL_DEFAULT_TIMEOUT_MS;
   const maxInFlight = deps.maxInFlight ?? BOARD_CALL_MAX_IN_FLIGHT;
@@ -91,15 +92,15 @@ export function createBoardCallPort(deps: BoardCallPortDeps): BoardCallPort {
     if (result.pending === true || hasPendingFlag(result.result)) {
       throw new Error(BOARD_CALL_PENDING_MESSAGE);
     }
-    if (splitImage(result) !== undefined) {
-      throw new Error(BOARD_CALL_IMAGE_MESSAGE);
-    }
-    const safe = toJsonSafe(result.result, { depth: 32, items: 100_000, stringChars: BOARD_CALL_MAX_LENGTH });
+    // An image (a screenshot record: type "image", base64 data, mimeType) comes back as the plain value, as in Persephone;
+    // its base64 must not be cut, so it gets the image cap instead of the string and byte bounds.
+    const image = splitImage(result) !== undefined;
+    const safe = toJsonSafe(result.result, { depth: 32, items: 100_000, stringChars: image ? BOARD_CALL_MAX_IMAGE_BYTES : BOARD_CALL_MAX_LENGTH });
     const json = JSON.stringify(safe);
     if (json === undefined) {
       throw new Error(BOARD_CALL_NOT_SERIALIZABLE_MESSAGE);
     }
-    if (Buffer.byteLength(json, 'utf8') > maxBytes) {
+    if (Buffer.byteLength(json, 'utf8') > (image ? Math.max(maxBytes, BOARD_CALL_MAX_IMAGE_BYTES) : maxBytes)) {
       throw new Error(BOARD_CALL_TOO_LARGE_MESSAGE);
     }
     return JSON.parse(json) as unknown;

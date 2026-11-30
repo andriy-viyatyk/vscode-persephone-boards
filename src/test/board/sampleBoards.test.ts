@@ -157,7 +157,7 @@ suite('network-board sample', () => {
 suite('app-call-board sample', () => {
   const { manifest } = readManifest('app-call-board');
 
-  test('asks appScripting and nothing else; runs a command, reads a setting and shows a blocked path', () => {
+  test('asks appScripting and nothing else; runs a command, reads a setting and shows a refused settings change', () => {
     const flags = manifest.permissions.flags;
     assert.strictEqual(flags.appScripting, true);
     assert.deepStrictEqual([flags.fileSystem, flags.execute, flags.network, flags.openExternal], [false, false, false, false]);
@@ -165,6 +165,6 @@ suite('app-call-board sample', () => {
     assert.ok(html.includes('commands.execute'));
     assert.ok(html.includes('workbench.action.toggleSidebarVisibility'));
     assert.ok(html.includes('settings["editor.fontSize"]'));
-    assert.ok(html.includes('boards.pages'));
+    assert.ok(html.includes('persephoneBoards.mcp.enabled'));
   });
 });
