@@ -3,7 +3,7 @@
   "displayName": "Persephone Boards",
   "description": "Persephone boards (HTML/JS mini-apps) in VS Code, plus a chat tool and an MCP server that let AI agents control VS Code.",
   "publisher": "andriy-viyatyk",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "icon": "media/icon.png",
   "license": "MIT",
   "repository": {
