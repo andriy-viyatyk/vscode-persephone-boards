@@ -6,6 +6,8 @@ Run [Persephone boards](https://andriy-viyatyk.github.io/persephone/boards/vscod
 **Boards** are small HTML/JS apps, usually written by an AI agent in minutes: file viewers, report boards, a custom editor
 for a file type, a dev-tool panel that runs your scripts. The same board folder runs in Persephone unchanged.
 
+![Demo Video](https://github.com/user-attachments/assets/b2378acb-bfc1-497b-bb5b-1ab191bd7595)
+
 ## Features
 
 - A **Boards** view in the Activity Bar lists the boards of your workspace (`.boards/<name>/` and the folders in
